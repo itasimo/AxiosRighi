@@ -181,21 +181,9 @@ export const HomeScreen: React.FC<{
       }
       await Promise.all(extras);
 
-      await WidgetSyncService.syncWidgetData({
-        todayHomeworkCount: hData.filter((h: any) => !dIds.includes(h.id))
-          .length,
-        nextTest:
-          vData.length > 0
-            ? {
-                subject: vData[0].materia,
-                date: vData[0].perGiorno,
-                description: vData[0].verifica,
-              }
-            : null,
-        gradeAverage: vtData.length > 0 ? `${vtData.length} Voti` : "N/D",
-        qrCodeData: "AXIOS-SECURE-PASS",
-        lastUpdated: Date.now(),
-      });
+      await WidgetSyncService.syncWidgetData(
+        ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+      );
     } catch (e) {
       console.warn("Error loading home data:", e);
     }

@@ -1,3 +1,8 @@
 <resources>
   <string name="app_name">Registro Axios Righi</string>
+  <string name="expo_runtime_version">1.0.6</string>
+  <string name="widget_qr_name">Axios Righi QR</string>
+  <string name="widget_universal_name">Axios Righi</string>
+  <string name="widget_axioscontent_description">Card aggiornabili dei contenuti scolastici.</string>
+  <string name="widget_empty_content">Nessun contenuto disponibile</string>
 </resources>

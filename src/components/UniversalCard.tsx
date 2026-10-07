@@ -9,15 +9,18 @@ import {
 import { getSubjectColor } from "../utils/colorHasher";
 import { getColors, ThemeMode } from "../constants/colors";
 
-interface UniversalCardProps {
+export interface UniversalCardData {
   subject: string;
   date: string;
   title?: string;
   content: string;
-  type?: string;
   badgeText?: string;
   badgeColor?: string;
   badgeTextColor?: string;
+}
+
+interface UniversalCardProps extends UniversalCardData {
+  type?: string;
   indicator?: { text: string; color: string };
   unread?: boolean;
   isCompleted?: boolean;

@@ -34,6 +34,7 @@ export const DEFAULT_SECTION_ORDER = [
   "Argomenti",
   "Curriculum",
   "Note",
+  "Annotazioni",
   "Orario",
   "Tabellone",
 

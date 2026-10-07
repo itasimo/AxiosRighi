@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
+import * as Updates from "expo-updates";
 import { AuthScreen } from "./src/screens/AuthScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { CompitiScreen } from "./src/screens/CompitiScreen";
@@ -40,9 +41,11 @@ import { StorageService } from "./src/services/storage";
 import { VisualQRCode } from "./src/components/VisualQRCode";
 import { SECTION_META, DEFAULT_SECTION_ORDER } from "./src/constants/sections";
 import { getColors, setAccentColor } from "./src/constants/colors";
-import { isAndroidNative, isIOSWeb } from "./src/utils/platformEnv";
-import { checkForUpdate, type UpdateInfo } from "./src/services/updateChecker";
-import { AndroidUpdateModal } from "./src/components/AndroidUpdateModal";
+import {
+  isAndroidNative,
+  isExpoGo,
+  isIOSWeb,
+} from "./src/utils/platformEnv";
 import { IOSInstallPrompt } from "./src/components/IOSInstallPrompt";
 
 type Tab = string;
@@ -56,9 +59,6 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<Tab>("Home");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [showQrModal, setShowQrModal] = useState(false);
-  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(
-    null,
-  );
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [qrValue, setQrValue] = useState<string>(
     "AXIOS-SECURE-STUDENT-PASS-2026",
@@ -107,16 +107,28 @@ export default function App() {
     })();
   }, []);
 
-  // Android standalone auto-update check. Fully bypassed on Expo Go & Web.
+  // EAS OTA updates run only in native standalone builds, never in Expo Go.
   useEffect(() => {
-    if (!isAndroidNative) return;
+    if (
+      !isAndroidNative ||
+      isExpoGo ||
+      __DEV__ ||
+      !Updates.isEnabled
+    ) {
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
-        const info = await checkForUpdate();
-        if (!cancelled && info?.hasUpdate) setAvailableUpdate(info);
+        const update = await Updates.checkForUpdateAsync();
+        if (cancelled) return;
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          if (cancelled) return;
+          await Updates.reloadAsync();
+        }
       } catch (e) {
-        console.warn("Update check failed:", e);
+        console.warn("EAS OTA update check failed:", e);
       }
     })();
     return () => {
@@ -400,15 +412,7 @@ export default function App() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Android standalone auto-updater (no-op on Expo Go / iOS / Web) /}
- <AndroidUpdateModal
- visible={!!availableUpdate}
- update={availableUpdate}
- theme={theme}
- onDismiss={() => setAvailableUpdate(null)}
- />
-
- {/ iOS Safari "Add to Home Screen" hint (renders only on iOS Web) */}
+      {/* iOS Safari "Add to Home Screen" hint (renders only on iOS Web) */}
       {isIOSWeb && <IOSInstallPrompt />}
     </SafeAreaView>
   );

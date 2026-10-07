@@ -8,6 +8,6 @@ workers_dev = true
 # wrangler secret put GITHUB_PAT
 
 [vars]
-GITHUB_OWNER = "your-github-username"
+GITHUB_OWNER = "itasimo"
 GITHUB_REPO = "AxiosRighi"
 APK_ASSET_MATCHER = ".apk"

@@ -105,6 +105,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             placeholder="Inserisci codice utente"
             placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+            importantForAutofill="yes"
           />
         </View>
 
@@ -125,7 +129,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             onChangeText={setPassword}
             placeholder="Inserisci password"
             placeholderTextColor={colors.textSecondary}
+            autoCapitalize="none"
+            autoCorrect={false}
             secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            importantForAutofill="yes"
           />
         </View>
 

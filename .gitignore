@@ -9,6 +9,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Android generated files (must be regenerated on the build machine)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # Expo / Bundler
 .expo/
 dist/

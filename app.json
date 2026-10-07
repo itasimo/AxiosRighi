@@ -2,33 +2,38 @@
   "expo": {
     "name": "Registro Axios Righi",
     "slug": "axios-righi",
-    "version": "1.0.0",
+    "version": "1.0.6",
+    "runtimeVersion": "1.0.6",
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6"
+    },
+    "platforms": [
+      "android",
+      "web"
+    ],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
       "backgroundColor": "#0F172A"
     },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.axios.righi",
-      "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.com.axios.client"
-        ]
-      },
-      "infoPlist": {
-        "NSCalendarsUsageDescription": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche.",
-        "UIViewControllerBasedStatusBarAppearance": true
-      }
-    },
     "android": {
       "package": "com.axios.righi",
-      "versionCode": 1,
+      "versionCode": 7,
       "permissions": [
         "READ_CALENDAR",
         "WRITE_CALENDAR",
-        "REQUEST_INSTALL_PACKAGES"
+        "REQUEST_INSTALL_PACKAGES",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "REQUEST_INSTALL_PACKAGES",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
       ]
     },
     "web": {
@@ -50,11 +55,31 @@
           "calendarPermission": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "AxiosContent",
+              "label": "Axios Righi Contenuti",
+              "description": "Card aggiornabili dei contenuti scolastici.",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "maxResizeWidth": "600dp",
+              "maxResizeHeight": "600dp",
+              "resizeMode": "horizontal|vertical",
+              "packageName": "com.axios.righi.widget"
+            }
+          ]
+        }
+      ]
     ],
     "extra": {
-      "updateWorkerUrl": "https://your-worker.workers.dev",
-      "updateAppSecret": "YOUR_APP_SECRET"
-    }
+      "eas": {
+        "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
+      }
+    },
+    "owner": "itasimo"
   }
 }

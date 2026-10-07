@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  AppState,
+  Modal,
 } from "react-native";
 import * as Calendar from "expo-calendar/legacy";
 import {
@@ -22,7 +24,12 @@ import {
   HOME_WIDGETS,
   HOME_WIDGET_COUNTS,
   ALWAYS_VISIBLE_SECTIONS,
+  ALL_SECTIONS,
 } from "../constants/sections";
+import {
+  ANDROID_WIDGET_PRESETS,
+  WidgetSyncService,
+} from "../services/widgetSync";
 
 interface SettingsScreenProps {
   theme: ThemeMode;
@@ -39,6 +46,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const [syncConfig, setSyncConfig] = useState<CalendarSyncConfig | null>(null);
   const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
+  const [widgetSuccessMessage, setWidgetSuccessMessage] = useState<string | null>(
+    null,
+  );
   const colors = getColors(theme);
   const isDark = theme === "dark";
 
@@ -48,6 +58,63 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       setUserSettings(await StorageService.getUserSettings());
     })();
   }, []);
+
+  const syncAndroidWidgetContents = async () => {
+    try {
+      await WidgetSyncService.syncWidgetData(
+        ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+      );
+    } catch (error) {
+      console.warn("Could not synchronize Android widget contents:", error);
+    }
+  };
+
+  const handleWidgetAppActive = async () => {
+    try {
+      const pinnedWidget = await WidgetSyncService.consumeLastPinnedWidget();
+      if (pinnedWidget) {
+        await syncAndroidWidgetContents();
+        const label =
+          pinnedWidget.kind === "qr"
+            ? "QR"
+            : pinnedWidget.title || pinnedWidget.sectionKey || "contenuto";
+        setWidgetSuccessMessage(
+          `Il widget ${label} è stato aggiunto alla schermata Home e i suoi contenuti sono stati aggiornati.`,
+        );
+        return;
+      }
+    } catch (error) {
+      console.warn("Could not read Android widget placement result:", error);
+    }
+    await syncAndroidWidgetContents();
+  };
+
+  useEffect(() => {
+    if (!WidgetSyncService.isAvailable()) return;
+    void syncAndroidWidgetContents();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void handleWidgetAppActive();
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const addAndroidWidget = async (
+    kind: "qr" | "content",
+    preset?: (typeof ANDROID_WIDGET_PRESETS)[number],
+  ) => {
+    try {
+      const requested = await WidgetSyncService.requestPin(kind, preset);
+      if (!requested) {
+        Alert.alert(
+          "Widget non disponibile",
+          "Il launcher non supporta l'aggiunta del widget da questa schermata. Aggiungilo dalla schermata Home.",
+        );
+        return;
+      }
+    } catch (error: any) {
+      Alert.alert("Errore widget", error?.message || "Impossibile aggiungere il widget.");
+    }
+  };
 
   const updateSettings = async (partial: Partial<UserSettings>) => {
     const updated = await StorageService.saveUserSettings(partial);
@@ -273,9 +340,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   );
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-    >
+    <>
+      <ScrollView
+        style={[styles.container, { backgroundColor: colors.background }]}
+      >
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>
           Impostazioni
@@ -788,6 +856,67 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       {/* SINCRONIZZAZIONE CALENDARIO */}
       {renderCard(
+        "🧩 Widget Android",
+        <>
+          <Text
+            style={[
+              styles.settingDesc,
+              { color: colors.textSecondary, marginBottom: 12 },
+            ]}
+          >
+            Aggiungi un widget da qui: il launcher chiede solo di confermare il
+            posizionamento. Contenuti, URL e frequenza di aggiornamento sono
+            definiti dai preset nel codice dell’app.
+          </Text>
+          {!WidgetSyncService.isAvailable() ? (
+            <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+              I widget sono disponibili solo nell’APK Android con il bridge
+              installato.
+            </Text>
+          ) : (
+            <>
+              <View style={styles.dropdownRow}>
+                <TouchableOpacity
+                  style={[styles.syncButton, { backgroundColor: colors.accent, flex: 1 }]}
+                  onPress={() => void addAndroidWidget("qr")}
+                >
+                  <Text style={styles.syncButtonText}>Aggiungi QR 1:1</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>
+                Aggiungi contenuto live
+              </Text>
+              <View style={styles.chipWrap}>
+                {ANDROID_WIDGET_PRESETS.map((preset) => {
+                  const section = ALL_SECTIONS.find(
+                    (item) => item.key === preset.sectionKey,
+                  );
+                  return (
+                    <TouchableOpacity
+                      key={preset.sectionKey}
+                      onPress={() => void addAndroidWidget("content", preset)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: colors.cardAlt,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.chipText, { color: colors.textPrimary }]}>
+                        {section?.icon ?? "📌"} {preset.title}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </>
+          )}
+        </>,
+      )}
+
+      {/* SINCRONIZZAZIONE CALENDARIO */}
+      {renderCard(
         "📅 Sincronizzazione Calendario",
         <>
           <Text
@@ -827,7 +956,37 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </TouchableOpacity>
         </>,
       )}
-    </ScrollView>
+      </ScrollView>
+      <Modal
+        visible={widgetSuccessMessage !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWidgetSuccessMessage(null)}
+      >
+        <View style={styles.widgetSuccessOverlay}>
+          <View
+            style={[
+              styles.widgetSuccessCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.widgetSuccessTitle, { color: colors.textPrimary }]}>
+              Widget aggiunto
+            </Text>
+            <Text style={[styles.settingDesc, styles.widgetSuccessDescription, { color: colors.textSecondary }]}>
+              {widgetSuccessMessage}
+            </Text>
+            <TouchableOpacity
+              style={[styles.syncButton, { backgroundColor: colors.accent }]}
+              onPress={() => setWidgetSuccessMessage(null)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.syncButtonText}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 };
 
@@ -934,13 +1093,28 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: "600" },
   syncButton: { borderRadius: 8, paddingVertical: 12, alignItems: "center" },
   syncButtonText: { color: "#FFFFFF", fontWeight: "bold" },
-  input: {
+  widgetSuccessOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  widgetSuccessCard: {
+    width: "100%",
+    maxWidth: 360,
+    padding: 22,
+    borderRadius: 18,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    marginBottom: 12,
+    gap: 14,
+  },
+  widgetSuccessTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  widgetSuccessDescription: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   logoutButton: {
     backgroundColor: "#7F1D1D",
