@@ -1,0 +1,15 @@
+Starting Metro Bundler
+
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+Web Bundled 32170ms node_modules\expo\AppEntry.js (349 modules)
+
+› web bundles (2):
+_expo/static/js/web/AppEntry-9acb9f34ecb61da1e3ab4abb2cd730ca.js (1.1MB)
+_expo/static/js/web/index-cea0e8cea99b6bca34b3365b65958b91.js (24KB)
+
+› Files (3):
+favicon.ico (15KB)
+index.html (1.3KB)
+metadata.json (49B)
+
+Exported: dist

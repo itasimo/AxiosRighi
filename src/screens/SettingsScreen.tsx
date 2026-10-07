@@ -1,0 +1,960 @@
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Switch,
+  Alert,
+} from "react-native";
+import * as Calendar from "expo-calendar/legacy";
+import {
+  StorageService,
+  CalendarSyncConfig,
+  UserSettings,
+} from "../services/storage";
+import { ApiService } from "../services/apiService";
+import { getColors, ThemeMode, ACCENT_PALETTE } from "../constants/colors";
+import {
+  SECTION_META,
+  DEFAULT_SECTION_ORDER,
+  HOME_WIDGETS,
+  HOME_WIDGET_COUNTS,
+  ALWAYS_VISIBLE_SECTIONS,
+} from "../constants/sections";
+
+interface SettingsScreenProps {
+  theme: ThemeMode;
+  onToggleTheme: () => void;
+  onLogout: () => void;
+  onUpdateSettings: () => void;
+}
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+  theme,
+  onToggleTheme,
+  onLogout,
+  onUpdateSettings,
+}) => {
+  const [syncConfig, setSyncConfig] = useState<CalendarSyncConfig | null>(null);
+  const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
+  const colors = getColors(theme);
+  const isDark = theme === "dark";
+
+  useEffect(() => {
+    (async () => {
+      setSyncConfig(await StorageService.getCalendarSyncConfig());
+      setUserSettings(await StorageService.getUserSettings());
+    })();
+  }, []);
+
+  const updateSettings = async (partial: Partial<UserSettings>) => {
+    const updated = await StorageService.saveUserSettings(partial);
+    setUserSettings(updated);
+    onUpdateSettings();
+  };
+
+  const sectionOrder = userSettings?.sectionOrder || DEFAULT_SECTION_ORDER;
+  const homeSections =
+    userSettings?.homeSections ?? ["timeline", "verifiche"];
+  const visibleModules = userSettings?.visibleModules || {};
+  const isVisible = (key: string) => visibleModules[key] !== false;
+  const barSlots = userSettings?.showQrFab === false ? 4 : 3;
+
+  const moveSection = (index: number, direction: -1 | 1) => {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= sectionOrder.length) return;
+    const updated = [...sectionOrder];
+    const temp = updated[index];
+    updated[index] = updated[newIndex];
+    updated[newIndex] = temp;
+    updateSettings({ sectionOrder: updated });
+  };
+
+  const moveWidget = (index: number, direction: -1 | 1) => {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= homeSections.length) return;
+    const updated = [...homeSections];
+    const temp = updated[index];
+    updated[index] = updated[newIndex];
+    updated[newIndex] = temp;
+    updateSettings({ homeSections: updated });
+  };
+
+  const toggleWidget = (key: string) => {
+    const enabled = homeSections.includes(key);
+    if (enabled) {
+      updateSettings({ homeSections: homeSections.filter((k) => k !== key) });
+      return;
+    }
+    const canonicalIndex = HOME_WIDGETS.findIndex((w) => w.key === key);
+    const updated = [...homeSections];
+    let insertAt = updated.length;
+    for (let i = 0; i < updated.length; i++) {
+      const other = HOME_WIDGETS.findIndex((w) => w.key === updated[i]);
+      if (other > canonicalIndex) {
+        insertAt = i;
+        break;
+      }
+    }
+    updated.splice(insertAt, 0, key);
+    updateSettings({ homeSections: updated });
+  };
+
+  const toggleSectionVisible = (key: string) => {
+    if (ALWAYS_VISIBLE_SECTIONS.includes(key)) return;
+    const updated = { ...visibleModules };
+    updated[key] = !(isVisible(key));
+    updateSettings({ visibleModules: updated });
+  };
+
+  const handleReset = () => {
+    Alert.alert(
+      "Ripristina impostazioni",
+      "Tutte le personalizzazioni (home, sezioni, colori, navigazione) torneranno ai valori predefiniti.",
+      [
+        { text: "Annulla", style: "cancel" },
+        {
+          text: "Ripristina",
+          style: "destructive",
+          onPress: async () => {
+            const clean = await StorageService.resetUserSettings();
+            setUserSettings(clean);
+            onUpdateSettings();
+          },
+        },
+      ],
+    );
+  };
+
+  const handleSyncCalendar = async () => {
+    try {
+      const { status } = await Calendar.requestCalendarPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "Permesso Negato",
+          "I permessi del calendario sono necessari.",
+        );
+        return;
+      }
+
+      const calendars = await Calendar.getCalendarsAsync(
+        Calendar.EntityTypes.EVENT,
+      );
+      let targetCalendar =
+        calendars.find((c) => c.isPrimary && (c as any).allowsModifiable) ||
+        calendars.find((c) => (c as any).allowsModifiable) ||
+        calendars[0];
+
+      if (!targetCalendar) {
+        Alert.alert(
+          "Errore",
+          "Nessun calendario scrivibile disponibile sul dispositivo.",
+        );
+        return;
+      }
+
+      const compiti = await ApiService.getCompiti();
+      let addedCount = 0;
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+      for (const c of compiti) {
+        if (c.perGiorno) {
+          const parts = c.perGiorno.split("/");
+          if (parts.length === 3) {
+            const day = parseInt(parts[0]);
+            const month = parseInt(parts[1]) - 1;
+            const year = parseInt(parts[2]);
+
+            const startDate = new Date(year, month, day, 8, 0, 0);
+            const endDate = new Date(year, month, day, 9, 0, 0);
+
+            await Calendar.createEventAsync(targetCalendar.id, {
+              title: `[Compito] ${c.materia}: ${c.compito}`,
+              startDate,
+              endDate,
+              timeZone: tz,
+              allDay: true,
+              notes: c.compito,
+            });
+            addedCount++;
+          }
+        }
+      }
+      Alert.alert(
+        "Sincronizzazione Completata",
+        `Aggiunti con successo ${addedCount} eventi al calendario (${targetCalendar.title || "Principale"}).`,
+      );
+    } catch (e: any) {
+      Alert.alert("Errore", e?.message || "Impossibile sincronizzare.");
+    }
+  };
+
+  const renderCard = (title: string, children: React.ReactNode) => (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+        {title}
+      </Text>
+      {children}
+    </View>
+  );
+
+  const renderSwitchRow = (
+    label: string,
+    desc: string,
+    value: boolean,
+    onChange: (val: boolean) => void,
+    disabled?: boolean,
+  ) => (
+    <View
+      style={[
+        styles.settingRow,
+        disabled && { opacity: 0.45 },
+      ]}
+    >
+      <View style={{ flex: 1, marginRight: 10 }}>
+        <Text style={[styles.settingLabel, { color: colors.textPrimary }]}>
+          {label}
+        </Text>
+        <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+          {desc}
+        </Text>
+      </View>
+      <Switch
+        value={value}
+        disabled={disabled}
+        onValueChange={onChange}
+        trackColor={{ false: colors.border, true: colors.accent }}
+        thumbColor="#FFFFFF"
+      />
+    </View>
+  );
+
+  const renderMoveActions = (
+    index: number,
+    length: number,
+    onMove: (dir: -1 | 1) => void,
+    forceDisabled?: boolean,
+  ) => (
+    <View style={styles.reorderActions}>
+      <TouchableOpacity
+        disabled={forceDisabled || index === 0}
+        onPress={() => onMove(-1)}
+        style={[
+          styles.reorderBtn,
+          { backgroundColor: colors.card, borderColor: colors.border },
+          (forceDisabled || index === 0) && { opacity: 0.3 },
+        ]}
+      >
+        <Text style={{ color: colors.textPrimary, fontWeight: "bold" }}>
+          ▲
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        disabled={forceDisabled || index === length - 1}
+        onPress={() => onMove(1)}
+        style={[
+          styles.reorderBtn,
+          { backgroundColor: colors.card, borderColor: colors.border },
+          (forceDisabled || index === length - 1) && { opacity: 0.3 },
+        ]}
+      >
+        <Text style={{ color: colors.textPrimary, fontWeight: "bold" }}>
+          ▼
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>
+          Impostazioni
+        </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          Rendi la tua app unica: home, sezioni, colori e navigazione.
+        </Text>
+      </View>
+
+      {/* ASPETTO & PREFERENZE */}
+      {renderCard(
+        "🎨 Aspetto & Tema",
+        <>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            Modalità Tema
+          </Text>
+          <View style={styles.dropdownRow}>
+            <TouchableOpacity
+              style={[
+                styles.themeOption,
+                { backgroundColor: colors.cardAlt, borderColor: colors.border },
+                isDark && {
+                  backgroundColor: colors.accent,
+                  borderColor: colors.accent,
+                },
+              ]}
+              onPress={() => {
+                if (!isDark) onToggleTheme();
+              }}
+            >
+              <Text
+                style={[
+                  styles.themeOptionText,
+                  { color: colors.textSecondary },
+                  isDark && styles.themeOptionTextActive,
+                ]}
+              >
+                🌙 Scuro
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.themeOption,
+                { backgroundColor: colors.cardAlt, borderColor: colors.border },
+                !isDark && {
+                  backgroundColor: colors.accent,
+                  borderColor: colors.accent,
+                },
+              ]}
+              onPress={() => {
+                if (isDark) onToggleTheme();
+              }}
+            >
+              <Text
+                style={[
+                  styles.themeOptionText,
+                  { color: colors.textSecondary },
+                  !isDark && styles.themeOptionTextActive,
+                ]}
+              >
+                ☀️ Chiaro
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            Colore accento
+          </Text>
+          <View style={styles.swatchRow}>
+            {ACCENT_PALETTE.map((option) => {
+              const active = (userSettings?.accentColor ?? null) === option.color;
+              return (
+                <TouchableOpacity
+                  key={option.key}
+                  activeOpacity={0.8}
+                  onPress={() => updateSettings({ accentColor: option.color })}
+                  style={[
+                    styles.swatch,
+                    {
+                      backgroundColor: option.color || colors.cardAlt,
+                      borderColor: active ? colors.textPrimary : colors.border,
+                    },
+                    active && styles.swatchActive,
+                  ]}
+                >
+                  {option.color === null && (
+                    <Text
+                      style={{ fontSize: 13, color: colors.textSecondary }}
+                    >
+                      ★
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+            Selezione:{" "}
+            {ACCENT_PALETTE.find(
+              (a) => a.color === (userSettings?.accentColor ?? null),
+            )?.name || "Predefinito"}
+          </Text>
+
+          {renderSwitchRow(
+            "Mostra etichette nella barra inferiore",
+            "Visualizza il testo sotto le icone della tab bar",
+            userSettings?.showTabLabels ?? true,
+            (val) => updateSettings({ showTabLabels: val }),
+          )}
+
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <Text style={[styles.settingLabel, { color: colors.textPrimary }]}>
+                Vista predefinita Compiti
+              </Text>
+              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                Scegli se aprire prima il Calendario o la Lista
+              </Text>
+            </View>
+            <View style={styles.segmentedMini}>
+              <TouchableOpacity
+                style={[
+                  styles.miniBtn,
+                  userSettings?.defaultCompitiView === "calendario" && {
+                    backgroundColor: colors.accent,
+                  },
+                ]}
+                onPress={() =>
+                  updateSettings({ defaultCompitiView: "calendario" })
+                }
+              >
+                <Text
+                  style={[
+                    styles.miniBtnText,
+                    userSettings?.defaultCompitiView === "calendario" && {
+                      color: "#FFF",
+                    },
+                  ]}
+                >
+                  Cal
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.miniBtn,
+                  userSettings?.defaultCompitiView === "lista" && {
+                    backgroundColor: colors.accent,
+                  },
+                ]}
+                onPress={() => updateSettings({ defaultCompitiView: "lista" })}
+              >
+                <Text
+                  style={[
+                    styles.miniBtnText,
+                    userSettings?.defaultCompitiView === "lista" && {
+                      color: "#FFF",
+                    },
+                  ]}
+                >
+                  Lista
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </>,
+      )}
+
+      {/* HOME PAGE */}
+      {renderCard(
+        "🏠 Home Page",
+        <>
+          <Text
+            style={[
+              styles.settingDesc,
+              { color: colors.textSecondary, marginBottom: 12 },
+            ]}
+          >
+            Scegli quali blocchi mostrare nella schermata Home e in che ordine.
+            Usa ▲▼ per spostarli, 👁 per attivarli o disattivarli.
+          </Text>
+
+          {HOME_WIDGETS.map((widget, idx) => {
+            const enabled = homeSections.includes(widget.key);
+            const position = homeSections.indexOf(widget.key);
+            return (
+              <View
+                key={widget.key}
+                style={[
+                  styles.reorderRow,
+                  {
+                    backgroundColor: colors.cardAlt,
+                    borderColor: colors.border,
+                    opacity: enabled ? 1 : 0.5,
+                  },
+                ]}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    flex: 1,
+                  }}
+                >
+                  <Text style={{ fontSize: 18, marginRight: 10 }}>
+                    {widget.icon}
+                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.reorderText,
+                        { color: colors.textPrimary },
+                      ]}
+                    >
+                      {widget.label}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: enabled ? colors.accent : colors.textSecondary,
+                      }}
+                    >
+                      {enabled
+                        ? `Attivo · posizione ${position + 1} in Home`
+                        : "Nascosto dalla Home"}
+                    </Text>
+                  </View>
+                </View>
+                {enabled
+                  ? renderMoveActions(position, homeSections.length, (dir) =>
+                      moveWidget(position, dir),
+                    )
+                  : renderMoveActions(0, 0, () => undefined, true)}
+                <TouchableOpacity
+                  onPress={() => toggleWidget(widget.key)}
+                  style={[
+                    styles.reorderBtn,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                    { marginLeft: 6 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 14 }}>
+                    {enabled ? "👁️" : "🚫"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+
+          <View style={styles.settingRow}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <Text style={[styles.settingLabel, { color: colors.textPrimary }]}>
+                Elementi per blocco
+              </Text>
+              <Text style={[styles.settingDesc, { color: colors.textSecondary }]}>
+                Quanti elementi mostrare in ogni blocco della Home
+              </Text>
+            </View>
+            <View style={styles.segmentedMini}>
+              {HOME_WIDGET_COUNTS.map((count) => (
+                <TouchableOpacity
+                  key={count}
+                  style={[
+                    styles.miniBtn,
+                    userSettings?.homeWidgetCount === count && {
+                      backgroundColor: colors.accent,
+                    },
+                  ]}
+                  onPress={() => updateSettings({ homeWidgetCount: count })}
+                >
+                  <Text
+                    style={[
+                      styles.miniBtnText,
+                      userSettings?.homeWidgetCount === count && {
+                        color: "#FFF",
+                      },
+                    ]}
+                  >
+                    {count}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {renderSwitchRow(
+            "Mostra saluto con nome",
+            "Intestazione con nome, cognome e classe in Home",
+            userSettings?.homeShowHeader !== false,
+            (val) => updateSettings({ homeShowHeader: val }),
+          )}
+        </>,
+      )}
+
+      {/* SEZIONI & BARRA */}
+      {renderCard(
+        "🧭 Configurazione Sezioni & Barra",
+        <>
+          <Text
+            style={[
+              styles.settingDesc,
+              { color: colors.textSecondary, marginBottom: 12 },
+            ]}
+          >
+            Le prime {barSlots} sezioni visibili sopra la riga compaiono nella
+            barra in basso, le successive nel menu "Altro". Usa ▲▼ per
+            riordinare e 👁 per nascondere sezioni che non usi.
+          </Text>
+
+          {(() => {
+            let visibleCount = 0;
+            return sectionOrder.map((secKey: string, idx: number) => {
+              const meta = SECTION_META[secKey] || { label: secKey, icon: "📌" };
+              const locked = ALWAYS_VISIBLE_SECTIONS.includes(secKey);
+              const shown = isVisible(secKey);
+              if (shown) visibleCount += 1;
+              const inBar = shown && visibleCount <= barSlots;
+              const showDivider = shown && visibleCount === barSlots;
+
+              return (
+                <React.Fragment key={secKey}>
+                  <View
+                    style={[
+                      styles.reorderRow,
+                      {
+                        backgroundColor: colors.cardAlt,
+                        borderColor: colors.border,
+                        opacity: shown ? 1 : 0.5,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        flex: 1,
+                      }}
+                    >
+                      <Text style={{ fontSize: 18, marginRight: 10 }}>
+                        {meta.icon}
+                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.reorderText,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {meta.label}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            color: inBar ? colors.accent : colors.textSecondary,
+                          }}
+                        >
+                          {!shown
+                            ? "Sezione nascosta"
+                            : inBar
+                              ? `Barra Inferiore (Spot ${visibleCount})`
+                              : "Menu Altro"}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.reorderActions}>
+                      <TouchableOpacity
+                        disabled={idx === 0}
+                        onPress={() => moveSection(idx, -1)}
+                        style={[
+                          styles.reorderBtn,
+                          {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                          },
+                          idx === 0 && { opacity: 0.3 },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: colors.textPrimary,
+                            fontWeight: "bold",
+                          }}
+                        >
+                          ▲
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={idx === sectionOrder.length - 1}
+                        onPress={() => moveSection(idx, 1)}
+                        style={[
+                          styles.reorderBtn,
+                          {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                          },
+                          idx === sectionOrder.length - 1 && { opacity: 0.3 },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: colors.textPrimary,
+                            fontWeight: "bold",
+                          }}
+                        >
+                          ▼
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={locked}
+                        onPress={() => toggleSectionVisible(secKey)}
+                        style={[
+                          styles.reorderBtn,
+                          {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                          },
+                          locked && { opacity: 0.35 },
+                        ]}
+                      >
+                        <Text style={{ fontSize: 13 }}>
+                          {shown ? "👁️" : "🚫"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {showDivider && (
+                    <View style={styles.dividerContainer}>
+                      <View
+                        style={[
+                          styles.dividerLine,
+                          { backgroundColor: colors.accent },
+                        ]}
+                      />
+                      <Text
+                        style={[styles.dividerText, { color: colors.accent }]}
+                      >
+                        BARRA INFERIORE ── DIVISORE ── MENÙ ALTRO
+                      </Text>
+                      <View
+                        style={[
+                          styles.dividerLine,
+                          { backgroundColor: colors.accent },
+                        ]}
+                      />
+                    </View>
+                  )}
+                </React.Fragment>
+              );
+            });
+          })()}
+        </>,
+      )}
+
+      {/* NAVIGAZIONE */}
+      {renderCard(
+        "🚀 Navigazione",
+        <>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            Schermata iniziale
+          </Text>
+          <Text
+            style={[
+              styles.settingDesc,
+              { color: colors.textSecondary, marginBottom: 10 },
+            ]}
+          >
+            Sezione aperta all'avvio dell'app (solo sezioni visibili).
+          </Text>
+          <View style={styles.chipWrap}>
+            {sectionOrder
+              .filter((key) => isVisible(key))
+              .map((key: string) => {
+                const meta = SECTION_META[key] || { label: key, icon: "📌" };
+                const active = userSettings?.defaultLandingTab === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => updateSettings({ defaultLandingTab: key })}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.cardAlt,
+                        borderColor: active ? colors.accent : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {
+                          color: active ? "#FFFFFF" : colors.textPrimary,
+                        },
+                      ]}
+                    >
+                      {meta.icon} {meta.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+          </View>
+
+          {renderSwitchRow(
+            "Pulsante QR nella barra",
+            "Mostra il badge QR al centro della barra in basso",
+            userSettings?.showQrFab !== false,
+            (val) => updateSettings({ showQrFab: val }),
+          )}
+        </>,
+      )}
+
+      {/* SINCRONIZZAZIONE CALENDARIO */}
+      {renderCard(
+        "📅 Sincronizzazione Calendario",
+        <>
+          <Text
+            style={[
+              styles.settingDesc,
+              { color: colors.textSecondary, marginBottom: 12 },
+            ]}
+          >
+            Esporta i compiti scolastici nel calendario nativo del dispositivo.
+          </Text>
+          <TouchableOpacity
+            style={[styles.syncButton, { backgroundColor: colors.accent }]}
+            onPress={handleSyncCalendar}
+          >
+            <Text style={styles.syncButtonText}>Sincronizza Compiti Ora</Text>
+          </TouchableOpacity>
+        </>,
+      )}
+      
+      {/* ACCOUNT & LOGOUT */}
+      {renderCard(
+        "🔐 Account",
+        <>
+          <TouchableOpacity style={styles.logoutButton} onPress={onLogout}>
+            <Text style={styles.logoutButtonText}>Disconnetti (Logout)</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.resetButton,
+              { borderColor: colors.border, backgroundColor: colors.cardAlt },
+            ]}
+            onPress={handleReset}
+          >
+            <Text style={[styles.resetButtonText, { color: colors.textPrimary }]}>
+              ↩︎ Ripristina impostazioni predefinite
+            </Text>
+          </TouchableOpacity>
+        </>,
+      )}
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { padding: 20, paddingBottom: 8 },
+  title: { fontSize: 22, fontWeight: "bold" },
+  subtitle: { fontSize: 12, marginTop: 6, lineHeight: 17 },
+  card: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+  },
+  cardTitle: { fontSize: 16, fontWeight: "bold", marginBottom: 12 },
+  label: {
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 8,
+    letterSpacing: 0.5,
+  },
+  dropdownRow: { flexDirection: "row", gap: 12, marginBottom: 16 },
+  themeOption: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  themeOptionText: { fontSize: 13, fontWeight: "bold" },
+  themeOptionTextActive: { color: "#FFFFFF" },
+  settingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(128,128,128,0.15)",
+  },
+  settingLabel: { fontSize: 14, fontWeight: "600" },
+  settingDesc: { fontSize: 11, marginTop: 2 },
+  segmentedMini: {
+    flexDirection: "row",
+    backgroundColor: "rgba(128,128,128,0.1)",
+    borderRadius: 8,
+    padding: 2,
+  },
+  miniBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+  miniBtnText: { fontSize: 11, fontWeight: "bold", color: "#888" },
+  reorderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  reorderText: { fontSize: 14, fontWeight: "bold" },
+  reorderActions: { flexDirection: "row", gap: 6 },
+  reorderBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  dividerContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 12,
+  },
+  dividerLine: { flex: 1, height: 2 },
+  dividerText: {
+    marginHorizontal: 8,
+    fontSize: 9,
+    fontWeight: "bold",
+    letterSpacing: 1,
+  },
+  swatchRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 8,
+  },
+  swatch: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swatchActive: { borderWidth: 3 },
+  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  chipText: { fontSize: 12, fontWeight: "600" },
+  syncButton: { borderRadius: 8, paddingVertical: 12, alignItems: "center" },
+  syncButtonText: { color: "#FFFFFF", fontWeight: "bold" },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  logoutButton: {
+    backgroundColor: "#7F1D1D",
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  logoutButtonText: { color: "#FEE2E2", fontWeight: "bold" },
+  resetButton: {
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+    borderWidth: 1,
+    marginTop: 10,
+  },
+  resetButtonText: { fontWeight: "600", fontSize: 13 },
+});

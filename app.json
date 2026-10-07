@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Registro Axios Righi",
+    "slug": "axios-righi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0F172A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.axios.righi",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.axios.client"
+        ]
+      },
+      "infoPlist": {
+        "NSCalendarsUsageDescription": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche.",
+        "UIViewControllerBasedStatusBarAppearance": true
+      }
+    },
+    "android": {
+      "package": "com.axios.righi",
+      "versionCode": 1,
+      "permissions": [
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "REQUEST_INSTALL_PACKAGES"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "Registro Axios Righi",
+      "shortName": "Axios Righi",
+      "themeColor": "#0F172A",
+      "backgroundColor": "#0F172A",
+      "display": "standalone",
+      "orientation": "portrait",
+      "lang": "it"
+    },
+    "plugins": [
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "updateWorkerUrl": "https://your-worker.workers.dev",
+      "updateAppSecret": "YOUR_APP_SECRET"
+    }
+  }
+}

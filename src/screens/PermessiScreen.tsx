@@ -1,0 +1,580 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  RefreshControl,
+  TouchableOpacity,
+  ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Dimensions,
+} from "react-native";
+import { ApiService } from "../services/apiService";
+import { UniversalCard } from "../components/UniversalCard";
+import { getColors, ThemeMode } from "../constants/colors";
+import { calcoloIndicator } from "../utils/flags";
+
+interface PermessiData {
+  richiesteDaAutorizzare: any[];
+  richiesteNonAutorizzate: any[];
+  permessiDaAutorizzare: any[];
+  permessiAutorizzati: any[];
+}
+
+const GROUPS: {
+  key: keyof PermessiData;
+  label: string;
+  badge: string;
+  color: string;
+}[] = [
+  {
+    key: "richiesteDaAutorizzare",
+    label: "Richieste in attesa",
+    badge: "IN ATTESA",
+    color: "#F59E0B",
+  },
+  {
+    key: "permessiDaAutorizzare",
+    label: "Permessi in attesa",
+    badge: "IN ATTESA",
+    color: "#F59E0B",
+  },
+  {
+    key: "permessiAutorizzati",
+    label: "Autorizzati",
+    badge: "AUTORIZZATO",
+    color: "#10B981",
+  },
+  {
+    key: "richiesteNonAutorizzate",
+    label: "Non autorizzati",
+    badge: "NON AUTORIZZATO",
+    color: "#EF4444",
+  },
+];
+
+const TIPI: { key: "E" | "U" | "A"; label: string; short: string }[] = [
+  { key: "E", label: "Entrata posticipata", short: "Entrata" },
+  { key: "U", label: "Uscita anticipata", short: "Uscita" },
+  { key: "A", label: "Assenza", short: "Assenza" },
+];
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+const todayIT = () => {
+  const now = new Date();
+  return `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+};
+
+const EMPTY: PermessiData = {
+  richiesteDaAutorizzare: [],
+  richiesteNonAutorizzate: [],
+  permessiDaAutorizzare: [],
+  permessiAutorizzati: [],
+};
+
+const MODAL_MAX_HEIGHT = Math.round(Dimensions.get("window").height * 0.85);
+
+export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
+  theme = "dark",
+}) => {
+  const [data, setData] = useState<PermessiData>(EMPTY);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const [tipo, setTipo] = useState<"E" | "U" | "A">("E");
+  const [dataPermesso, setDataPermesso] = useState(todayIT());
+  const [orario, setOrario] = useState("");
+  const [ore, setOre] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const colors = getColors(theme);
+
+  const loadData = useCallback(async () => {
+    try {
+      setError(null);
+      setData(await ApiService.getPermessi());
+    } catch (e: any) {
+      console.warn(e);
+      setError("Impossibile caricare i permessi.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadData();
+    setRefreshing(false);
+  };
+
+  const openForm = () => {
+    setTipo("E");
+    setDataPermesso(todayIT());
+    setOrario("");
+    setOre("");
+    setMotivo("");
+    setFormOpen(true);
+  };
+
+  const validateForm = (): string | null => {
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPermesso.trim())) {
+      return "La data deve essere nel formato gg/mm/aaaa.";
+    }
+    const [g, m, a] = dataPermesso.trim().split("/").map(Number);
+    const parsed = new Date(a, m - 1, g);
+    if (
+      parsed.getFullYear() !== a ||
+      parsed.getMonth() !== m - 1 ||
+      parsed.getDate() !== g
+    ) {
+      return "La data inserita non è valida.";
+    }
+    if (tipo !== "A") {
+      if (!/^\d{1,2}:\d{2}$/.test(orario.trim())) {
+        return "Inserisci l'orario nel formato hh:mm.";
+      }
+      if (ore.trim() && !/^\d{1,2}([.,]\d)?$/.test(ore.trim())) {
+        return "Le ore devono essere un numero (es. 1 o 1,5).";
+      }
+    }
+    if (!motivo.trim()) {
+      return "Inserisci il motivo della richiesta.";
+    }
+    return null;
+  };
+
+  const confirmSend = () => {
+    const problem = validateForm();
+    if (problem) {
+      Alert.alert("Controlla i campi", problem);
+      return;
+    }
+    Alert.alert(
+      "Inviare la richiesta?",
+      "La richiesta verrà inviata alla scuola e non potrà essere annullata dall'app. Continuare?",
+      [
+        { text: "Annulla", style: "cancel" },
+        { text: "Invia", style: "destructive", onPress: sendRequest },
+      ],
+    );
+  };
+
+  const sendRequest = async () => {
+    setSending(true);
+    try {
+      await ApiService.inserisciPermesso({
+        tipo,
+        data: dataPermesso.trim(),
+        orario: tipo === "A" ? undefined : orario.trim(),
+        ora:
+          tipo === "A" ? undefined : ore.trim().replace(",", ".") || undefined,
+        motivo: motivo.trim(),
+      });
+      setFormOpen(false);
+      Alert.alert("Richiesta inviata", "La richiesta è stata inviata alla scuola.");
+      await loadData();
+    } catch (e: any) {
+      Alert.alert("Errore", e?.message || "Invio non riuscito.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const dateLabel = (item: any): string => {
+    const from = item?.data?.[0] || "";
+    const to = item?.data?.[1] || "";
+    if (!from) return "";
+    if (!to || from === to) return from;
+    return `dal ${from} al ${to}`;
+  };
+
+  const buildDettaglio = (item: any): string => {
+    const tipo = String(item?.tipo || "");
+    const orario = String(item?.orario || "").trim();
+    const ora = String(item?.ora ?? "").trim();
+    const hasTime = /^\d{1,2}:\d{2}$/.test(orario) && !/^00:00$/.test(orario);
+    const hasOra = ora !== "" && ora !== "0";
+    const parts: string[] = [];
+    if (hasTime) {
+      const verb = tipo.includes("Entrata") ? "Entra alle" : "Esce alle";
+      parts.push(`${verb} ${orario}`);
+    }
+    if (hasOra) parts.push(`Ora di lezione ${ora}`);
+    return parts.length > 0 ? parts.join(" - ") : "Tutto il giorno";
+  };
+
+  const contentFor = (item: any): string => {
+    const dettagli = buildDettaglio(item);
+    const note = item?.note;
+    return note ? `Dettagli: ${dettagli}\nNote: ${note}` : `Dettagli: ${dettagli}`;
+  };
+
+  const renderField = (
+    label: string,
+    value: string,
+    onChange: (v: string) => void,
+    placeholder: string,
+    keyboard: any = "default",
+  ) => (
+    <View style={{ marginBottom: 12 }}>
+      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
+      <TextInput
+        style={[
+          styles.input,
+          {
+            backgroundColor: colors.cardAlt,
+            borderColor: colors.border,
+            color: colors.textPrimary,
+          },
+        ]}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textSecondary}
+        keyboardType={keyboard}
+        autoCapitalize={keyboard === "default" ? "sentences" : "none"}
+      />
+    </View>
+  );
+
+  const totalItems = GROUPS.reduce(
+    (sum, group) => sum + (data[group.key]?.length || 0),
+    0,
+  );
+
+  return (
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.textPrimary}
+        />
+      }
+    >
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>
+          Permessi
+        </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          Richieste di entrata posticipata, uscita anticipata o assenza
+        </Text>
+      </View>
+
+      <View style={styles.actionsRow}>
+        <TouchableOpacity
+          style={[styles.newBtn, { backgroundColor: colors.accent }]}
+          onPress={openForm}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.newBtnText}>＋ Nuova richiesta</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Text style={[styles.warning, { color: colors.warning }]}>
+        ⚠️ Le richieste inviate non possono essere annullate dall'app.
+      </Text>
+
+      {loading ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator color={colors.tint} size="small" />
+        </View>
+      ) : error ? (
+        <Text style={[styles.emptyText, { color: colors.danger }]}>
+          {error}
+        </Text>
+      ) : totalItems === 0 ? (
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+          Nessun permesso o richiesta presente.
+        </Text>
+      ) : (
+        GROUPS.map((group) => {
+          const items = data[group.key] || [];
+          if (items.length === 0) return null;
+          return (
+            <View key={group.key}>
+              <View style={styles.groupHeader}>
+                <Text
+                  style={[styles.groupTitle, { color: colors.textSecondary }]}
+                >
+                  {group.label}
+                </Text>
+                <Text style={[styles.groupCount, { color: group.color }]}>
+                  {items.length}
+                </Text>
+              </View>
+              {items.map((item: any, idx: number) => (
+                <UniversalCard
+                  key={`${group.key}-${item?.id || idx}`}
+                  subject={item?.tipo || "Permesso"}
+                  date={dateLabel(item)}
+                  title={item?.motivo || "Senza motivo indicato"}
+                  content={contentFor(item)}
+                  type={item?.tipo || "Permesso"}
+                  badgeText={group.badge}
+                  badgeColor={group.color}
+                  indicator={calcoloIndicator(item?.calcolata, theme)}
+                  theme={theme}
+                />
+              ))}
+            </View>
+          );
+        })
+      )}
+
+      {/* MODAL NUOVA RICHIESTA */}
+      <Modal
+        visible={formOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !sending && setFormOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ width: "100%", alignItems: "center" }}
+          >
+            <View
+              style={[
+                styles.modalCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  maxHeight: MODAL_MAX_HEIGHT,
+                },
+              ]}
+            >
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
+                Nuova richiesta
+              </Text>
+
+              <ScrollView
+                style={styles.modalScroll}
+                contentContainerStyle={styles.modalScrollContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                Tipo
+              </Text>
+              <View style={styles.tipoRow}>
+                {TIPI.map((t) => {
+                  const active = tipo === t.key;
+                  return (
+                    <TouchableOpacity
+                      key={t.key}
+                      activeOpacity={0.8}
+                      onPress={() => setTipo(t.key)}
+                      style={[
+                        styles.tipoBtn,
+                        {
+                          backgroundColor: active ? colors.accent : colors.cardAlt,
+                          borderColor: active ? colors.accent : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tipoText,
+                          { color: active ? "#FFFFFF" : colors.textSecondary },
+                        ]}
+                      >
+                        {t.short}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {renderField(
+                "Data (gg/mm/aaaa)",
+                dataPermesso,
+                setDataPermesso,
+                "gg/mm/aaaa",
+                "number-pad",
+              )}
+
+              {tipo !== "A" &&
+                renderField(
+                  "Orario (hh:mm)",
+                  orario,
+                  setOrario,
+                  "08:30",
+                  "number-pad",
+                )}
+
+              {tipo !== "A" &&
+                renderField(
+                  "Durata in ore (facoltativa)",
+                  ore,
+                  setOre,
+                  "1",
+                  "decimal-pad",
+                )}
+
+              {renderField("Motivo", motivo, setMotivo, "Es. visita medica")}
+
+              <Text style={[styles.formNote, { color: colors.textSecondary }]}>
+                La richiesta sarà inviata alla scuola e non potrà essere
+                annullata dall'app.
+              </Text>
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.modalActions,
+                  { borderTopColor: colors.border },
+                ]}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.modalBtn,
+                    { backgroundColor: colors.cardAlt, borderColor: colors.border },
+                  ]}
+                  disabled={sending}
+                  onPress={() => setFormOpen(false)}
+                >
+                  <Text
+                    style={[styles.modalBtnText, { color: colors.textPrimary }]}
+                  >
+                    Annulla
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.modalBtn,
+                    { backgroundColor: colors.accent, flex: 1.4 },
+                  ]}
+                  disabled={sending}
+                  onPress={confirmSend}
+                >
+                  {sending ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={[styles.modalBtnText, { color: "#FFFFFF" }]}>
+                      Invia richiesta
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { padding: 20, paddingBottom: 8 },
+  title: { fontSize: 22, fontWeight: "bold" },
+  subtitle: { fontSize: 12, marginTop: 6 },
+  actionsRow: { paddingHorizontal: 16, marginTop: 6 },
+  newBtn: { borderRadius: 10, paddingVertical: 13, alignItems: "center" },
+  newBtnText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 14 },
+  warning: {
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 10,
+    marginBottom: 4,
+    paddingHorizontal: 24,
+  },
+  groupHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginTop: 16,
+    marginBottom: 4,
+  },
+  groupTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  groupCount: { fontSize: 12, fontWeight: "bold" },
+  loadingBox: { paddingVertical: 30, alignItems: "center" },
+  emptyText: {
+    textAlign: "center",
+    marginTop: 24,
+    marginBottom: 16,
+    fontStyle: "italic",
+    fontSize: 13,
+    paddingHorizontal: 20,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.85)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 420,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 20,
+  },
+  modalScroll: { flexGrow: 0, flexShrink: 1 },
+  modalScrollContent: { paddingBottom: 4 },
+  modalTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 16 },
+  fieldLabel: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    textTransform: "uppercase",
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  tipoRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  tipoBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  tipoText: { fontSize: 12, fontWeight: "600" },
+  formNote: { fontSize: 11, lineHeight: 16, marginBottom: 14 },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  modalBtn: {
+    flex: 1,
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  modalBtnText: { fontSize: 13, fontWeight: "bold" },
+});
