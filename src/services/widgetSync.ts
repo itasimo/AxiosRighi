@@ -324,9 +324,7 @@ export const WidgetSyncService = {
         JSON.stringify({ preset: configuration, createdAt: Date.now() }),
       );
       try {
-        const requested = await requestPinWidget({ widgetName: WIDGET_NAME });
-        if (!requested) await AsyncStorage.removeItem(WIDGET_PENDING_PRESET_KEY);
-        return requested;
+        return await requestPinWidget({ widgetName: WIDGET_NAME });
       } catch (error) {
         await AsyncStorage.removeItem(WIDGET_PENDING_PRESET_KEY);
         throw error;
@@ -396,10 +394,7 @@ export const WidgetSyncService = {
               url: "",
               intervalMinutes: 30,
             });
-          return React.createElement(AndroidContentWidget, {
-            model,
-            widgetInfo,
-          });
+          return React.createElement(AndroidContentWidget, { model });
         },
       });
     }

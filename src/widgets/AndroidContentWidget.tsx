@@ -3,8 +3,8 @@
 import React from "react";
 import {
   FlexWidget,
+  ListWidget,
   TextWidget,
-  type WidgetInfo,
 } from "react-native-android-widget";
 import type { UniversalCardData } from "../components/UniversalCard";
 
@@ -38,7 +38,6 @@ export interface AndroidWidgetModel {
 
 interface AndroidContentWidgetProps {
   model: AndroidWidgetModel;
-  widgetInfo: WidgetInfo;
 }
 
 function renderWidgetCard(
@@ -158,15 +157,23 @@ function renderWidgetCard(
 
 export function AndroidContentWidget({
   model,
-  widgetInfo,
 }: AndroidContentWidgetProps) {
-  const visibleCardCount = Math.max(
-    1,
-    Math.min(model.cards.length || 1, Math.floor((widgetInfo.height - 72) / 82)),
-  );
-  const cards = model.cards.slice(0, visibleCardCount);
+  const cards =
+    model.cards.length > 0
+      ? model.cards.slice(0, 30)
+      : [
+          {
+            subject: model.title,
+            date: "",
+            content: "Nessun dato disponibile",
+            accentColor: model.accentColor,
+            backgroundColor: model.backgroundColor,
+            textColor: model.secondaryTextColor,
+            secondaryTextColor: model.secondaryTextColor,
+            borderColor: model.borderColor,
+          },
+        ];
   const style = model.style;
-  const accentColor = model.accentColor;
 
   return (
     <FlexWidget
@@ -217,26 +224,17 @@ export function AndroidContentWidget({
           marginBottom: 4,
         }}
       />
-      {cards.length > 0
-        ? cards.map((card, index) => renderWidgetCard(card, index, style))
-        : renderWidgetCard(
-            {
-              subject: model.title,
-              date: "",
-              content: "Nessun dato disponibile",
-              accentColor,
-              backgroundColor: model.backgroundColor,
-              textColor: model.secondaryTextColor,
-              secondaryTextColor: model.secondaryTextColor,
-              borderColor: model.borderColor,
-            },
-            0,
-            style,
-          )}
+      <FlexWidget style={{ width: "match_parent", flex: 1 }}>
+        <ListWidget
+          style={{ width: "match_parent", height: "match_parent" }}
+        >
+          {cards.map((card, index) => renderWidgetCard(card, index, style))}
+        </ListWidget>
+      </FlexWidget>
       <FlexWidget
         style={{
           width: "match_parent",
-          flex: 1,
+          height: 14,
           justifyContent: "flex-end",
           alignItems: "flex-end",
         }}

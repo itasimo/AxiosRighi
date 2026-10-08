@@ -20,6 +20,10 @@ android/local.properties
 dist/
 web-build/
 
+#dswa
+settings.json
+debug.log
+
 # OS / IDE
 .DS_Store
 Thumbs.db

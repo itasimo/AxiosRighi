@@ -9,6 +9,7 @@ import {
   Alert,
   AppState,
   Modal,
+  Linking,
 } from "react-native";
 import * as Calendar from "expo-calendar/legacy";
 import {
@@ -106,8 +107,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       const requested = await WidgetSyncService.requestPin(kind, preset);
       if (!requested) {
         Alert.alert(
-          "Widget non disponibile",
-          "Il launcher non supporta l'aggiunta del widget da questa schermata. Aggiungilo dalla schermata Home.",
+          "Consenti l'aggiunta alla schermata Home",
+          "Android o il launcher non ha accettato la richiesta. Se sul tuo dispositivo è presente l'autorizzazione “Scorciatoie schermata Home” o “Aggiungi alla schermata Home”, abilitala nelle impostazioni dell'app Axios Righi e riprova. In alternativa, aggiungi il widget dalla schermata Home.",
+          [
+            { text: "Non ora", style: "cancel" },
+            {
+              text: "Apri impostazioni",
+              onPress: () => {
+                void Linking.openSettings().catch((error) => {
+                  console.warn("Could not open app settings:", error);
+                  Alert.alert(
+                    "Impostazioni non disponibili",
+                    "Apri le impostazioni Android, cerca Axios Righi e abilita l'aggiunta di scorciatoie alla schermata Home.",
+                  );
+                });
+              },
+            },
+          ],
         );
         return;
       }

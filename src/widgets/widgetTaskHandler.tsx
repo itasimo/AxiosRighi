@@ -187,7 +187,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     const preset: AndroidWidgetPreset =
       pending &&
       typeof pending.createdAt === "number" &&
-      Date.now() - pending.createdAt < 10 * 60 * 1000
+      Date.now() - pending.createdAt < 24 * 60 * 60 * 1000
         ? pending.preset
         : {
             sectionKey: "Compiti",
@@ -222,6 +222,6 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   }
 
   props.renderWidget(
-    <AndroidContentWidget model={model} widgetInfo={props.widgetInfo} />,
+    <AndroidContentWidget model={model} />,
   );
 }
