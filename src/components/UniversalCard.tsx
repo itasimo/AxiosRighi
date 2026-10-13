@@ -1,258 +1,324 @@
-import React from "react";
+import { AppIcon } from "./AppIcon"
+import React from "react"
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ViewStyle,
-} from "react-native";
-import { getSubjectColor } from "../utils/colorHasher";
-import { getColors, ThemeMode } from "../constants/colors";
+    View,
+    Text,
+    StyleSheet,
+    TouchableOpacity,
+    ViewStyle,
+} from "react-native"
+import { getSubjectColor } from "../utils/colorHasher"
+import { getColors, ThemeMode } from "../constants/colors"
 
 export interface UniversalCardData {
-  subject: string;
-  date: string;
-  title?: string;
-  content: string;
-  badgeText?: string;
-  badgeColor?: string;
-  badgeTextColor?: string;
+    subject: string
+    date: string
+    title?: string
+    content: string
+    badgeText?: string
+    badgeColor?: string
+    badgeTextColor?: string
+ badgeRightText?: string
+ badgeRightColor?: string
+ hideSubject?: boolean
+ largeTitle?: boolean
 }
 
 interface UniversalCardProps extends UniversalCardData {
-  type?: string;
-  indicator?: { text: string; color: string };
-  unread?: boolean;
-  isCompleted?: boolean;
-  onToggleComplete?: () => void;
-  onPress?: () => void;
-  style?: ViewStyle;
-  theme?: ThemeMode;
+    type?: string
+    indicator?: { text: string; color: string }
+    unread?: boolean
+ sideNote?: string
+    isCompleted?: boolean
+    onToggleComplete?: () => void
+    onPress?: () => void
+    style?: ViewStyle
+    theme?: ThemeMode
 }
 
 export const UniversalCard: React.FC<UniversalCardProps> = ({
-  subject,
-  date,
-  title,
-  content,
-  type,
-  badgeText,
-  badgeColor,
-  badgeTextColor,
-  indicator,
-  unread,
-  isCompleted = false,
-  onToggleComplete,
-  onPress,
-  style,
-  theme = "dark",
+    subject,
+    date,
+    title,
+    content,
+    type,
+    badgeText,
+    badgeColor,
+    badgeTextColor,
+ badgeRightText,
+ badgeRightColor,
+ hideSubject = false,
+ largeTitle = false,
+    indicator,
+    unread,
+ sideNote,
+    isCompleted = false,
+    onToggleComplete,
+    onPress,
+    style,
+    theme = "dark",
 }) => {
-  const accentColor = getSubjectColor(type || subject);
-  const colors = getColors(theme);
+    const accentColor = getSubjectColor(type || subject)
+    const colors = getColors(theme)
 
-  const hasReadState = unread === true || unread === false;
-  const isUnread = unread === true;
-  const cardBackground = !hasReadState
-    ? colors.card
-    : isUnread
-      ? theme === "light"
-        ? "#FFF7E8"
-        : "#241A08"
-      : colors.card;
-  const leftBorder = !hasReadState
-    ? accentColor
-    : isUnread
-      ? colors.warning
-      : colors.border;
-  const cardOpacity = hasReadState && !isUnread ? 0.42 : 1;
+    const hasReadState = unread === true || unread === false
+    const isUnread = unread === true
+    const cardBackground = !hasReadState
+        ? colors.card
+        : isUnread
+          ? theme === "light"
+              ? "#FFF7E8"
+              : "#241A08"
+          : colors.card
+    const leftBorder = !hasReadState
+        ? accentColor
+        : isUnread
+          ? colors.warning
+          : colors.border
+    const cardOpacity = hasReadState && !isUnread ? 0.42 : 1
 
-  return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={onPress}
-      disabled={!onPress}
-      style={[
-        styles.cardContainer,
-        {
-          backgroundColor: cardBackground,
-          borderColor: colors.border,
-          borderLeftColor: leftBorder,
-          opacity: cardOpacity,
-        },
-        isCompleted && { opacity: 0.6, backgroundColor: colors.cardAlt },
-        style,
-      ]}
-    >
-      <View style={styles.cardHeader}>
-        <Text
-          style={[
-            styles.subjectText,
-            { color: isUnread ? colors.warning : accentColor },
-          ]}
-        >
-          {subject ? subject.toUpperCase() : "GENERALE"}
-        </Text>
-        <Text
-          style={[
-            styles.dateText,
-            { color: isUnread ? colors.warning : colors.textSecondary },
-          ]}
-        >
-          {date}
-        </Text>
-      </View>
-
-      {title ? (
-        <Text
-          style={[
-            styles.titleText,
-            { color: colors.textPrimary },
-            isUnread && styles.unreadTitle,
-          ]}
-        >
-          {title}
-        </Text>
-      ) : null}
-
-      <Text
-        style={[
-          styles.contentText,
-          { color: colors.textPrimary },
-          isCompleted && styles.completedText,
-        ]}
-      >
-        {content}
-      </Text>
-
-      <View style={styles.cardFooter}>
-        {badgeText ? (
-          <View
+    return (
+        <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={onPress}
+            disabled={!onPress}
             style={[
-              styles.badge,
-              { backgroundColor: badgeColor || accentColor },
+                styles.cardContainer,
+                {
+                    backgroundColor: cardBackground,
+                    borderColor: colors.border,
+                    borderLeftColor: leftBorder,
+                    opacity: cardOpacity,
+                },
+                isCompleted && {
+                    opacity: 0.6,
+                    backgroundColor: colors.cardAlt,
+                },
+                style,
             ]}
-          >
+        >
+            <View style={styles.cardHeader}>
+                <Text
+                    style={[
+                        styles.subjectText,
+                        { color: isUnread ? colors.warning : accentColor },
+                    ]}
+                >
+                    {subject ? subject.toUpperCase() : "GENERALE"}
+                </Text>
+                <Text
+                    style={[
+                        styles.dateText,
+                        {
+                            color: isUnread
+                                ? colors.warning
+                                : colors.textSecondary,
+                        },
+                    ]}
+                >
+                    {date}
+                </Text>
+            </View>
+
+            {title ? (
+                <Text
+                    style={[
+                        styles.titleText,
+                        { color: colors.textPrimary },
+                        isUnread && styles.unreadTitle,
+                    ]}
+                >
+                    {title}
+                </Text>
+            ) : null}
+
             <Text
-              style={[styles.badgeText, { color: badgeTextColor || "#FFFFFF" }]}
+                style={[
+                    styles.contentText,
+                    { color: colors.textPrimary },
+                    isCompleted && styles.completedText,
+                ]}
             >
-              {badgeText}
+                {content}
             </Text>
-          </View>
-        ) : (
-          <View />
-        )}
 
-        {indicator ? (
-          <View
-            style={[
-              styles.indicator,
-              { backgroundColor: indicator.color, flexShrink: 1 },
-            ]}
-          >
-            <Text style={styles.indicatorText} numberOfLines={1}>
-              {indicator.text}
-            </Text>
-          </View>
-        ) : null}
+            <View style={styles.cardFooter}>
+                {badgeText ? (
+                    <View
+                        style={[
+                            styles.badge,
+                            { backgroundColor: badgeColor || accentColor },
+                        ]}
+                    >
+                        <Text
+                            style={[
+                                styles.badgeText,
+                                { color: badgeTextColor || "#FFFFFF" },
+                            ]}
+                        >
+                            {badgeText}
+                        </Text>
+                    </View>
+                ) : (
+                    <View />
+                )}
 
-        {onToggleComplete ? (
-          <TouchableOpacity
-            style={[
-              styles.checkbox,
-              {
-                borderColor: colors.textSecondary,
-                backgroundColor: colors.background,
-              },
-              isCompleted && {
-                backgroundColor: colors.textPrimary,
-                borderColor: colors.textPrimary,
-              },
-            ]}
-            onPress={onToggleComplete}
-          >
-            {isCompleted && (
-              <Text style={[styles.checkmark, { color: colors.card }]}>✓</Text>
-            )}
-          </TouchableOpacity>
-        ) : null}
-      </View>
-    </TouchableOpacity>
-  );
-};
+                {indicator ? (
+                    <View
+                        style={[
+                            styles.indicator,
+                            { backgroundColor: indicator.color, flexShrink: 1 },
+                        ]}
+                    >
+                        <Text style={styles.indicatorText} numberOfLines={1}>
+                            {indicator.text}
+                        </Text>
+                    </View>
+                ) : null}
+
+ {badgeRightText ? (
+ <View
+ style={[
+ styles.badge,
+ styles.badgeRight,
+ { backgroundColor: badgeRightColor || accentColor },
+ ]}
+ >
+ <Text
+ style={[
+ styles.badgeText,
+ { color: "#FFFFFF" },
+ ]}
+ >
+ {badgeRightText}
+ </Text>
+ </View>
+ ) : null}
+
+ {sideNote ? (
+ <Text
+ numberOfLines={1}
+ style={[
+ styles.sideNoteText,
+ { color: colors.textSecondary },
+ ]}
+ >
+ {sideNote}
+ </Text>
+ ) : null}
+
+                {onToggleComplete ? (
+                    <TouchableOpacity
+                        style={[
+                            styles.checkbox,
+                            {
+                                borderColor: colors.textSecondary,
+                                backgroundColor: colors.background,
+                            },
+                            isCompleted && {
+                                backgroundColor: colors.textPrimary,
+                                borderColor: colors.textPrimary,
+                            },
+                        ]}
+                        onPress={onToggleComplete}
+                    >
+                        {isCompleted && (
+                            <Text
+                                style={[
+                                    styles.checkmark,
+                                    { color: colors.card },
+                                ]}
+                            >
+                                <AppIcon name="check" size={14} color={colors.card} />
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+        </TouchableOpacity>
+    )
+}
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    borderRadius: 12,
-    padding: 16,
-    marginVertical: 6,
-    marginHorizontal: 16,
-    borderLeftWidth: 6,
-    borderWidth: 1,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  subjectText: {
-    fontSize: 12,
-    fontWeight: "900",
-  },
-  dateText: {
-    fontSize: 11,
-  },
-  titleText: {
-    fontSize: 15,
-    fontWeight: "bold",
-    marginBottom: 4,
-  },
-  unreadTitle: { fontWeight: "900" },
-  contentText: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 8,
-  },
-  completedText: {
-    textDecorationLine: "line-through",
-    opacity: 0.7,
-  },
-  cardFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  indicator: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginLeft: 8,
-  },
-  indicatorText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    borderWidth: 2,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  checkmark: {
-    fontSize: 12,
-    fontWeight: "bold",
-  },
-});
+    cardContainer: {
+        borderRadius: 12,
+        padding: 16,
+        marginVertical: 6,
+        marginHorizontal: 16,
+        borderLeftWidth: 6,
+        borderWidth: 1,
+    },
+    cardHeader: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 6,
+    },
+    subjectText: {
+        fontSize: 12,
+        fontWeight: "900",
+    },
+    dateText: {
+        fontSize: 11,
+    },
+    titleText: {
+        fontSize: 15,
+        fontWeight: "bold",
+        marginBottom: 4,
+    },
+    unreadTitle: { fontWeight: "900" },
+    contentText: {
+        fontSize: 14,
+        lineHeight: 20,
+        marginBottom: 8,
+    },
+    completedText: {
+        textDecorationLine: "line-through",
+        opacity: 0.7,
+    },
+    cardFooter: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginTop: 4,
+    },
+    badge: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 4,
+    },
+ badgeRight: { marginLeft: "auto" },
+    indicator: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 4,
+        marginLeft: 8,
+    },
+    indicatorText: {
+        fontSize: 10,
+        fontWeight: "700",
+        color: "#FFFFFF",
+    },
+ sideNoteText: {
+ fontSize: 10,
+ marginLeft: "auto",
+ maxWidth: 120,
+ textAlign: "right",
+ },
+    badgeText: {
+        fontSize: 10,
+        fontWeight: "700",
+    },
+    checkbox: {
+        width: 24,
+        height: 24,
+        borderRadius: 4,
+        borderWidth: 2,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+    checkmark: {
+        fontSize: 12,
+        fontWeight: "bold",
+    },
+})

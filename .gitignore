@@ -23,6 +23,7 @@ web-build/
 #dswa
 settings.json
 debug.log
+sessions.json
 
 # OS / IDE
 .DS_Store

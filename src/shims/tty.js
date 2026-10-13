@@ -1,2 +1,2 @@
-export const isatty = () => false;
-export default { isatty };
+export const isatty = () => false
+export default { isatty }

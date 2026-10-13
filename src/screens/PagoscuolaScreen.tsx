@@ -1,303 +1,339 @@
-import React, { useEffect, useState } from "react";
+import { AppIcon } from "../components/AppIcon"
+import React, { useEffect, useState } from "react"
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  RefreshControl,
-  Linking,
-  TouchableOpacity,
-  Modal,
-} from "react-native";
-import { ApiService } from "../services/apiService";
-import { UniversalCard } from "../components/UniversalCard";
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    RefreshControl,
+    Linking,
+    TouchableOpacity,
+    Modal,
+} from "react-native"
+import { ApiService } from "../services/apiService"
+import { UniversalCard } from "../components/UniversalCard"
 
 export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
-  theme = "dark",
+    theme = "dark",
 }) => {
-  const [data, setData] = useState<any | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedPayment, setSelectedPayment] = useState<any | null>(null);
-  const isDark = theme === "dark";
+    const [data, setData] = useState<any | null>(null)
+    const [refreshing, setRefreshing] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const [selectedPayment, setSelectedPayment] = useState<any | null>(null)
+    const isDark = theme === "dark"
 
-  const pagamenti: any[] = Array.isArray(data?.pagoscuola) ? data.pagoscuola : [];
-  const eventiLiberali: any[] = Array.isArray(data?.eventiLiberali)
-    ? data.eventiLiberali
-    : [];
+    const pagamenti: any[] = Array.isArray(data?.pagoscuola)
+        ? data.pagoscuola
+        : []
+    const eventiLiberali: any[] = Array.isArray(data?.eventiLiberali)
+        ? data.eventiLiberali
+        : []
 
-  const isPaid = (item: any) =>
-    item?.pagato === true ||
-    (/^pagato/i.test(String(item?.stato || "")) &&
-      !/non pagato/i.test(String(item?.stato || "")));
+    const isPaid = (item: any) =>
+        item?.pagato === true ||
+        (/^pagato/i.test(String(item?.stato || "")) &&
+            !/non pagato/i.test(String(item?.stato || "")))
 
-  const detailRows = (selection: any) => {
-    const item = selection.item;
-    const rows: { label: string; value: string }[] = [];
-    const push = (label: string, value: any) => {
-      if (value === null || value === undefined) return;
-      if (String(value).trim() === "") return;
-      rows.push({ label, value: String(value) });
-    };
-    push("Importo", item.importo);
-    push("Scadenza", item.scadenza);
-    if (selection.kind === "pagamento") {
-      push("Stato", item.stato);
-      push("Pagato", item.pagato ? "Sì" : "No");
-      push("Pagatore / Versante", item.pagatoreVersante);
-      push("Riferimento", item.id);
-      push("Sincronizzazione SIDI", item.dataSincronizzazioneSidi);
-      push("Codice SIDI", item.codiceSidi);
-      push("Ricevuta", item.downloadLink ? "Disponibile" : null);
-    } else {
-      push("Nota", item.nota);
-      push("Importo flessibile", item.importoFlessibile ? "Sì" : "No");
-      push("Codice evento", item.eventoSidi);
-    }
-    return rows;
-  };
-
-  const payUrl = selectedPayment
-    ? selectedPayment.kind === "pagamento"
-      ? selectedPayment.item.payLink
-      : selectedPayment.item.pagaUrl
-    : null;
-
-  const loadData = async () => {
-    try {
-      const res = await ApiService.getPagoscuola();
-      setData(res || null);
-      setError(null);
-    } catch (e) {
-      console.warn("Error loading Pagoscuola:", e);
-      setError("Impossibile caricare i pagamenti.");
-    }
-  };
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const isEmpty = pagamenti.length === 0 && eventiLiberali.length === 0;
-
-  return (
-    <>
-      <ScrollView
-        style={[styles.container, isDark ? styles.darkBg : styles.lightBg]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={isDark ? "#FFF" : "#000"}
-          />
+    const detailRows = (selection: any) => {
+        const item = selection.item
+        const rows: { label: string; value: string }[] = []
+        const push = (label: string, value: any) => {
+            if (value === null || value === undefined) return
+            if (String(value).trim() === "") return
+            rows.push({ label, value: String(value) })
         }
-      >
-        <View style={styles.header}>
-          <Text
-            style={[styles.title, isDark ? styles.textLight : styles.textDark]}
-          >
-            PagoScuola
-          </Text>
-        </View>
+        push("Importo", item.importo)
+        push("Scadenza", item.scadenza)
+        if (selection.kind === "pagamento") {
+            push("Stato", item.stato)
+            push("Pagato", item.pagato ? "Sì" : "No")
+            push("Pagatore / Versante", item.pagatoreVersante)
+            push("Riferimento", item.id)
+            push("Sincronizzazione SIDI", item.dataSincronizzazioneSidi)
+            push("Codice SIDI", item.codiceSidi)
+            push("Ricevuta", item.downloadLink ? "Disponibile" : null)
+        } else {
+            push("Nota", item.nota)
+            push("Importo flessibile", item.importoFlessibile ? "Sì" : "No")
+            push("Codice evento", item.eventoSidi)
+        }
+        return rows
+    }
 
-        {error && <Text style={styles.errorText}>{error}</Text>}
+    const payUrl = selectedPayment
+        ? selectedPayment.kind === "pagamento"
+            ? selectedPayment.item.payLink
+            : selectedPayment.item.pagaUrl
+        : null
 
-        {pagamenti.map((item, idx) => (
-          <UniversalCard
-            key={`pag-${item?.id ?? idx}`}
-            subject={item?.pagatoreVersante || "Pagamento"}
-            date={
-              item?.scadenza ? `Scadenza ${item.scadenza}` : "Scadenza N/D"
-            }
-            title={item?.descrizione || "Pagamento PagoScuola"}
-            content={`Importo: ${item?.importo || "N/D"} · ${
-              item?.stato || (item?.pagato ? "Pagato" : "Da pagare")
-            }`}
-            type="PagoScuola"
-            badgeText={
-              item?.stato || (item?.pagato ? "PAGATO" : "DA PAGARE")
-            }
-            badgeColor={isPaid(item) ? "#10B981" : "#D97706"}
-            theme={theme}
-            onPress={() => setSelectedPayment({ kind: "pagamento", item })}
-          />
-        ))}
+    const loadData = async () => {
+        try {
+            const res = await ApiService.getPagoscuola()
+            setData(res || null)
+            setError(null)
+        } catch (e) {
+            console.warn("Error loading Pagoscuola:", e)
+            setError("Impossibile caricare i pagamenti.")
+        }
+    }
 
-        {eventiLiberali.map((item, idx) => (
-          <UniversalCard
-            key={`evt-${idx}`}
-            subject="Pagamento volontario"
-            date={
-              item?.scadenza ? `Scadenza ${item.scadenza}` : "Scadenza N/D"
-            }
-            title={item?.descrizione || "Evento liberale"}
-            content={`Importo: ${item?.importo || "N/D"}${
-              item?.importoFlessibile ? " (importo flessibile)" : ""
-            }${item?.nota ? `\n${item.nota}` : ""}`}
-            type="PagoScuola"
-            badgeText="DA PAGARE"
-            badgeColor="#D97706"
-            theme={theme}
-            onPress={() => setSelectedPayment({ kind: "evento", item })}
-          />
-        ))}
+    const onRefresh = async () => {
+        setRefreshing(true)
+        await loadData()
+        setRefreshing(false)
+    }
 
-        {!error && isEmpty && (
-          <Text style={styles.emptyText}>Nessun pagamento disponibile.</Text>
-        )}
-      </ScrollView>
+    useEffect(() => {
+        loadData()
+    }, [])
 
-      {selectedPayment && (
-        <Modal
-          visible={!!selectedPayment}
-          animationType="slide"
-          transparent={true}
-          onRequestClose={() => setSelectedPayment(null)}
-        >
-          <View style={styles.modalOverlay}>
-            <View
-              style={[
-                styles.modalContent,
-                isDark ? styles.darkCard : styles.lightCard,
-              ]}
-            >
-              <Text
+    const isEmpty = pagamenti.length === 0 && eventiLiberali.length === 0
+
+    return (
+        <>
+            <ScrollView
                 style={[
-                  styles.modalTitle,
-                  isDark ? styles.textLight : styles.textDark,
+                    styles.container,
+                    isDark ? styles.darkBg : styles.lightBg,
                 ]}
-              >
-                {selectedPayment.item.descrizione || "Pagamento"}
-              </Text>
-              <Text style={styles.modalKind}>
-                {selectedPayment.kind === "pagamento"
-                  ? "Pagamento PagoScuola"
-                  : "Evento liberale"}
-              </Text>
-              <ScrollView style={styles.modalBody}>
-                {detailRows(selectedPayment).map((row) => (
-                  <View key={row.label} style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>{row.label}</Text>
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        tintColor={isDark ? "#FFF" : "#000"}
+                    />
+                }
+            >
+                <View style={styles.header}>
                     <Text
-                      style={[
-                        styles.detailValue,
-                        isDark ? styles.textLight : styles.textDark,
-                      ]}
+                        style={[
+                            styles.title,
+                            isDark ? styles.textLight : styles.textDark,
+                        ]}
                     >
-                      {row.value}
+                        PagoScuola
                     </Text>
-                  </View>
+                </View>
+
+                {error && <Text style={styles.errorText}>{error}</Text>}
+
+                {pagamenti.map((item, idx) => (
+                    <UniversalCard
+                        key={`pag-${item?.id ?? idx}`}
+                        subject={item?.pagatoreVersante || "Pagamento"}
+                        date={
+                            item?.scadenza
+                                ? `Scadenza ${item.scadenza}`
+                                : "Scadenza N/D"
+                        }
+                        title={item?.descrizione || "Pagamento PagoScuola"}
+                        content={`Importo: ${item?.importo || "N/D"} · ${
+                            item?.stato ||
+                            (item?.pagato ? "Pagato" : "Da pagare")
+                        }`}
+                        type="PagoScuola"
+                        badgeText={
+                            item?.stato ||
+                            (item?.pagato ? "PAGATO" : "DA PAGARE")
+                        }
+                        badgeColor={isPaid(item) ? "#10B981" : "#D97706"}
+                        theme={theme}
+                        onPress={() =>
+                            setSelectedPayment({ kind: "pagamento", item })
+                        }
+                    />
                 ))}
-              </ScrollView>
-              {payUrl ? (
-                <TouchableOpacity
-                  style={styles.payButton}
-                  onPress={() => Linking.openURL(payUrl)}
+
+                {eventiLiberali.map((item, idx) => (
+                    <UniversalCard
+                        key={`evt-${idx}`}
+                        subject="Pagamento volontario"
+                        date={
+                            item?.scadenza
+                                ? `Scadenza ${item.scadenza}`
+                                : "Scadenza N/D"
+                        }
+                        title={item?.descrizione || "Evento liberale"}
+                        content={`Importo: ${item?.importo || "N/D"}${
+                            item?.importoFlessibile
+                                ? " (importo flessibile)"
+                                : ""
+                        }${item?.nota ? `\n${item.nota}` : ""}`}
+                        type="PagoScuola"
+                        badgeText="DA PAGARE"
+                        badgeColor="#D97706"
+                        theme={theme}
+                        onPress={() =>
+                            setSelectedPayment({ kind: "evento", item })
+                        }
+                    />
+                ))}
+
+                {!error && isEmpty && (
+                    <Text style={styles.emptyText}>
+                        Nessun pagamento disponibile.
+                    </Text>
+                )}
+            </ScrollView>
+
+            {selectedPayment && (
+                <Modal
+                    visible={!!selectedPayment}
+                    animationType="slide"
+                    transparent={true}
+                    onRequestClose={() => setSelectedPayment(null)}
                 >
-                  <Text style={styles.payButtonText}>💳 Paga ora</Text>
-                </TouchableOpacity>
-              ) : (
-                <Text style={styles.noPayText}>
-                  Nessun collegamento di pagamento disponibile.
-                </Text>
-              )}
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => setSelectedPayment(null)}
-              >
-                <Text style={styles.closeButtonText}>Chiudi</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      )}
-    </>
-  );
-};
+                    <View style={styles.modalOverlay}>
+                        <View
+                            style={[
+                                styles.modalContent,
+                                isDark ? styles.darkCard : styles.lightCard,
+                            ]}
+                        >
+                            <Text
+                                style={[
+                                    styles.modalTitle,
+                                    isDark ? styles.textLight : styles.textDark,
+                                ]}
+                            >
+                                {selectedPayment.item.descrizione ||
+                                    "Pagamento"}
+                            </Text>
+                            <Text style={styles.modalKind}>
+                                {selectedPayment.kind === "pagamento"
+                                    ? "Pagamento PagoScuola"
+                                    : "Evento liberale"}
+                            </Text>
+                            <ScrollView style={styles.modalBody}>
+                                {detailRows(selectedPayment).map((row) => (
+                                    <View
+                                        key={row.label}
+                                        style={styles.detailRow}
+                                    >
+                                        <Text style={styles.detailLabel}>
+                                            {row.label}
+                                        </Text>
+                                        <Text
+                                            style={[
+                                                styles.detailValue,
+                                                isDark
+                                                    ? styles.textLight
+                                                    : styles.textDark,
+                                            ]}
+                                        >
+                                            {row.value}
+                                        </Text>
+                                    </View>
+                                ))}
+                            </ScrollView>
+                            {payUrl ? (
+                                <TouchableOpacity
+                                    style={styles.payButton}
+                                    onPress={() => Linking.openURL(payUrl)}
+                                >
+                                    <Text style={styles.payButtonText}>
+                                        <AppIcon name="credit-card" size={14} /> Paga ora
+                                    </Text>
+                                </TouchableOpacity>
+                            ) : (
+                                <Text style={styles.noPayText}>
+                                    Nessun collegamento di pagamento
+                                    disponibile.
+                                </Text>
+                            )}
+                            <TouchableOpacity
+                                style={styles.closeButton}
+                                onPress={() => setSelectedPayment(null)}
+                            >
+                                <Text style={styles.closeButtonText}>
+                                    Chiudi
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </Modal>
+            )}
+        </>
+    )
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  darkBg: { backgroundColor: "#000000" },
-  lightBg: { backgroundColor: "#FFFFFF" },
-  header: { padding: 20 },
-  title: { fontSize: 22, fontWeight: "bold" },
-  emptyText: {
-    textAlign: "center",
-    color: "#888",
-    marginTop: 40,
-    fontStyle: "italic",
-  },
-  errorText: {
-    textAlign: "center",
-    color: "#EF4444",
-    marginTop: 24,
-    marginHorizontal: 20,
-    fontStyle: "italic",
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.85)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalContent: {
-    borderRadius: 16,
-    padding: 20,
-    maxHeight: "85%",
-    borderWidth: 1,
-  },
-  modalTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
-  modalKind: {
-    fontSize: 11,
-    color: "#38BDF8",
-    fontWeight: "700",
-    marginBottom: 14,
-  },
-  modalBody: { flexGrow: 0, flexShrink: 1, marginBottom: 16 },
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#262626",
-  },
-  detailLabel: { fontSize: 12, color: "#888888", flexShrink: 0 },
-  detailValue: {
-    fontSize: 13,
-    fontWeight: "600",
-    textAlign: "right",
-    flexShrink: 1,
-  },
-  payButton: {
-    backgroundColor: "#10B981",
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  payButtonText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 15 },
-  noPayText: {
-    fontSize: 12,
-    color: "#888888",
-    marginBottom: 10,
-    fontStyle: "italic",
-  },
-  closeButton: {
-    backgroundColor: "#333333",
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  closeButtonText: { color: "#FFFFFF", fontWeight: "bold" },
-  darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
-  lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
-  textLight: { color: "#FFFFFF" },
-  textDark: { color: "#111827" },
-});
+    container: { flex: 1 },
+    darkBg: { backgroundColor: "#000000" },
+    lightBg: { backgroundColor: "#FFFFFF" },
+    header: { padding: 20 },
+    title: { fontSize: 22, fontWeight: "bold" },
+    emptyText: {
+        textAlign: "center",
+        color: "#888",
+        marginTop: 40,
+        fontStyle: "italic",
+    },
+    errorText: {
+        textAlign: "center",
+        color: "#EF4444",
+        marginTop: 24,
+        marginHorizontal: 20,
+        fontStyle: "italic",
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: "rgba(0,0,0,0.85)",
+        justifyContent: "center",
+        padding: 20,
+    },
+    modalContent: {
+        borderRadius: 16,
+        padding: 20,
+        maxHeight: "85%",
+        borderWidth: 1,
+    },
+    modalTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
+    modalKind: {
+        fontSize: 11,
+        color: "#38BDF8",
+        fontWeight: "700",
+        marginBottom: 14,
+    },
+    modalBody: { flexGrow: 0, flexShrink: 1, marginBottom: 16 },
+    detailRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        gap: 12,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: "#262626",
+    },
+    detailLabel: { fontSize: 12, color: "#888888", flexShrink: 0 },
+    detailValue: {
+        fontSize: 13,
+        fontWeight: "600",
+        textAlign: "right",
+        flexShrink: 1,
+    },
+    payButton: {
+        backgroundColor: "#10B981",
+        borderRadius: 10,
+        paddingVertical: 14,
+        alignItems: "center",
+        marginBottom: 10,
+    },
+    payButtonText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 15 },
+    noPayText: {
+        fontSize: 12,
+        color: "#888888",
+        marginBottom: 10,
+        fontStyle: "italic",
+    },
+    closeButton: {
+        backgroundColor: "#333333",
+        borderRadius: 10,
+        paddingVertical: 12,
+        alignItems: "center",
+    },
+    closeButtonText: { color: "#FFFFFF", fontWeight: "bold" },
+    darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
+    lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
+    textLight: { color: "#FFFFFF" },
+    textDark: { color: "#111827" },
+})

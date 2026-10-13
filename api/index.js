@@ -15850,7 +15850,7 @@ function parseAssenze2(rawData) {
         orario: assenza.ora ? removeSeconds(assenza.ora) : "",
         // Rimuove i secondi che sono sempre 00
         motivo: assenza.motivo,
-        calcolata: toBool(assenza.calcolata, "1"),
+ calcolata: toBool(assenza.calcolo, "1"),
         // Converte "1"/"0" in true/false
         giustificabile: toBool(assenza.giustificabile, "1"),
         // Converte "1"/"0" in true/false
@@ -16430,7 +16430,7 @@ var AxiosAPI = class {
    * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
    * @returns {Object} Dati di risposta analizzati
-   * 
+   *
    * @description
    * Azioni supportate:
    * - compiti (Mobile/WEB)
@@ -16445,12 +16445,12 @@ var AxiosAPI = class {
    * - pagella (Mobile/WEB)
    * - permessi (Mobile)
    * - studente (Mobile)
-   * 
+   *
    * Azioni disponibili solo in WEB:
    * - anagrafico (WEB)
    * - documenti (WEB)
    * - libri (WEB)
-   * 
+   *
    * Azioni non supportate:
    * - deleghe (WEB, non supportata) - in attesa di contributo esterno
    * - colloqui (WEB, non supportata) - riservata ai genitori/tutori
@@ -16460,7 +16460,7 @@ var AxiosAPI = class {
    * - sportello_didattico (WEB, non supportata) - in attesa di parser
    * - corsi_e_laboratori (WEB, non supportata) - non dovrebbe essere accessibile agli studenti
    * - comUnica (WEB, non supportata) - in attesa di contributo esterno
-   * 
+   *
    * @example
    * const api = new AxiosAPI();
    * await api.login(CODICE_FISCALE, CODICE_UTENTE, PASSWORD);
@@ -16472,7 +16472,10 @@ var AxiosAPI = class {
     }
     const session = usersession || this.usersession;
     const codiceFiscaleFinal = codiceFiscale || this.codiceFiscale;
-    const studentSessionData = this.#getStudentSessionData(codiceFiscaleFinal, session);
+    const studentSessionData = this.#getStudentSessionData(
+      codiceFiscaleFinal,
+      session
+    );
     const actions = {
       compiti: {
         action: "GET_COMPITI_MASTER",
@@ -16573,7 +16576,10 @@ var AxiosAPI = class {
     }
     const session = usersession || this.usersession;
     const codiceFiscaleFinal = codiceFiscale || this.codiceFiscale;
-    const studentSessionData = this.#getStudentSessionData(codiceFiscaleFinal, session);
+    const studentSessionData = this.#getStudentSessionData(
+      codiceFiscaleFinal,
+      session
+    );
     const rawData = await this.client.get(
       "GET_TIMELINE",
       studentSessionData,
@@ -16693,9 +16699,9 @@ var AxiosAPI = class {
         `Data del permesso non valida: "${rawData}" (usa il formato "dd/mm/yyyy" o "yyyy-mm-dd")`
       );
     }
-    const idAlunno = permesso.idAlunno ?? await this.#getIdAlunno(codiceFiscaleFinal, session);
-    const pin = permesso.pin ?? this.pin?.RE;
-    if (!idAlunno || !pin) {
+    const idAlunno2 = permesso.idAlunno ?? await this.#getIdAlunno(codiceFiscaleFinal, session);
+    const pin2 = permesso.pin ?? this.pin?.RE;
+    if (!idAlunno2 || !pin2) {
       throw new Error(
         "Impossibile inserire il permesso: idAlunno o pin mancanti (effettuare il login o fornirli esplicitamente)."
       );
@@ -16709,8 +16715,8 @@ var AxiosAPI = class {
         sService: "APP_PROCESS_DIRECT",
         sModule: "PERMESSO_INSERT",
         data: {
-          idAlunno: String(idAlunno),
-          pin: String(pin),
+          idAlunno: String(idAlunno2),
+          pin: String(pin2),
           dataPermesso,
           orario: isAssenza ? "" : String(permesso.orario ?? ""),
           ora: isAssenza ? "" : String(permesso.ora ?? ""),
@@ -16729,6 +16735,56 @@ var AxiosAPI = class {
     }
     return response.response;
   }
+ async giustficaAssenza(id, motivo, codiceFiscale = null, usersession = null) {
+ if (!((codiceFiscale || this.codiceFiscale) && (usersession || this.usersession))) {
+ this.#handleNoLogin();
+ }
+ const session = usersession || this.usersession;
+ const codiceFiscaleFinal = codiceFiscale || this.codiceFiscale;
+ const idAlunno2 = await this.#getIdAlunno(codiceFiscaleFinal, session);
+ const pin2 = this.pin?.RE || this.pin?.SD;
+ if (!idAlunno2 || !pin2) {
+ throw new Error(
+ "Impossibile giustificare: idAlunno o pin mancanti (effettuare il login)."
+ );
+ }
+ const motiviMap = {
+ covid19: "3937",
+ "motivi familiari": "3511",
+ "visita medica": "3512",
+ "motivi di salute": "3885",
+ "ricovero ospedaliero": "3886",
+ "motivi personali": "3887",
+ "motivi sportivi": "3888",
+ "mezzi di trasporto": "3889",
+ altro: "3890"
+ };
+ const requestData = {
+ sCodiceFiscale: codiceFiscaleFinal,
+ sSessionGuid: session,
+ sCommandJSON: {
+ sApplication: "FAM",
+ sService: "APP_PROCESS_QUEUE",
+ sModule: "ASSENZE_GIUSTIFICA",
+ data: {
+ idAlunno: String(idAlunno2),
+ pin: String(pin2),
+ id: String(id),
+ tipo: "A",
+ motivoId: motiviMap[String(motivo).toLowerCase()] || motiviMap["altro"]
+ }
+ },
+ sVendorToken: this.client.vendorToken
+ };
+ const requestBody = AxiosEncode(requestData, 0);
+ const response = await this.client.post(requestBody);
+ if (response.errorcode == -1) {
+ throw new Error(
+ `Axios ha risposto con un errore: "${response.errormessage}"`
+ );
+ }
+ return response.response;
+ }
   /**
    * Ottiene l'idAlunno dalla sessione, recuperandolo dal parser dello studente se non è ancora noto
    * @param {String} codiceFiscale - Codice fiscale da usare per la richiesta

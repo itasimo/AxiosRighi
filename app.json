@@ -14,7 +14,7 @@
       "android",
       "web"
     ],
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "splash": {
@@ -24,16 +24,15 @@
       "package": "com.axios.righi",
       "versionCode": 7,
       "permissions": [
-        "READ_CALENDAR",
-        "WRITE_CALENDAR",
-        "REQUEST_INSTALL_PACKAGES",
         "android.permission.READ_CALENDAR",
         "android.permission.WRITE_CALENDAR",
-        "READ_CALENDAR",
-        "WRITE_CALENDAR",
-        "REQUEST_INSTALL_PACKAGES",
-        "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR"
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
       ]
     },
     "web": {

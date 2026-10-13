@@ -1,197 +1,228 @@
-import React, { useEffect, useState } from "react";
+import { AppIcon } from "../components/AppIcon"
+import React, { useEffect, useState } from "react"
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  RefreshControl,
-  Linking,
-  TouchableOpacity,
-  Alert,
-} from "react-native";
-import { setStringAsync } from "expo-clipboard";
-import { ApiService } from "../services/apiService";
-import { UniversalCard } from "../components/UniversalCard";
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    RefreshControl,
+    Linking,
+    TouchableOpacity,
+    Alert,
+} from "react-native"
+import { setStringAsync } from "expo-clipboard"
+import { ApiService } from "../services/apiService"
+import { UniversalCard } from "../components/UniversalCard"
 
 export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
-  theme = "dark",
+    theme = "dark",
 }) => {
-  const [books, setBooks] = useState<any[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const isDark = theme === "dark";
+    const [books, setBooks] = useState<any[]>([])
+    const [refreshing, setRefreshing] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const isDark = theme === "dark"
 
-  const loadData = async () => {
-    try {
-      const res = await ApiService.getLibri();
-      setBooks(Array.isArray(res) ? res : []);
-      setError(null);
-    } catch (e) {
-      console.warn("Error loading Libri:", e);
-      setError("Impossibile caricare i libri di testo.");
+    const loadData = async () => {
+        try {
+            const res = await ApiService.getLibri()
+            setBooks(Array.isArray(res) ? res : [])
+            setError(null)
+        } catch (e) {
+            console.warn("Error loading Libri:", e)
+            setError("Impossibile caricare i libri di testo.")
+        }
     }
-  };
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const handleCopy = async (label: string, text: any) => {
-    const value = String(text ?? "").trim();
-    if (!value) {
-      Alert.alert("Errore", `Nessun valore da copiare per ${label}.`);
-      return;
+    const onRefresh = async () => {
+        setRefreshing(true)
+        await loadData()
+        setRefreshing(false)
     }
-    try {
-      await setStringAsync(value);
-      Alert.alert("Copiato", `${label} copiato negli appunti.`);
-    } catch (e) {
-      console.warn("Copy failed:", e);
-      Alert.alert("Errore", `Impossibile copiare ${label}.`);
-    }
-  };
 
-  return (
-    <ScrollView
-      style={[styles.container, isDark ? styles.darkBg : styles.lightBg]}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={isDark ? "#FFF" : "#000"}
-        />
-      }
-    >
-      <View style={styles.header}>
-        <Text
-          style={[styles.title, isDark ? styles.textLight : styles.textDark]}
+    useEffect(() => {
+        loadData()
+    }, [])
+
+    const handleCopy = async (label: string, text: any) => {
+        const value = String(text ?? "").trim()
+        if (!value) {
+            Alert.alert("Errore", `Nessun valore da copiare per ${label}.`)
+            return
+        }
+        try {
+            await setStringAsync(value)
+            Alert.alert("Copiato", `${label} copiato negli appunti.`)
+        } catch (e) {
+            console.warn("Copy failed:", e)
+            Alert.alert("Errore", `Impossibile copiare ${label}.`)
+        }
+    }
+
+    return (
+        <ScrollView
+            style={[styles.container, isDark ? styles.darkBg : styles.lightBg]}
+            refreshControl={
+                <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={isDark ? "#FFF" : "#000"}
+                />
+            }
         >
-          Libri di Testo
-        </Text>
-      </View>
-
-      {error && <Text style={styles.errorText}>{error}</Text>}
-
-      {books.length > 0 ? (
-        books.map((item, idx) => {
-          const daAcquistare = item?.daAcquistare === "SI";
-          return (
-            <View key={item?.isbn || idx}>
-              <UniversalCard
-                subject={item?.materia || "Libro"}
-                date={item?.isbn ? `ISBN: ${item.isbn}` : "ISBN N/D"}
-                title={item?.titolo}
-                content={`Autore: ${item?.autore || "N/D"} | Editore: ${
-                  item?.editore || "N/D"
-                } | Prezzo: € ${item?.prezzo || "N/D"}`}
-                type="Libro"
-                badgeText={daAcquistare ? "DA ACQUISTARE" : "POSSEDUTO"}
-                badgeColor={daAcquistare ? "#D97706" : "#10B981"}
-                theme={theme}
-              />
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.smallBtn,
-                    isDark ? styles.darkCard : styles.lightCard,
-                  ]}
-                  onPress={() => handleCopy("ISBN", item?.isbn)}
-                >
-                  <Text
+            <View style={styles.header}>
+                <Text
                     style={[
-                      styles.smallBtnText,
-                      isDark ? styles.textLight : styles.textDark,
+                        styles.title,
+                        isDark ? styles.textLight : styles.textDark,
                     ]}
-                  >
-                    📋 Copia ISBN
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.smallBtn,
-                    isDark ? styles.darkCard : styles.lightCard,
-                  ]}
-                  onPress={() => handleCopy("Titolo", item?.titolo)}
                 >
-                  <Text
-                    style={[
-                      styles.smallBtnText,
-                      isDark ? styles.textLight : styles.textDark,
-                    ]}
-                  >
-                    📋 Copia Titolo
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.smallBtn, styles.primaryBtn]}
-                  onPress={() =>
-                    Linking.openURL(
-                      "https://www.google.com/search?q=" +
-                        encodeURIComponent(
-                          `${item?.titolo || ""} libro isbn ${item?.isbn || ""}`,
-                        ),
-                    )
-                  }
-                >
-                  <Text style={styles.primaryBtnText}>🌐 Cerca</Text>
-                </TouchableOpacity>
-              </View>
+                    Libri di Testo
+                </Text>
             </View>
-          );
-        })
-      ) : (
-        !error && (
-          <Text style={styles.emptyText}>Nessun libro di testo trovato.</Text>
-        )
-      )}
-    </ScrollView>
-  );
-};
+
+            {error && <Text style={styles.errorText}>{error}</Text>}
+
+            {books.length > 0
+                ? books.map((item, idx) => {
+                      const daAcquistare = item?.daAcquistare === "SI"
+                      return (
+                          <View key={item?.isbn || idx}>
+                              <UniversalCard
+                                  subject={item?.materia || "Libro"}
+                                  date={
+                                      item?.isbn
+                                          ? `ISBN: ${item.isbn}`
+                                          : "ISBN N/D"
+                                  }
+                                  title={item?.titolo}
+                                  content={`Autore: ${item?.autore || "N/D"} | Editore: ${
+                                      item?.editore || "N/D"
+                                  } | Prezzo: € ${item?.prezzo || "N/D"}`}
+                                  type="Libro"
+                                  badgeText={
+                                      daAcquistare
+                                          ? "DA ACQUISTARE"
+                                          : "POSSEDUTO"
+                                  }
+                                  badgeColor={
+                                      daAcquistare ? "#D97706" : "#10B981"
+                                  }
+                                  theme={theme}
+                              />
+                              <View style={styles.actionRow}>
+                                  <TouchableOpacity
+                                      style={[
+                                          styles.smallBtn,
+                                          isDark
+                                              ? styles.darkCard
+                                              : styles.lightCard,
+                                      ]}
+                                      onPress={() =>
+                                          handleCopy("ISBN", item?.isbn)
+                                      }
+                                  >
+                                      <Text
+                                          style={[
+                                              styles.smallBtnText,
+                                              isDark
+                                                  ? styles.textLight
+                                                  : styles.textDark,
+                                          ]}
+                                      >
+                                          <AppIcon name="clipboard" size={14} /> Copia ISBN
+                                      </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                      style={[
+                                          styles.smallBtn,
+                                          isDark
+                                              ? styles.darkCard
+                                              : styles.lightCard,
+                                      ]}
+                                      onPress={() =>
+                                          handleCopy("Titolo", item?.titolo)
+                                      }
+                                  >
+                                      <Text
+                                          style={[
+                                              styles.smallBtnText,
+                                              isDark
+                                                  ? styles.textLight
+                                                  : styles.textDark,
+                                          ]}
+                                      >
+                                          <AppIcon name="clipboard" size={14} /> Copia Titolo
+                                      </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                      style={[
+                                          styles.smallBtn,
+                                          styles.primaryBtn,
+                                      ]}
+                                      onPress={() =>
+                                          Linking.openURL(
+                                              "https://www.google.com/search?q=" +
+                                                  encodeURIComponent(
+                                                      `${item?.titolo || ""} libro isbn ${item?.isbn || ""}`,
+                                                  ),
+                                          )
+                                      }
+                                  >
+                                      <Text style={styles.primaryBtnText}>
+                                          <AppIcon name="globe" size={14} /> Cerca
+                                      </Text>
+                                  </TouchableOpacity>
+                              </View>
+                          </View>
+                      )
+                  })
+                : !error && (
+                      <Text style={styles.emptyText}>
+                          Nessun libro di testo trovato.
+                      </Text>
+                  )}
+        </ScrollView>
+    )
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  darkBg: { backgroundColor: "#000000" },
-  lightBg: { backgroundColor: "#FFFFFF" },
-  header: { padding: 20 },
-  title: { fontSize: 22, fontWeight: "bold" },
-  actionRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    marginBottom: 16,
-    gap: 8,
-  },
-  smallBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  primaryBtn: { backgroundColor: "#0284C7", borderColor: "#0284C7" },
-  smallBtnText: { fontSize: 11, fontWeight: "bold" },
-  primaryBtnText: { fontSize: 11, fontWeight: "bold", color: "#FFF" },
-  emptyText: {
-    textAlign: "center",
-    color: "#888",
-    marginTop: 40,
-    fontStyle: "italic",
-  },
-  errorText: {
-    textAlign: "center",
-    color: "#EF4444",
-    marginTop: 24,
-    marginHorizontal: 20,
-    fontStyle: "italic",
-  },
-  textLight: { color: "#FFFFFF" },
-  textDark: { color: "#111827" },
-  darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
-  lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
-});
+    container: { flex: 1 },
+    darkBg: { backgroundColor: "#000000" },
+    lightBg: { backgroundColor: "#FFFFFF" },
+    header: { padding: 20 },
+    title: { fontSize: 22, fontWeight: "bold" },
+    actionRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        paddingHorizontal: 16,
+        marginBottom: 16,
+        gap: 8,
+    },
+    smallBtn: {
+        flex: 1,
+        paddingVertical: 8,
+        borderRadius: 8,
+        borderWidth: 1,
+        alignItems: "center",
+    },
+    primaryBtn: { backgroundColor: "#0284C7", borderColor: "#0284C7" },
+    smallBtnText: { fontSize: 11, fontWeight: "bold" },
+    primaryBtnText: { fontSize: 11, fontWeight: "bold", color: "#FFF" },
+    emptyText: {
+        textAlign: "center",
+        color: "#888",
+        marginTop: 40,
+        fontStyle: "italic",
+    },
+    errorText: {
+        textAlign: "center",
+        color: "#EF4444",
+        marginTop: 24,
+        marginHorizontal: 20,
+        fontStyle: "italic",
+    },
+    textLight: { color: "#FFFFFF" },
+    textDark: { color: "#111827" },
+    darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
+    lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
+})

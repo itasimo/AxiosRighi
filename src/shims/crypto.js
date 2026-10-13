@@ -1,6 +1,6 @@
 export const createHash = () => ({
     update: () => ({
-        digest: () => ''
-    })
-});
-export default { createHash };
+        digest: () => "",
+    }),
+})
+export default { createHash }

@@ -1,362 +1,410 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react"
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  RefreshControl,
-} from "react-native";
-import Svg, { Polyline, Circle, Line } from "react-native-svg";
-import { ApiService } from "../services/apiService";
-import { UniversalCard } from "../components/UniversalCard";
-import { getColors } from "../constants/colors";
+    View,
+    Text,
+    StyleSheet,
+    ScrollView,
+    TouchableOpacity,
+    RefreshControl,
+} from "react-native"
+import Svg, { Polyline, Circle, Line } from "react-native-svg"
+import { ApiService } from "../services/apiService"
+import { UniversalCard } from "../components/UniversalCard"
+import { getColors } from "../constants/colors"
 
 export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
-  theme = "dark",
+    theme = "dark",
 }) => {
-  const [voti, setVoti] = useState<any[]>([]);
-  const [selectedSubject, setSelectedSubject] = useState<string>("Tutti");
-  const [selectedPoint, setSelectedPoint] = useState<any | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const colors = getColors(theme);
-  const isDark = theme === "dark";
+    const [voti, setVoti] = useState<any[]>([])
+    const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
+    const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
+    const [refreshing, setRefreshing] = useState(false)
+    const colors = getColors(theme)
+    const isDark = theme === "dark"
 
-  const loadData = async () => {
-    try {
-      const data = await ApiService.getVoti();
-      setVoti(data);
-    } catch (e) {
-      console.warn("Error loading voti:", e);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await loadData();
-    setSelectedPoint(null);
-    setRefreshing(false);
-  };
-
-  const subjects = [
-    "Tutti",
-    ...Array.from(new Set(voti.map((v) => v.materia))),
-  ];
-
-  const parseGrade = (votoStr: string): { score: number; isValid: boolean } => {
-    if (!votoStr) return { score: 0, isValid: false };
-    const clean = votoStr.trim().replace(",", ".");
-
-    const num = parseFloat(clean);
-    if (!isNaN(num) && /^[0-9]+(\.[0-9]+)?$/.test(clean)) {
-      return { score: num, isValid: true };
+    const loadData = async () => {
+        try {
+            const data = await ApiService.getVoti()
+            setVoti(data)
+        } catch (e) {
+            console.warn("Error loading voti:", e)
+        }
     }
 
-    if (clean.endsWith("+")) {
-      const baseNum = parseFloat(clean.substring(0, clean.length - 1));
-      if (!isNaN(baseNum)) return { score: baseNum + 0.25, isValid: true };
+    useEffect(() => {
+        loadData()
+    }, [])
+
+    const onRefresh = async () => {
+        setRefreshing(true)
+        await loadData()
+        setSelectedPoint(null)
+        setRefreshing(false)
     }
 
-    if (clean.endsWith("-")) {
-      const baseNum = parseFloat(clean.substring(0, clean.length - 1));
-      if (!isNaN(baseNum)) return { score: baseNum - 0.75, isValid: true };
+    const subjects = [
+        "Tutti",
+        ...Array.from(new Set(voti.map((v) => v.materia))),
+    ]
+
+    const parseGrade = (
+        votoStr: string,
+    ): { score: number; isValid: boolean } => {
+        if (!votoStr) return { score: 0, isValid: false }
+        const clean = votoStr.trim().replace(",", ".")
+
+        const num = parseFloat(clean)
+        if (!isNaN(num) && /^[0-9]+(\.[0-9]+)?$/.test(clean)) {
+            return { score: num, isValid: true }
+        }
+
+        if (clean.endsWith("+")) {
+            const baseNum = parseFloat(clean.substring(0, clean.length - 1))
+            if (!isNaN(baseNum)) return { score: baseNum + 0.25, isValid: true }
+        }
+
+        if (clean.endsWith("-")) {
+            const baseNum = parseFloat(clean.substring(0, clean.length - 1))
+            if (!isNaN(baseNum)) return { score: baseNum - 0.75, isValid: true }
+        }
+
+        return { score: 0, isValid: false }
     }
 
-    return { score: 0, isValid: false };
-  };
-
-  const isGradeEligibleForMedia = (v: any) => {
-    if (
-      v.incide === "N" ||
-      v.incide === false ||
-      v.valido === "N" ||
-      v.valido === false ||
-      v.nonContribuisce === true ||
-      v.peso === "0"
-    ) {
-      return false;
+    const isGradeEligibleForMedia = (v: any) => {
+        if (
+            v.incide === "N" ||
+            v.incide === false ||
+            v.valido === "N" ||
+            v.valido === false ||
+            v.nonContribuisce === true ||
+            v.peso === "0"
+        ) {
+            return false
+        }
+        return parseGrade(v.voto).isValid
     }
-    return parseGrade(v.voto).isValid;
-  };
 
-  const validVoti = voti.filter(isGradeEligibleForMedia);
-  const displayedVoti =
-    selectedSubject === "Tutti"
-      ? voti
-      : voti.filter((v) => v.materia === selectedSubject);
+ const parseDay = (value?: string): number => {
+if (!value) return 0
+const parts = String(value).split("/")
+if (parts.length === 3) {
+return new Date(
+parseInt(parts[2]),
+parseInt(parts[1]) - 1,
+parseInt(parts[0]),
+).getTime()
+}
+const parsed = new Date(value).getTime()
+return isNaN(parsed) ? 0 : parsed
+}
 
-  // Calculate weighted average strictly for the selected subject (or overall if 'Tutti')
-  const activeWeightedVoti =
-    selectedSubject === "Tutti"
-      ? validVoti
-      : validVoti.filter((v) => v.materia === selectedSubject);
-  let totalWeightedScore = 0;
-  let totalWeight = 0;
-  activeWeightedVoti.forEach((v) => {
-    const parsed = parseGrade(v.voto);
-    const weight = parseFloat(v.peso) || 100;
-    totalWeightedScore += parsed.score * weight;
-    totalWeight += weight;
-  });
-  const weightedAverage =
-    totalWeight > 0 ? (totalWeightedScore / totalWeight).toFixed(2) : "N.D.";
+const validVoti = voti.filter(isGradeEligibleForMedia)
+const displayedVoti = (
+selectedSubject === "Tutti"
+? voti
+: voti.filter((v) => v.materia === selectedSubject)
+).sort((a, b) => parseDay(b.data) - parseDay(a.data))
 
-  // Chart data based on selected subject
-  const chartVoti = activeWeightedVoti;
-  const chartWidth = 320;
-  const chartHeight = 160;
-  const points = chartVoti.map((v, idx) => {
-    const parsed = parseGrade(v.voto);
-    const x =
-      (idx / Math.max(chartVoti.length - 1, 1)) * (chartWidth - 40) + 20;
-    const y = chartHeight - ((parsed.score / 10) * (chartHeight - 40) + 20);
-    return {
-      x,
-      y,
-      score: parsed.score,
-      voto: v.voto,
-      materia: v.materia,
-      tipo: v.tipo,
-      data: v.data,
-    };
-  });
+    // Calculate weighted average strictly for the selected subject (or overall if 'Tutti')
+    const activeWeightedVoti =
+        selectedSubject === "Tutti"
+            ? validVoti
+            : validVoti.filter((v) => v.materia === selectedSubject)
+    let totalWeightedScore = 0
+    let totalWeight = 0
+    activeWeightedVoti.forEach((v) => {
+        const parsed = parseGrade(v.voto)
+        const weight = parseFloat(v.peso) || 100
+        totalWeightedScore += parsed.score * weight
+        totalWeight += weight
+    })
+    const weightedAverage =
+        totalWeight > 0 ? (totalWeightedScore / totalWeight).toFixed(2) : "N.D."
 
-  const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ");
+    // Chart data based on selected subject
+    const chartVoti = activeWeightedVoti
+    const chartWidth = 320
+    const chartHeight = 160
+    const points = chartVoti.map((v, idx) => {
+        const parsed = parseGrade(v.voto)
+        const x =
+            (idx / Math.max(chartVoti.length - 1, 1)) * (chartWidth - 40) + 20
+        const y = chartHeight - ((parsed.score / 10) * (chartHeight - 40) + 20)
+        return {
+            x,
+            y,
+            score: parsed.score,
+            voto: v.voto,
+            materia: v.materia,
+            tipo: v.tipo,
+            data: v.data,
+        }
+    })
 
-  return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={colors.textPrimary}
-        />
-      }
-    >
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>
-          Registro Voti
-        </Text>
-        <View
-          style={[
-            styles.avgCard,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
+    const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ")
+
+    return (
+        <ScrollView
+            style={[styles.container, { backgroundColor: colors.background }]}
+            refreshControl={
+                <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={colors.textPrimary}
+                />
+            }
         >
-          <Text style={[styles.avgLabel, { color: colors.textSecondary }]}>
-            {selectedSubject === "Tutti"
-              ? "MEDIA PESATA GENERALE"
-              : `MEDIA PESATA (${selectedSubject.toUpperCase()})`}
-          </Text>
-          <Text
-            style={[
-              styles.avgValue,
-              Number(weightedAverage) < 6 ? styles.textRed : styles.textGreen,
-            ]}
-          >
-            {weightedAverage}
-          </Text>
-        </View>
-      </View>
+            <View style={styles.header}>
+                <Text style={[styles.title, { color: colors.textPrimary }]}>
+                    Registro Voti
+                </Text>
+                <View
+                    style={[
+                        styles.avgCard,
+                        {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                        },
+                    ]}
+                >
+                    <Text
+                        style={[
+                            styles.avgLabel,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {selectedSubject === "Tutti"
+                            ? "MEDIA PESATA GENERALE"
+                            : `MEDIA PESATA (${selectedSubject.toUpperCase()})`}
+                    </Text>
+                    <Text
+                        style={[
+                            styles.avgValue,
+                            Number(weightedAverage) < 6
+                                ? styles.textRed
+                                : styles.textGreen,
+                        ]}
+                    >
+                        {weightedAverage}
+                    </Text>
+                </View>
+            </View>
 
-      {/* Subject Selector Pills */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.pillScroll}
-      >
-        {subjects.map((subj, idx) => {
-          const isSelected = subj === selectedSubject;
-          return (
-            <TouchableOpacity
-              key={idx}
-              style={[
-                styles.pill,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                isSelected && {
-                  backgroundColor: colors.accent,
-                  borderColor: colors.accent,
-                },
-              ]}
-              onPress={() => {
-                setSelectedSubject(subj);
-                setSelectedPoint(null);
-              }}
+            {/* Subject Selector Pills */}
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.pillScroll}
             >
-              <Text
+                {subjects.map((subj, idx) => {
+                    const isSelected = subj === selectedSubject
+                    return (
+                        <TouchableOpacity
+                            key={idx}
+                            style={[
+                                styles.pill,
+                                {
+                                    backgroundColor: colors.card,
+                                    borderColor: colors.border,
+                                },
+                                isSelected && {
+                                    backgroundColor: colors.accent,
+                                    borderColor: colors.accent,
+                                },
+                            ]}
+                            onPress={() => {
+                                setSelectedSubject(subj)
+                                setSelectedPoint(null)
+                            }}
+                        >
+                            <Text
+                                style={[
+                                    styles.pillText,
+                                    { color: colors.textSecondary },
+                                    isSelected && styles.pillTextSelected,
+                                ]}
+                            >
+                                {subj}
+                            </Text>
+                        </TouchableOpacity>
+                    )
+                })}
+            </ScrollView>
+
+            {/* SVG Line Chart with Interactive Tooltip */}
+            <View
                 style={[
-                  styles.pillText,
-                  { color: colors.textSecondary },
-                  isSelected && styles.pillTextSelected,
+                    styles.chartCard,
+                    {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                    },
                 ]}
-              >
-                {subj}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+            >
+                <Text
+                    style={[styles.chartTitle, { color: colors.textPrimary }]}
+                >
+                    Andamento Voti ({selectedSubject})
+                </Text>
 
-      {/* SVG Line Chart with Interactive Tooltip */}
-      <View
-        style={[
-          styles.chartCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>
-          Andamento Voti ({selectedSubject})
-        </Text>
+                {/* Selected Point Tooltip Bubble */}
+                {selectedPoint && (
+                    <View style={styles.tooltipBubble}>
+                        <Text style={styles.tooltipText}>
+                            {selectedPoint.materia} • {selectedPoint.tipo}:{" "}
+                            <Text
+                                style={{
+                                    fontWeight: "bold",
+                                    color:
+                                        selectedPoint.score < 6
+                                            ? "#EF4444"
+                                            : "#10B981",
+                                }}
+                            >
+                                {selectedPoint.voto}
+                            </Text>{" "}
+                            ({selectedPoint.data})
+                        </Text>
+                    </View>
+                )}
 
-        {/* Selected Point Tooltip Bubble */}
-        {selectedPoint && (
-          <View style={styles.tooltipBubble}>
-            <Text style={styles.tooltipText}>
-              {selectedPoint.materia} • {selectedPoint.tipo}:{" "}
-              <Text
-                style={{
-                  fontWeight: "bold",
-                  color: selectedPoint.score < 6 ? "#EF4444" : "#10B981",
-                }}
-              >
-                {selectedPoint.voto}
-              </Text>{" "}
-              ({selectedPoint.data})
-            </Text>
-          </View>
-        )}
+                {points.length > 0 ? (
+                    <Svg
+                        width={chartWidth}
+                        height={chartHeight}
+                        style={styles.svg}
+                    >
+                        <Line
+                            x1="20"
+                            y1="30"
+                            x2="300"
+                            y2="30"
+                            stroke={colors.border}
+                            strokeDasharray="4 4"
+                        />
+                        <Line
+                            x1="20"
+                            y1="80"
+                            x2="300"
+                            y2="80"
+                            stroke={colors.border}
+                            strokeDasharray="4 4"
+                        />
+                        <Line
+                            x1="20"
+                            y1="130"
+                            x2="300"
+                            y2="130"
+                            stroke={colors.border}
+                            strokeDasharray="4 4"
+                        />
 
-        {points.length > 0 ? (
-          <Svg width={chartWidth} height={chartHeight} style={styles.svg}>
-            <Line
-              x1="20"
-              y1="30"
-              x2="300"
-              y2="30"
-              stroke={colors.border}
-              strokeDasharray="4 4"
-            />
-            <Line
-              x1="20"
-              y1="80"
-              x2="300"
-              y2="80"
-              stroke={colors.border}
-              strokeDasharray="4 4"
-            />
-            <Line
-              x1="20"
-              y1="130"
-              x2="300"
-              y2="130"
-              stroke={colors.border}
-              strokeDasharray="4 4"
-            />
+                        {points.length > 1 && (
+                            <Polyline
+                                points={polylinePoints}
+                                fill="none"
+                                stroke={colors.tint}
+                                strokeWidth="3"
+                            />
+                        )}
 
-            {points.length > 1 && (
-              <Polyline
-                points={polylinePoints}
-                fill="none"
-                stroke={colors.tint}
-                strokeWidth="3"
-              />
-            )}
+                        {points.map((p, pIdx) => (
+                            <Circle
+                                key={pIdx}
+                                cx={p.x}
+                                cy={p.y}
+                                r={selectedPoint === p ? "8" : "6"}
+                                fill={p.score < 6 ? "#EF4444" : "#10B981"}
+                                stroke={colors.card}
+                                strokeWidth="2"
+                                onPress={() => setSelectedPoint(p)}
+                            />
+                        ))}
+                    </Svg>
+                ) : (
+                    <Text
+                        style={[styles.noData, { color: colors.textSecondary }]}
+                    >
+                        Nessun voto disponibile per il grafico.
+                    </Text>
+                )}
+            </View>
 
-            {points.map((p, pIdx) => (
-              <Circle
-                key={pIdx}
-                cx={p.x}
-                cy={p.y}
-                r={selectedPoint === p ? "8" : "6"}
-                fill={p.score < 6 ? "#EF4444" : "#10B981"}
-                stroke={colors.card}
-                strokeWidth="2"
-                onPress={() => setSelectedPoint(p)}
-              />
-            ))}
-          </Svg>
-        ) : (
-          <Text style={[styles.noData, { color: colors.textSecondary }]}>
-            Nessun voto disponibile per il grafico.
-          </Text>
-        )}
-      </View>
+            {/* Voti List */}
+            {displayedVoti.map((v, idx) => {
+                const isEligible = isGradeEligibleForMedia(v)
+                const parsed = parseGrade(v.voto)
+                const badgeText = isEligible
+                    ? `Peso: ${v.peso || 100}%`
+                    : "Non incluso in media"
+                const badgeColor = isEligible
+                    ? parsed.score < 6
+                        ? "#EF4444"
+                        : "#10B981"
+                    : "#6B7280"
 
-      {/* Voti List */}
-      {displayedVoti.map((v, idx) => {
-        const isEligible = isGradeEligibleForMedia(v);
-        const parsed = parseGrade(v.voto);
-        const badgeText = isEligible
-          ? `Peso: ${v.peso || 100}%`
-          : "Non incluso in media";
-        const badgeColor = isEligible
-          ? parsed.score < 6
-            ? "#EF4444"
-            : "#10B981"
-          : "#6B7280";
+ const vistoDa =
+ v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
 
-        return (
-          <UniversalCard
-            key={idx}
-            subject={v.materia}
-            date={v.data}
-            title={`${v.tipo || "Verifica"}: ${v.voto}`}
-            content={v.argomento || v.descrizione || ""}
-            badgeText={badgeText}
-            badgeColor={badgeColor}
-            theme={theme}
-          />
-        );
-      })}
-    </ScrollView>
-  );
-};
+ return (
+ <UniversalCard
+ key={idx}
+ subject={v.materia}
+ date={v.data}
+ title={v.tipo + ": " + v.voto}
+ content={v.commento || v.argomento || v.descrizione || ""}
+ badgeText={badgeText}
+ badgeColor={badgeColor}
+ sideNote={vistoDa ? "Letto da " + vistoDa : undefined}
+ theme={theme}
+ />
+ )
+            })}
+        </ScrollView>
+    )
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { padding: 20 },
-  title: { fontSize: 22, fontWeight: "bold", marginBottom: 16 },
-  avgCard: {
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  avgLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 },
-  avgValue: { fontSize: 32, fontWeight: "900", marginTop: 4 },
-  textRed: { color: "#EF4444" },
-  textGreen: { color: "#10B981" },
-  pillScroll: { paddingHorizontal: 20, marginBottom: 16 },
-  pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginRight: 8,
-  },
-  pillText: { fontSize: 13, fontWeight: "600" },
-  pillTextSelected: { color: "#FFFFFF", fontWeight: "bold" },
-  chartCard: {
-    margin: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    alignItems: "center",
-  },
-  chartTitle: { fontSize: 14, fontWeight: "bold", marginBottom: 12 },
-  svg: { marginTop: 10 },
-  noData: { paddingVertical: 40, fontStyle: "italic" },
-  tooltipBubble: {
-    backgroundColor: "#1E293B",
-    padding: 8,
-    borderRadius: 8,
-    marginBottom: 10,
-    alignSelf: "stretch",
-  },
-  tooltipText: { color: "#FFFFFF", fontSize: 11, textAlign: "center" },
-});
+    container: { flex: 1 },
+    header: { padding: 20 },
+    title: { fontSize: 22, fontWeight: "bold", marginBottom: 16 },
+    avgCard: {
+        padding: 16,
+        borderRadius: 12,
+        borderWidth: 1,
+        alignItems: "center",
+    },
+    avgLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 },
+    avgValue: { fontSize: 32, fontWeight: "900", marginTop: 4 },
+    textRed: { color: "#EF4444" },
+    textGreen: { color: "#10B981" },
+    pillScroll: { paddingHorizontal: 20, marginBottom: 16 },
+    pill: {
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20,
+        borderWidth: 1,
+        marginRight: 8,
+    },
+    pillText: { fontSize: 13, fontWeight: "600" },
+    pillTextSelected: { color: "#FFFFFF", fontWeight: "bold" },
+    chartCard: {
+        margin: 20,
+        borderRadius: 16,
+        borderWidth: 1,
+        padding: 16,
+        alignItems: "center",
+    },
+    chartTitle: { fontSize: 14, fontWeight: "bold", marginBottom: 12 },
+    svg: { marginTop: 10 },
+    noData: { paddingVertical: 40, fontStyle: "italic" },
+    tooltipBubble: {
+        backgroundColor: "#1E293B",
+        padding: 8,
+        borderRadius: 8,
+        marginBottom: 10,
+        alignSelf: "stretch",
+    },
+    tooltipText: { color: "#FFFFFF", fontSize: 11, textAlign: "center" },
+})

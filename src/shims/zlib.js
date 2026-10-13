@@ -1,3 +1,3 @@
-export const createUnzip = () => {};
-export const createGzip = () => {};
-export default { createUnzip, createGzip };
+export const createUnzip = () => {}
+export const createGzip = () => {}
+export default { createUnzip, createGzip }

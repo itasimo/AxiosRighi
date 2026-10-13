@@ -1,2 +1,2 @@
-export const connect = () => {};
-export default { connect };
+export const connect = () => {}
+export default { connect }
