@@ -68,7 +68,8 @@
               "maxResizeWidth": "600dp",
               "maxResizeHeight": "600dp",
               "resizeMode": "horizontal|vertical",
-              "packageName": "com.axios.righi.widget"
+              "packageName": "com.axios.righi.widget",
+              "updatePeriodMillis": 1800000
             }
           ]
         }

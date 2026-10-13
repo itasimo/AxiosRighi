@@ -85,26 +85,41 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         return parseGrade(v.voto).isValid
     }
 
- const parseDay = (value?: string): number => {
-if (!value) return 0
-const parts = String(value).split("/")
-if (parts.length === 3) {
-return new Date(
-parseInt(parts[2]),
-parseInt(parts[1]) - 1,
-parseInt(parts[0]),
-).getTime()
-}
-const parsed = new Date(value).getTime()
-return isNaN(parsed) ? 0 : parsed
-}
+    const parseDay = (value?: string): number => {
+        if (!value) return 0
+        const str = String(value).trim()
+        // Formati possibili: "DD/MM/YYYY", "YYYY-MM-DD", con eventuale orario.
+        const datePart = str.split(" ")[0].split("T")[0]
+        const sep = datePart.indexOf("/") >= 0 ? "/" : "-"
+        const parts = datePart.split(sep)
+        if (parts.length === 3) {
+            let d: number, m: number, y: number
+            if (parts[0].length === 4) {
+                // YYYY-MM-DD
+                y = parseInt(parts[0], 10)
+                m = parseInt(parts[1], 10)
+                d = parseInt(parts[2], 10)
+            } else {
+                // DD/MM/YYYY (o DD-MM-YYYY)
+                d = parseInt(parts[0], 10)
+                m = parseInt(parts[1], 10)
+                y = parseInt(parts[2], 10)
+                if (y < 100) y += 2000
+            }
+            if (!isNaN(d) && !isNaN(m) && !isNaN(y) && m >= 1 && m <= 12) {
+                return new Date(y, m - 1, d).getTime()
+            }
+        }
+        const parsed = new Date(str).getTime()
+        return isNaN(parsed) ? 0 : parsed
+    }
 
-const validVoti = voti.filter(isGradeEligibleForMedia)
-const displayedVoti = (
-selectedSubject === "Tutti"
-? voti
-: voti.filter((v) => v.materia === selectedSubject)
-).sort((a, b) => parseDay(b.data) - parseDay(a.data))
+    const validVoti = voti.filter(isGradeEligibleForMedia)
+    const displayedVoti = [
+        ...(selectedSubject === "Tutti"
+            ? voti
+            : voti.filter((v) => v.materia === selectedSubject)),
+    ].sort((a, b) => parseDay(b.data) - parseDay(a.data))
 
     // Calculate weighted average strictly for the selected subject (or overall if 'Tutti')
     const activeWeightedVoti =
@@ -123,7 +138,9 @@ selectedSubject === "Tutti"
         totalWeight > 0 ? (totalWeightedScore / totalWeight).toFixed(2) : "N.D."
 
     // Chart data based on selected subject
-    const chartVoti = activeWeightedVoti
+    const chartVoti = [...activeWeightedVoti].sort(
+        (a, b) => parseDay(a.data) - parseDay(b.data),
+    )
     const chartWidth = 320
     const chartHeight = 160
     const points = chartVoti.map((v, idx) => {

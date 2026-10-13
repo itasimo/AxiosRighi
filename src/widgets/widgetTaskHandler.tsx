@@ -2,11 +2,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 import React from "react"
 import type { WidgetTaskHandlerProps } from "react-native-android-widget"
 import { ALL_SECTIONS } from "../constants/sections"
+import { ApiService } from "../services/apiService"
+import {
+    SecureAuthService,
+    DEFAULT_CODICE_FISCALE,
+} from "../services/secureAuth"
 import {
     AndroidContentWidget,
     type AndroidWidgetModel,
     type AndroidWidgetCardModel,
 } from "./AndroidContentWidget"
+import {
+    loadSectionItems,
+    sectionAccent,
+    sectionCards,
+} from "./widgetData"
 
 export const WIDGET_NAME = "AxiosContent"
 export const WIDGET_MODELS_KEY = "axios_widget_models"
@@ -26,26 +36,6 @@ export interface StoredAndroidWidgetModel extends AndroidWidgetModel {
     intervalMinutes: number
 }
 
-function sectionAccent(
-    sectionKey: string,
-): AndroidWidgetCardModel["accentColor"] {
-    switch (sectionKey) {
-        case "Compiti":
-            return "#38BDF8"
-        case "Voti":
-            return "#10B981"
-        case "Comunicazioni":
-            return "#A78BFA"
-        case "Assenze":
-            return "#F59E0B"
-        case "Note":
-            return "#EF4444"
-        case "Annotazioni":
-            return "#F97316"
-        default:
-            return "#38BDF8"
-    }
-}
 
 function sectionStyle(sectionKey: string): AndroidWidgetModel["style"] {
     switch (sectionKey) {
@@ -192,6 +182,51 @@ export async function writeWidgetModel(
     await AsyncStorage.setItem(WIDGET_MODELS_KEY, JSON.stringify(models))
 }
 
+let widgetLoginAttempted = false
+
+// Ensures the shared ApiService instance is authenticated, restoring the
+// session from stored credentials when the app process is not running
+// (headless widget update).
+async function ensureWidgetLoggedIn(): Promise<boolean> {
+    if (ApiService.isLoggedIn()) return true
+    if (widgetLoginAttempted) return ApiService.isLoggedIn()
+    widgetLoginAttempted = true
+    try {
+        const creds = await SecureAuthService.getCredentials()
+        if (creds.username && creds.password) {
+            await ApiService.login(
+                DEFAULT_CODICE_FISCALE,
+                creds.username,
+                creds.password,
+            )
+        }
+    } catch (error) {
+        console.warn("Widget auto-login failed:", error)
+    }
+    return ApiService.isLoggedIn()
+}
+
+// Fetch fresh data for a widget section and update its stored model.
+async function refreshWidgetData(
+    model: StoredAndroidWidgetModel,
+): Promise<StoredAndroidWidgetModel> {
+    try {
+        const loggedIn = await ensureWidgetLoggedIn()
+        if (!loggedIn) return model
+        const data = await loadSectionItems(model.sectionKey)
+        const cards = sectionCards(model.sectionKey, data)
+        if (cards.length > 0) {
+            model.cards = cards
+            model.updatedAt = Date.now()
+        }
+    } catch (error) {
+        console.warn(
+            "Widget data refresh failed for " + model.sectionKey + ":",
+            error,
+        )
+    }
+    return model
+}
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     const { widgetId, widgetName } = props.widgetInfo
     if (widgetName !== WIDGET_NAME) return
@@ -242,6 +277,19 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
             url: "",
             intervalMinutes: 30,
         })
+    }
+
+    // Refresh contents from the network so the widget stays up to date even
+    // when the app is not opened (periodic update / manual refresh).
+    const action = props.widgetAction
+    if (
+        action === "WIDGET_ADDED" ||
+        action === "WIDGET_UPDATE" ||
+        action === "WIDGET_RESIZED"
+    ) {
+        model = await refreshWidgetData(model)
+        models[String(widgetId)] = model
+        await AsyncStorage.setItem(WIDGET_MODELS_KEY, JSON.stringify(models))
     }
 
     props.renderWidget(<AndroidContentWidget model={model} />)
