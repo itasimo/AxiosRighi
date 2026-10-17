@@ -10,17 +10,23 @@ import {
 import { ALL_SECTIONS } from "../constants/sections"
 import {
     AndroidContentWidget,
+    type WidgetTheme,
 } from "../widgets/AndroidContentWidget"
 import {
     createWidgetModel,
     readWidgetModel,
+    writeWidgetTheme,
     WIDGET_LAST_PINNED_KEY,
     WIDGET_NAME,
     WIDGET_PENDING_PRESET_KEY,
     writeWidgetModel,
     type StoredAndroidWidgetModel,
 } from "../widgets/widgetTaskHandler"
-import { loadSectionItems, sectionCards } from "../widgets/widgetData"
+import {
+    loadSectionItems,
+    sectionCards,
+    widgetPalette,
+} from "../widgets/widgetData"
 
 export interface AndroidWidgetConfiguration {
     sectionKey: string
@@ -131,8 +137,14 @@ export const WidgetSyncService = {
         return nativeWidgetBridge.requestWidgetPin(kind, "{}")
     },
 
-    async syncWidgetData(qrCodeData: string): Promise<void> {
+    async syncWidgetData(
+        qrCodeData: string,
+        theme: WidgetTheme = "dark",
+    ): Promise<void> {
         if (!this.isAvailable()) return
+        // Persist the theme so headless (background) widget updates created
+        // or refreshed while the app is closed use the same theme.
+        await writeWidgetTheme(theme)
         const qrCode = QRCode.create(
             qrCodeData || "AXIOS-SECURE-STUDENT-PASS-2026",
             { errorCorrectionLevel: "L" },
@@ -166,11 +178,17 @@ export const WidgetSyncService = {
                 async ([sectionKey, sectionWidgets]) => {
                     try {
                         const data = await loadSectionItems(sectionKey)
-                        const cards = sectionCards(sectionKey, data)
+                        const palette = widgetPalette(theme)
+                        const cards = sectionCards(sectionKey, data, theme)
                         await Promise.all(
                             sectionWidgets.map(async (widget) => {
                                 const model = models.get(widget.widgetId)
                                 if (!model) return
+                                model.theme = theme
+                                model.backgroundColor = palette.background
+                                model.textColor = palette.text
+                                model.secondaryTextColor = palette.secondary
+                                model.borderColor = palette.border
                                 model.cards = cards
                                 model.updatedAt = Date.now()
                                 await writeWidgetModel(widget.widgetId, model)
@@ -191,13 +209,17 @@ export const WidgetSyncService = {
                 renderWidget: async (widgetInfo) => {
                     const model =
                         (await readWidgetModel(widgetInfo.widgetId)) ??
-                        createWidgetModel({
-                            sectionKey: "Compiti",
-                            title: "Compiti",
-                            content: "",
-                            url: "",
-                            intervalMinutes: 30,
-                        })
+                        createWidgetModel(
+                            {
+                                sectionKey: "Compiti",
+                                title: "Compiti",
+                                content: "",
+                                url: "",
+                                intervalMinutes: 30,
+                            },
+                            undefined,
+                            theme,
+                        )
                     return React.createElement(AndroidContentWidget, { model })
                 },
             })

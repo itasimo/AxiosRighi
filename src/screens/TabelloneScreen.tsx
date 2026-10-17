@@ -9,39 +9,38 @@ import {
     TouchableOpacity,
 } from "react-native"
 import { TabelloneService, Sostituzione } from "../services/tabelloneService"
+import { ApiService } from "../services/apiService"
 import { getColors } from "../constants/colors"
 import { AppIcon } from "../components/AppIcon"
-
 
 interface TabelloneScreenProps {
     theme?: "dark" | "light"
 }
 
 const TIPOLOGIA_META: {
-[key: string]: { label: string; icon: string; color: string }
+    [key: string]: { label: string; icon: string; color: string }
 } = {
-uscita_anticipata: {
-label: "Uscita anticipata",
-icon: "sign-out",
-color: "#F59E0B",
-},
-entrata_posticipata: {
-label: "Entrata posticipata",
-icon: "clock-o",
-color: "#38BDF8",
-},
-orario_modificato: {
-label: "Orario modificato",
-icon: "random",
-color: "#8B5CF6",
-},
-docente_sostituto: {
-label: "Docente sostituto",
-icon: "user-md",
-color: "#10B981",
-},
+    uscita_anticipata: {
+        label: "Uscita anticipata",
+        icon: "sign-out",
+        color: "#F59E0B",
+    },
+    entrata_posticipata: {
+        label: "Entrata posticipata",
+        icon: "clock-o",
+        color: "#38BDF8",
+    },
+    orario_modificato: {
+        label: "Orario modificato",
+        icon: "random",
+        color: "#8B5CF6",
+    },
+    docente_sostituto: {
+        label: "Docente sostituto",
+        icon: "user-md",
+        color: "#10B981",
+    },
 }
-
 
 const formatTimestamp = (iso: string): string => {
     try {
@@ -62,7 +61,39 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
 }) => {
     const isDark = theme === "dark"
     const colors = getColors(theme)
-
+    // Classe dello studente loggato, usata per evidenziare gli eventi che la
+    // riguardano nel tabellone.
+    const myClasse = String(ApiService.getStudentInfo()?.classe || "")
+        .trim()
+        .toUpperCase()
+    const escapeRegex = (value: string): string =>
+        value.replace(/[.*+?^()|[]\]/g, "\$&")
+    const normalizeClasse = (value: any): string =>
+        String(value || "")
+            .trim()
+            .toUpperCase()
+    const isMyClasse = (value: any): boolean => {
+        if (!myClasse) return false
+        return normalizeClasse(value) === myClasse
+    }
+    // Cerca la classe dello studente all'interno di un testo/oggetto generico
+    // (usato per avvisi/agenda/colloqui che non hanno un campo "classe").
+    const textMentionsMyClasse = (value: any): boolean => {
+        if (!myClasse) return false
+        const flatten = (v: any): string => {
+            if (v == null) return ""
+            if (typeof v === "string" || typeof v === "number") return String(v)
+            if (Array.isArray(v)) return v.map(flatten).join(" ")
+            if (typeof v === "object")
+                return Object.values(v).map(flatten).join(" ")
+            return ""
+        }
+        const hay = flatten(value).toUpperCase()
+        const re = new RegExp(
+            "(^|[^0-9A-Z])" + escapeRegex(myClasse) + "([^0-9A-Z]|$)",
+        )
+        return re.test(hay)
+    }
     const [loading, setLoading] = useState(true)
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -96,6 +127,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
     const renderSostituzione = (item: Sostituzione, idx: number) => {
         const meta =
             TIPOLOGIA_META[item.tipologia] || TIPOLOGIA_META.docente_sostituto
+        const mine = isMyClasse(item.classe)
         const cardKey = item.classe + "-" + item.orario + "-" + idx
         return (
             <View
@@ -103,9 +135,10 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                 style={[
                     styles.card,
                     {
-                        backgroundColor: colors.card,
-                        borderColor: colors.border,
+                        backgroundColor: mine ? colors.successBg : colors.card,
+                        borderColor: mine ? colors.success : colors.border,
                         borderLeftColor: meta.color,
+                        borderWidth: mine ? 2 : 1,
                     },
                 ]}
             >
@@ -113,30 +146,47 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                     <Text style={[styles.classe, { color: meta.color }]}>
                         {item.classe || "CLASSE N/D"}
                     </Text>
-                    {item.inCorso ? (
-                        <View
-                            style={[
-                                styles.liveBadge,
-                                { backgroundColor: colors.warningBg },
-                            ]}
-                        >
-                            <Text
+                    <View style={styles.badgeRow}>
+                        {mine ? (
+                            <View
                                 style={[
-                                    styles.liveText,
-                                    { color: colors.warning },
+                                    styles.mineBadge,
+                                    { backgroundColor: colors.success },
                                 ]}
                             >
-                                IN CORSO
-                            </Text>
-                        </View>
-                    ) : null}
+                                <Text style={styles.mineBadgeText}>
+                                    LA TUA CLASSE
+                                </Text>
+                            </View>
+                        ) : null}
+                        {item.inCorso ? (
+                            <View
+                                style={[
+                                    styles.liveBadge,
+                                    { backgroundColor: colors.warningBg },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.liveText,
+                                        { color: colors.warning },
+                                    ]}
+                                >
+                                    IN CORSO
+                                </Text>
+                            </View>
+                        ) : null}
+                    </View>
                 </View>
 
                 <Text style={[styles.orario, { color: colors.textPrimary }]}>
-<AppIcon name={meta.icon} size={14} color={colors.textPrimary} />{" "}
-{item.orario || "Orario N/D"}
-</Text>
-
+                    <AppIcon
+                        name={meta.icon}
+                        size={14}
+                        color={colors.textPrimary}
+                    />{" "}
+                    {item.orario || "Orario N/D"}
+                </Text>
 
                 <View style={styles.footer}>
                     {" "}
@@ -197,18 +247,36 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                               entry?.descrizione ||
                               entry?.testo ||
                               JSON.stringify(entry)
+                    const mine = textMentionsMyClasse(entry)
                     return (
                         <View
                             key={idx}
                             style={[
                                 styles.listItem,
                                 {
-                                    backgroundColor: colors.card,
-                                    borderColor: colors.border,
+                                    backgroundColor: mine
+                                        ? colors.successBg
+                                        : colors.card,
+                                    borderColor: mine
+                                        ? colors.success
+                                        : colors.border,
                                     borderLeftColor: accent,
+                                    borderWidth: mine ? 2 : 1,
                                 },
                             ]}
                         >
+                            {mine ? (
+                                <View
+                                    style={[
+                                        styles.mineBadge,
+                                        { backgroundColor: colors.success },
+                                    ]}
+                                >
+                                    <Text style={styles.mineBadgeText}>
+                                        LA TUA CLASSE
+                                    </Text>
+                                </View>
+                            ) : null}
                             <Text
                                 style={[
                                     styles.listText,
@@ -485,6 +553,14 @@ const styles = StyleSheet.create({
         borderRadius: 4,
     },
     liveText: { fontSize: 10, fontWeight: "900" },
+    badgeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+    mineBadge: {
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 4,
+        marginRight: 6,
+    },
+    mineBadgeText: { fontSize: 10, fontWeight: "900", color: "#FFFFFF" },
     orario: { fontSize: 15, fontWeight: "600", marginTop: 6 },
     footer: { flexDirection: "row", marginTop: 8 },
     badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },

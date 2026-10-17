@@ -1,15 +1,83 @@
 import { ALL_SECTIONS } from "../constants/sections"
 import { ApiService } from "../services/apiService"
 import { TabelloneService } from "../services/tabelloneService"
-import type { AndroidWidgetCardModel } from "./AndroidContentWidget"
+import type {
+    AndroidWidgetCardModel,
+    WidgetTheme,
+} from "./AndroidContentWidget"
 import type { UniversalCardData } from "../components/UniversalCard"
 
-/**
- * Data loading + mapping helpers shared by the widget sync service (app side)
- * and the widget task handler (headless JS side). Kept in a separate module
- * to avoid a circular import between those two files.
- */
+// Data loading + mapping helpers shared by the widget sync service (app side)
+// and the widget task handler (headless JS side). Kept in a separate module
+// to avoid a circular import between those two files.
 
+export interface WidgetPalette {
+    background: AndroidWidgetCardModel["backgroundColor"]
+    card: AndroidWidgetCardModel["backgroundColor"]
+    border: AndroidWidgetCardModel["borderColor"]
+    text: AndroidWidgetCardModel["textColor"]
+    secondary: AndroidWidgetCardModel["secondaryTextColor"]
+}
+
+/* Colour palette for the widget, mirroring the app theme. */
+export function widgetPalette(theme: WidgetTheme): WidgetPalette {
+    if (theme === "light") {
+        return {
+            background: "#FFFFFF",
+            card: "#F3F4F6",
+            border: "#E5E7EB",
+            text: "#111827",
+            secondary: "#6B7280",
+        }
+    }
+    return {
+        background: "#121A29",
+        card: "#0F172A",
+        border: "#334155",
+        text: "#F8FAFC",
+        secondary: "#94A3B8",
+    }
+}
+
+const CHIP_GREEN = "#10B981"
+const CHIP_RED = "#EF4444"
+const CHIP_BLUE = "#3B82F6"
+
+export function parseGrade(
+    votoStr: string,
+): { score: number; isValid: boolean } {
+    if (!votoStr) return { score: 0, isValid: false }
+    const clean = String(votoStr).trim().replace(",", ".")
+    const num = parseFloat(clean)
+    if (!isNaN(num) && /^[0-9]+([.][0-9]+)?$/.test(clean)) {
+        return { score: num, isValid: true }
+    }
+    if (clean.endsWith("+")) {
+        const base = parseFloat(clean.substring(0, clean.length - 1))
+        if (!isNaN(base)) return { score: base + 0.25, isValid: true }
+    }
+    if (clean.endsWith("-")) {
+        const base = parseFloat(clean.substring(0, clean.length - 1))
+        if (!isNaN(base)) return { score: base - 0.75, isValid: true }
+    }
+    return { score: 0, isValid: false }
+}
+
+// Determines whether a grade counts towards the average. Mirrors the
+// logic used by the Voti page (isGradeEligibleForMedia).
+export function isGradeEligibleForMedia(v: Record<string, unknown>): boolean {
+    if (
+        v.incide === "N" ||
+        v.incide === false ||
+        v.valido === "N" ||
+        v.valido === false ||
+        v.nonContribuisce === true ||
+        v.peso === "0"
+    ) {
+        return false
+    }
+    return parseGrade(String(v.voto ?? "")).isValid
+}
 export function itemToText(value: unknown): string {
     if (value === null || value === undefined) return ""
     if (typeof value !== "object") return String(value)
@@ -84,6 +152,7 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
             return ApiService.getInstance().get(sectionKey.toLowerCase())
     }
 }
+
 function fieldText(record: Record<string, unknown>, ...keys: string[]): string {
     for (const key of keys) {
         const value = record[key]
@@ -118,7 +187,6 @@ export function sectionAccent(
     }
 }
 
-/** Parse a date string ("DD/MM/YYYY", "YYYY-MM-DD", ISO, ...) to epoch ms. */
 export function parseDateMs(value?: string): number {
     if (!value) return 0
     const str = String(value).trim()
@@ -147,7 +215,9 @@ export function parseDateMs(value?: string): number {
 function mapSectionCard(
     sectionKey: string,
     value: unknown,
+    theme: WidgetTheme,
 ): AndroidWidgetCardModel {
+    const palette = widgetPalette(theme)
     const record =
         typeof value === "object" && value !== null && !Array.isArray(value)
             ? (value as Record<string, unknown>)
@@ -160,6 +230,13 @@ function mapSectionCard(
             sectionKey,
         date: fieldText(record, "perGiorno", "data", "date", "dataPubblicazione"),
         content: itemToText(value),
+    }
+    const base = {
+        accentColor,
+        backgroundColor: palette.background,
+        textColor: palette.text,
+        secondaryTextColor: palette.secondary,
+        borderColor: palette.border,
     }
 
     switch (sectionKey) {
@@ -179,40 +256,34 @@ function mapSectionCard(
                           badgeTextColor: "#FCA5A5",
                       }
                     : {}),
-                accentColor,
-                backgroundColor: "#121A29",
-                textColor: "#F8FAFC",
-                secondaryTextColor: "#94A3B8",
-                borderColor: "#334155",
+                ...base,
             }
         }
         case "Voti": {
             const voto = fieldText(record, "voto")
-            const numericVote = Number(voto.replace(",", "."))
-            const badgeColor =
-                Number.isFinite(numericVote) && numericVote < 6
-                    ? "#7F1D1D"
-                    : "#064E3B"
+            const parsed = parseGrade(voto)
+            const eligible = isGradeEligibleForMedia(record)
+            const chipColor = !eligible
+                ? CHIP_BLUE
+                : parsed.score >= 6
+                  ? CHIP_GREEN
+                  : CHIP_RED
             return {
                 ...common,
                 title: voto
-                    ? (fieldText(record, "tipo") || "Voto") + ": " + voto
+                    ? fieldText(record, "tipo") || "Voto"
                     : fieldText(record, "titolo", "title"),
                 content:
                     fieldText(record, "argomento", "descrizione", "commento") ||
                     common.content,
                 ...(voto
                     ? {
-                          badgeText: voto,
-                          badgeColor,
-                          badgeTextColor: "#FFFFFF",
+                          titleChipText: voto,
+                          titleChipColor: chipColor,
+                          titleChipTextColor: "#FFFFFF",
                       }
                     : {}),
-                accentColor,
-                backgroundColor: "#121A29",
-                textColor: "#F8FAFC",
-                secondaryTextColor: "#94A3B8",
-                borderColor: "#334155",
+                ...base,
             }
         }
         case "Comunicazioni":
@@ -227,21 +298,13 @@ function mapSectionCard(
                 content:
                     fieldText(record, "testo", "descrizione", "messaggio") ||
                     common.content,
-                accentColor,
-                backgroundColor: "#121A29",
-                textColor: "#F8FAFC",
-                secondaryTextColor: "#94A3B8",
-                borderColor: "#334155",
+                ...base,
             }
         default:
             return {
                 ...common,
                 title: fieldText(record, "titolo", "title", "argomento"),
-                accentColor,
-                backgroundColor: "#121A29",
-                textColor: "#F8FAFC",
-                secondaryTextColor: "#94A3B8",
-                borderColor: "#334155",
+                ...base,
             }
     }
 }
@@ -249,10 +312,11 @@ function mapSectionCard(
 export function sectionCards(
     sectionKey: string,
     value: unknown,
+    theme: WidgetTheme = "dark",
 ): AndroidWidgetCardModel[] {
     const rawItems = Array.isArray(value) ? value : [value]
     const cards = rawItems
-        .map((item) => mapSectionCard(sectionKey, item))
+        .map((item) => mapSectionCard(sectionKey, item, theme))
         .filter((card) => card.content || card.title || card.badgeText)
     // Per i voti: i piu recenti in alto.
     if (sectionKey === "Voti") {

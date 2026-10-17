@@ -67,6 +67,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         try {
             await WidgetSyncService.syncWidgetData(
                 ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+                theme,
             )
         } catch (error) {
             console.warn(
@@ -109,7 +110,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             if (state === "active") void handleWidgetAppActive()
         })
         return () => subscription.remove()
-    }, [])
+        // `theme` must be a dependency: otherwise the AppState listener keeps
+        // the initial theme closure and pushes stale colours back to the
+        // widget after a theme switch.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [theme])
 
     const addAndroidWidget = async (
         kind: "qr" | "content",

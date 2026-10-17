@@ -11,17 +11,31 @@ import {
     AndroidContentWidget,
     type AndroidWidgetModel,
     type AndroidWidgetCardModel,
+    type WidgetTheme,
 } from "./AndroidContentWidget"
 import {
     loadSectionItems,
     sectionAccent,
     sectionCards,
+    widgetPalette,
 } from "./widgetData"
 
 export const WIDGET_NAME = "AxiosContent"
 export const WIDGET_MODELS_KEY = "axios_widget_models"
 export const WIDGET_PENDING_PRESET_KEY = "axios_widget_pending_preset"
 export const WIDGET_LAST_PINNED_KEY = "axios_widget_last_pinned"
+export const WIDGET_THEME_KEY = "axios_widget_theme"
+
+// Global widget theme, shared between the app and the headless JS task, so
+// that widgets created/refreshed in background follow the app theme.
+export async function readWidgetTheme(): Promise<WidgetTheme> {
+    const raw = await AsyncStorage.getItem(WIDGET_THEME_KEY)
+    return raw === "light" ? "light" : "dark"
+}
+
+export async function writeWidgetTheme(theme: WidgetTheme): Promise<void> {
+    await AsyncStorage.setItem(WIDGET_THEME_KEY, theme)
+}
 
 export interface AndroidWidgetPreset {
     sectionKey: string
@@ -54,21 +68,22 @@ function sectionStyle(sectionKey: string): AndroidWidgetModel["style"] {
 export function createWidgetModel(
     preset: AndroidWidgetPreset,
     cards?: AndroidWidgetCardModel[],
+    theme: WidgetTheme = "dark",
 ): StoredAndroidWidgetModel {
     const section = ALL_SECTIONS.find(({ key }) => key === preset.sectionKey)
     const accentColor = sectionAccent(preset.sectionKey)
+    const palette = widgetPalette(theme)
     const model: StoredAndroidWidgetModel = {
         sectionKey: preset.sectionKey,
         title: preset.title || section?.label || preset.sectionKey,
         icon: section?.icon || "",
-
-
         style: sectionStyle(preset.sectionKey),
+        theme,
         accentColor,
-        backgroundColor: "#121A29",
-        textColor: "#F8FAFC",
-        secondaryTextColor: "#94A3B8",
-        borderColor: "#334155",
+        backgroundColor: palette.background,
+        textColor: palette.text,
+        secondaryTextColor: palette.secondary,
+        borderColor: palette.border,
         cards: cards ?? [],
         updatedAt: Date.now(),
         url: preset.url,
@@ -104,6 +119,7 @@ async function readWidgetModels(): Promise<
     }
 
     const stored = parsed as Record<string, unknown>
+    const fallbackTheme = await readWidgetTheme()
     const models: Record<string, StoredAndroidWidgetModel> = {}
     for (const [id, value] of Object.entries(stored)) {
         if (
@@ -130,6 +146,11 @@ async function readWidgetModels(): Promise<
                     ? legacy.intervalMinutes
                     : 30,
         }
+        const theme: WidgetTheme =
+            legacy.theme === "light" || legacy.theme === "dark"
+                ? legacy.theme
+                : fallbackTheme
+        const palette = widgetPalette(theme)
         const storedCards = Array.isArray(legacy.cards)
             ? legacy.cards.filter(
                   (card): card is AndroidWidgetCardModel =>
@@ -152,13 +173,13 @@ async function readWidgetModels(): Promise<
                             date: "",
                             content,
                             accentColor: sectionAccent(sectionKey),
-                            backgroundColor: "#121A29",
-                            textColor: "#F8FAFC",
-                            secondaryTextColor: "#94A3B8",
-                            borderColor: "#334155",
+                            backgroundColor: palette.background,
+                            textColor: palette.text,
+                            secondaryTextColor: palette.secondary,
+                            borderColor: palette.border,
                         }))
                   : []
-        const model = createWidgetModel(preset, cards)
+        const model = createWidgetModel(preset, cards, theme)
         if (typeof legacy.updatedAt === "number")
             model.updatedAt = legacy.updatedAt
         models[id] = model
@@ -182,15 +203,12 @@ export async function writeWidgetModel(
     await AsyncStorage.setItem(WIDGET_MODELS_KEY, JSON.stringify(models))
 }
 
-let widgetLoginAttempted = false
-
 // Ensures the shared ApiService instance is authenticated, restoring the
 // session from stored credentials when the app process is not running
-// (headless widget update).
+// (headless widget update). Retries on every call so a single network
+// hiccup doesn't disable background updates until the process restarts.
 async function ensureWidgetLoggedIn(): Promise<boolean> {
     if (ApiService.isLoggedIn()) return true
-    if (widgetLoginAttempted) return ApiService.isLoggedIn()
-    widgetLoginAttempted = true
     try {
         const creds = await SecureAuthService.getCredentials()
         if (creds.username && creds.password) {
@@ -211,10 +229,30 @@ async function refreshWidgetData(
     model: StoredAndroidWidgetModel,
 ): Promise<StoredAndroidWidgetModel> {
     try {
+        // Always follow the globally persisted widget theme, so background
+        // updates never resurrect an outdated theme.
+        const theme = await readWidgetTheme()
+        const palette = widgetPalette(theme)
+        const themeChanged = model.theme !== theme
+        model.theme = theme
+        model.backgroundColor = palette.background
+        model.textColor = palette.text
+        model.secondaryTextColor = palette.secondary
+        model.borderColor = palette.border
+        if (themeChanged) {
+            model.cards = model.cards.map((card) => ({
+                ...card,
+                backgroundColor: palette.background,
+                textColor: palette.text,
+                secondaryTextColor: palette.secondary,
+                borderColor: palette.border,
+            }))
+        }
+
         const loggedIn = await ensureWidgetLoggedIn()
         if (!loggedIn) return model
         const data = await loadSectionItems(model.sectionKey)
-        const cards = sectionCards(model.sectionKey, data)
+        const cards = sectionCards(model.sectionKey, data, theme)
         if (cards.length > 0) {
             model.cards = cards
             model.updatedAt = Date.now()
@@ -254,7 +292,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
                       url: "",
                       intervalMinutes: 30,
                   }
-        model = createWidgetModel(preset)
+        model = createWidgetModel(preset, undefined, await readWidgetTheme())
         models[String(widgetId)] = model
         await AsyncStorage.setItem(WIDGET_MODELS_KEY, JSON.stringify(models))
         if (pending) await AsyncStorage.removeItem(WIDGET_PENDING_PRESET_KEY)
@@ -270,13 +308,17 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     }
 
     if (!model) {
-        model = createWidgetModel({
-            sectionKey: "Compiti",
-            title: "Compiti",
-            content: "",
-            url: "",
-            intervalMinutes: 30,
-        })
+        model = createWidgetModel(
+            {
+                sectionKey: "Compiti",
+                title: "Compiti",
+                content: "",
+                url: "",
+                intervalMinutes: 30,
+            },
+            undefined,
+            await readWidgetTheme(),
+        )
     }
 
     // Refresh contents from the network so the widget stays up to date even

@@ -143,17 +143,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             const diff = Math.round(
                 (parseDate(c.perGiorno) - todayMs) / 86400000,
             )
-            return diff >= 0 && diff <= 1
+            return diff >= 0 && diff <= 1 && !localDoneIds.includes(c.id)
         })
         .sort((a, b) => {
             const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
             if (diff !== 0) return diff
             return (a.materia || "").localeCompare(b.materia || "")
         })
-
     const futuri = compiti
         .filter(
             (c) =>
+                !localDoneIds.includes(c.id) &&
                 Math.round((parseDate(c.perGiorno) - todayMs) / 86400000) > 1,
         )
         .sort((a, b) => {
@@ -161,9 +161,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             if (diff !== 0) return diff
             return (a.materia || "").localeCompare(b.materia || "")
         })
-
     const completatiCompiti = compiti
-        .filter((c) => doneIds.includes(c.id))
+        .filter((c) => localDoneIds.includes(c.id))
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
 
     const handleMonthChange = (offset: number) => {
@@ -297,13 +296,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             backgroundColor: colors.card,
                                             borderColor: colors.border,
                                         },
+                                        // Verifica border only when the day is
+                                        // NOT selected: selection (tint/purple)
+                                        // must always win over content colour.
+                                        hasVerifiche &&
+                                            !isSelected && {
+                                                borderColor: colors.danger,
+                                                borderWidth: 1.5,
+                                            },
                                         isSelected && {
                                             borderColor: colors.tint,
                                             borderWidth: 2,
-                                        },
-                                        hasVerifiche && {
-                                            borderColor: colors.danger,
-                                            borderWidth: 1.5,
                                         },
                                     ]}
                                     onPress={() => setSelectedDay(day)}
@@ -459,7 +462,11 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    <AppIcon name="caret-left" size={16} color={colors.textPrimary} />
+                                    <AppIcon
+                                        name="caret-left"
+                                        size={16}
+                                        color={colors.textPrimary}
+                                    />
                                 </Text>
                             </TouchableOpacity>
 
@@ -496,7 +503,11 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    <AppIcon name="caret-right" size={16} color={colors.textPrimary} />
+                                    <AppIcon
+                                        name="caret-right"
+                                        size={16}
+                                        color={colors.textPrimary}
+                                    />
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -510,7 +521,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 onPress={handleResetToCurrentMonth}
                             >
                                 <Text style={styles.todayBtnText}>
-                                    <AppIcon name="map-marker" size={14} /> Vai a Oggi
+                                    <AppIcon name="map-marker" size={14} /> Vai
+                                    a Oggi
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -544,7 +556,19 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                         marginHorizontal: 1,
                                                     }}
                                                 >
-                                                    <AppIcon name={isActive ? "circle" : "circle-o"} size={12} color={isActive ? dotColor : colors.border} />
+                                                    <AppIcon
+                                                        name={
+                                                            isActive
+                                                                ? "circle"
+                                                                : "circle-o"
+                                                        }
+                                                        size={12}
+                                                        color={
+                                                            isActive
+                                                                ? dotColor
+                                                                : colors.border
+                                                        }
+                                                    />
                                                 </Text>
                                             )
                                         },
@@ -619,9 +643,19 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             >
                                                 Verifiche Programmate (
                                                 {activeVerifiche.length}){" "}
-                                                {expandedTiers.verifiche
-                                                    ? <AppIcon name="caret-up" size={12} color={tc.text} />
-                                                    : <AppIcon name="caret-down" size={12} color={tc.text} />}
+                                                {expandedTiers.verifiche ? (
+                                                    <AppIcon
+                                                        name="caret-up"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="caret-down"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                )}
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.verifiche &&
@@ -674,9 +708,19 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             >
                                                 Compiti Mancati (
                                                 {mancati.length}){" "}
-                                                {expandedTiers.mancati
-                                                    ? <AppIcon name="caret-up" size={12} color={tc.text} />
-                                                    : <AppIcon name="caret-down" size={12} color={tc.text} />}
+                                                {expandedTiers.mancati ? (
+                                                    <AppIcon
+                                                        name="caret-up"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="caret-down"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                )}
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.mancati &&
@@ -723,11 +767,21 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Urgenti (
-                                                {domani.length}){" "}
-                                                {expandedTiers.domani
-                                                    ? <AppIcon name="caret-up" size={12} color={tc.text} />
-                                                    : <AppIcon name="caret-down" size={12} color={tc.text} />}
+                                                Compiti Urgenti ({domani.length}
+                                                ){" "}
+                                                {expandedTiers.domani ? (
+                                                    <AppIcon
+                                                        name="caret-up"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="caret-down"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                )}
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.domani &&
@@ -774,11 +828,20 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Futuri (
-                                                {futuri.length}){" "}
-                                                {expandedTiers.futuri
-                                                    ? <AppIcon name="caret-up" size={12} color={tc.text} />
-                                                    : <AppIcon name="caret-down" size={12} color={tc.text} />}
+                                                Compiti Futuri ({futuri.length}){" "}
+                                                {expandedTiers.futuri ? (
+                                                    <AppIcon
+                                                        name="caret-up"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="caret-down"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                )}
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.futuri &&
@@ -830,9 +893,19 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 {completatiCompiti.length +
                                                     pastVerifiche.length}
                                                 ){" "}
-                                                {expandedTiers.completati
-                                                    ? <AppIcon name="caret-up" size={12} color={tc.text} />
-                                                    : <AppIcon name="caret-down" size={12} color={tc.text} />}
+                                                {expandedTiers.completati ? (
+                                                    <AppIcon
+                                                        name="caret-up"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="caret-down"
+                                                        size={12}
+                                                        color={tc.text}
+                                                    />
+                                                )}
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.completati && (

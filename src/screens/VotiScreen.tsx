@@ -7,7 +7,7 @@ import {
     TouchableOpacity,
     RefreshControl,
 } from "react-native"
-import Svg, { Polyline, Circle, Line } from "react-native-svg"
+import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
@@ -292,30 +292,32 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         height={chartHeight}
                         style={styles.svg}
                     >
-                        <Line
-                            x1="20"
-                            y1="30"
-                            x2="300"
-                            y2="30"
-                            stroke={colors.border}
-                            strokeDasharray="4 4"
-                        />
-                        <Line
-                            x1="20"
-                            y1="80"
-                            x2="300"
-                            y2="80"
-                            stroke={colors.border}
-                            strokeDasharray="4 4"
-                        />
-                        <Line
-                            x1="20"
-                            y1="130"
-                            x2="300"
-                            y2="130"
-                            stroke={colors.border}
-                            strokeDasharray="4 4"
-                        />
+                        {[2, 4, 6, 8, 10].map((mark) => {
+                            const markY =
+                                chartHeight -
+                                ((mark / 10) * (chartHeight - 40) + 20)
+                            return (
+                                <React.Fragment key={"mark-" + mark}>
+                                    <Line
+                                        x1="20"
+                                        y1={markY}
+                                        x2="300"
+                                        y2={markY}
+                                        stroke={colors.border}
+                                        strokeDasharray="4 4"
+                                    />
+                                    <SvgText
+                                        x="2"
+                                        y={markY + 3}
+                                        fontSize="9"
+                                        textAnchor="start"
+                                        fill={colors.textSecondary}
+                                    >
+                                        {String(mark)}
+                                    </SvgText>
+                                </React.Fragment>
+                            )
+                        })}
 
                         {points.length > 1 && (
                             <Polyline
@@ -361,22 +363,24 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         : "#10B981"
                     : "#6B7280"
 
- const vistoDa =
- v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
+                const vistoDa =
+                    v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
 
- return (
- <UniversalCard
- key={idx}
- subject={v.materia}
- date={v.data}
- title={v.tipo + ": " + v.voto}
- content={v.commento || v.argomento || v.descrizione || ""}
- badgeText={badgeText}
- badgeColor={badgeColor}
- sideNote={vistoDa ? "Letto da " + vistoDa : undefined}
- theme={theme}
- />
- )
+                return (
+                    <UniversalCard
+                        key={idx}
+                        subject={v.materia}
+                        date={v.data}
+                        title={v.tipo + ": " + v.voto}
+                        content={
+                            v.commento || v.argomento || v.descrizione || ""
+                        }
+                        badgeText={badgeText}
+                        badgeColor={badgeColor}
+                        sideNote={vistoDa ? "Letto da " + vistoDa : undefined}
+                        theme={theme}
+                    />
+                )
             })}
         </ScrollView>
     )

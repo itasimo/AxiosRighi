@@ -39,6 +39,7 @@ import {
     DEFAULT_CODICE_FISCALE,
 } from "./src/services/secureAuth"
 import { StorageService } from "./src/services/storage"
+import { WidgetSyncService } from "./src/services/widgetSync"
 import { VisualQRCode } from "./src/components/VisualQRCode"
 import { AppIcon } from "./src/components/AppIcon"
 
@@ -149,6 +150,18 @@ function AppInner() {
         const newTheme = theme === "dark" ? "light" : "dark"
         setTheme(newTheme)
         await StorageService.saveUserSettings({ activeTheme: newTheme })
+        // Push the new theme to the Android widget immediately, otherwise it
+        // stays on the old palette until the next full sync.
+        try {
+            if (WidgetSyncService.isAvailable()) {
+                await WidgetSyncService.syncWidgetData(
+                    ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+                    newTheme,
+                )
+            }
+        } catch (error) {
+            console.warn("Could not sync widget theme:", error)
+        }
     }
 
     if (isCheckingAuth) return null

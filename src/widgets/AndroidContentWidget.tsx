@@ -6,6 +6,7 @@ import type { UniversalCardData } from "../components/UniversalCard"
 
 type WidgetHexColor = `#${string}`
 type WidgetSectionStyle = "assignments" | "grades" | "announcements" | "default"
+export type WidgetTheme = "dark" | "light"
 
 export interface AndroidWidgetCardModel
     extends Omit<UniversalCardData, "badgeColor" | "badgeTextColor"> {
@@ -16,6 +17,9 @@ export interface AndroidWidgetCardModel
     borderColor: WidgetHexColor
     badgeColor?: WidgetHexColor
     badgeTextColor?: WidgetHexColor
+    titleChipText?: string
+    titleChipColor?: WidgetHexColor
+    titleChipTextColor?: WidgetHexColor
 }
 
 export interface AndroidWidgetModel {
@@ -23,6 +27,7 @@ export interface AndroidWidgetModel {
     title: string
     icon: string
     style: WidgetSectionStyle
+    theme: WidgetTheme
     accentColor: WidgetHexColor
     backgroundColor: WidgetHexColor
     textColor: WidgetHexColor
@@ -80,17 +85,49 @@ function renderWidgetCard(
                 />
             </FlexWidget>
             {!!card.title && (
-                <TextWidget
-                    text={card.title}
-                    maxLines={style === "announcements" ? 3 : 2}
-                    truncate="END"
+                <FlexWidget
                     style={{
-                        color: card.textColor,
-                        fontSize: 12,
-                        fontWeight: "bold",
+                        width: "match_parent",
+                        flexDirection: "row",
+                        alignItems: "center",
                         marginBottom: 3,
                     }}
-                />
+                >
+                    <FlexWidget style={{ flex: 1 }}>
+                        <TextWidget
+                            text={card.title}
+                            maxLines={style === "announcements" ? 3 : 2}
+                            truncate="END"
+                            style={{
+                                color: card.textColor,
+                                fontSize: 12,
+                                fontWeight: "bold",
+                            }}
+                        />
+                    </FlexWidget>
+                    {!!card.titleChipText && (
+                        <FlexWidget
+                            style={{
+                                backgroundColor:
+                                    card.titleChipColor || card.accentColor,
+                                borderRadius: 5,
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                marginLeft: 6,
+                            }}
+                        >
+                            <TextWidget
+                                text={card.titleChipText}
+                                maxLines={1}
+                                style={{
+                                    color: card.titleChipTextColor || "#FFFFFF",
+                                    fontSize: style === "grades" ? 11 : 9,
+                                    fontWeight: "bold",
+                                }}
+                            />
+                        </FlexWidget>
+                    )}
+                </FlexWidget>
             )}
             {!!card.content && (
                 <TextWidget

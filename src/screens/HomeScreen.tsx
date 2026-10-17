@@ -175,31 +175,32 @@ export const HomeScreen: React.FC<{
                         .catch((e: any) => console.warn("assenze:", e)),
                 )
             }
- if (active.has("orario")) {
- extras.push(
- (async () => {
- try {
- const rows = await ApiService.getOrarioFromSchool()
- setOrario(
- Array.isArray(rows) && rows.length > 0
- ? rows
- : await ApiService.getOrario(),
- )
- } catch (e) {
- console.warn("orario:", e)
- try {
- setOrario(await ApiService.getOrario())
- } catch (e2) {
- console.warn("orario:", e2)
- }
- }
- })(),
- )
- }
+            if (active.has("orario")) {
+                extras.push(
+                    (async () => {
+                        try {
+                            const rows = await ApiService.getOrarioFromSchool()
+                            setOrario(
+                                Array.isArray(rows) && rows.length > 0
+                                    ? rows
+                                    : await ApiService.getOrario(),
+                            )
+                        } catch (e) {
+                            console.warn("orario:", e)
+                            try {
+                                setOrario(await ApiService.getOrario())
+                            } catch (e2) {
+                                console.warn("orario:", e2)
+                            }
+                        }
+                    })(),
+                )
+            }
             await Promise.all(extras)
 
             await WidgetSyncService.syncWidgetData(
                 ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+                theme,
             )
         } catch (e) {
             console.warn("Error loading home data:", e)
@@ -244,7 +245,12 @@ export const HomeScreen: React.FC<{
                         { color: colors.textSecondary },
                     ]}
                 >
-                    <AppIcon name={meta.icon} size={14} color={colors.textSecondary} /> {meta.label}
+                    <AppIcon
+                        name={meta.icon}
+                        size={14}
+                        color={colors.textSecondary}
+                    />{" "}
+                    {meta.label}
                 </Text>
                 {right}
             </View>
@@ -309,7 +315,11 @@ export const HomeScreen: React.FC<{
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            <AppIcon name="caret-left" size={16} color={colors.textPrimary} />
+                            <AppIcon
+                                name="caret-left"
+                                size={16}
+                                color={colors.textPrimary}
+                            />
                         </Text>
                     </TouchableOpacity>
 
@@ -347,7 +357,11 @@ export const HomeScreen: React.FC<{
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            <AppIcon name="caret-right" size={16} color={colors.textPrimary} />
+                            <AppIcon
+                                name="caret-right"
+                                size={16}
+                                color={colors.textPrimary}
+                            />
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -370,7 +384,9 @@ export const HomeScreen: React.FC<{
                         }}
                         activeOpacity={0.8}
                     >
-                        <Text style={styles.todayBtnText}><AppIcon name="map-marker" size={14} /> Vai a oggi</Text>
+                        <Text style={styles.todayBtnText}>
+                            <AppIcon name="map-marker" size={14} /> Vai a oggi
+                        </Text>
                     </TouchableOpacity>
                 </View>
 
@@ -408,24 +424,37 @@ export const HomeScreen: React.FC<{
         )
     }
 
-    const renderVerifiche = () => (
-        <React.Fragment key="verifiche">
-            {header("verifiche")}
-            {verifiche.slice(0, widgetCount).map((v: any, idx: number) => (
-                <UniversalCard
-                    key={idx}
-                    subject={v.materia}
-                    date={v.perGiorno}
-                    content={v.verifica || v.descrizione || ""}
-                    badgeText="VERIFICA"
-                    badgeColor="#EF4444"
-                    theme={theme}
-                />
-            ))}
-            {verifiche.length === 0 &&
-                emptyText("Nessuna verifica in programma.")}
-        </React.Fragment>
-    )
+    const renderVerifiche = () => {
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        const todayMs = today.getTime()
+        // Solo le verifiche non ancora passate, dalla piu' vicina alla piu'
+        // lontana. Quelle gia' passate non vengono mostrate qui.
+        const prossime = verifiche
+            .filter((v: any) => parseDateMs(v?.perGiorno) >= todayMs)
+            .sort(
+                (a: any, b: any) =>
+                    parseDateMs(a?.perGiorno) - parseDateMs(b?.perGiorno),
+            )
+        return (
+            <React.Fragment key="verifiche">
+                {header("verifiche")}
+                {prossime.slice(0, widgetCount).map((v: any, idx: number) => (
+                    <UniversalCard
+                        key={idx}
+                        subject={v.materia}
+                        date={v.perGiorno}
+                        content={v.verifica || v.descrizione || ""}
+                        badgeText="VERIFICA"
+                        badgeColor="#EF4444"
+                        theme={theme}
+                    />
+                ))}
+                {prossime.length === 0 &&
+                    emptyText("Nessuna verifica in programma.")}
+            </React.Fragment>
+        )
+    }
 
     const renderCompiti = () => {
         const todo = compiti
@@ -462,6 +491,10 @@ export const HomeScreen: React.FC<{
                       0,
                   ) / valid.length
                 : null
+        // Dal voto piu' recente al piu' vecchio.
+        const orderedVoti = [...voti].sort(
+            (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
+        )
         return (
             <React.Fragment key="voti">
                 {header(
@@ -470,20 +503,22 @@ export const HomeScreen: React.FC<{
                         <Text
                             style={[styles.headerAside, { color: colors.tint }]}
                         >
-                            Media {media.toFixed(1).replace(".", ",")}
+                            {"Media " + media.toFixed(1).replace(".", ",")}
                         </Text>
                     ) : undefined,
                 )}
-                {voti.slice(0, widgetCount).map((v: any, idx: number) => (
-                    <UniversalCard
-                        key={idx}
-                        subject={v.materia}
-                        date={v.data}
-                        title={`${v.tipo || "Voto"}: ${v.voto}`}
-                        content={v.argomento || v.descrizione || ""}
-                        theme={theme}
-                    />
-                ))}
+                {orderedVoti
+                    .slice(0, widgetCount)
+                    .map((v: any, idx: number) => (
+                        <UniversalCard
+                            key={idx}
+                            subject={v.materia}
+                            date={v.data}
+                            title={(v.tipo || "Voto") + ": " + v.voto}
+                            content={v.argomento || v.descrizione || ""}
+                            theme={theme}
+                        />
+                    ))}
                 {voti.length === 0 && emptyText("Nessun voto registrato.")}
             </React.Fragment>
         )
@@ -525,178 +560,183 @@ export const HomeScreen: React.FC<{
         )
     }
 
- const renderAssenze = () => {
-const onlyPending = settings?.homeAssenzeOnlyPending === true
-const now = new Date()
-const todayStart = new Date(
-now.getFullYear(),
-now.getMonth(),
-now.getDate(),
-).getTime()
-const base = onlyPending
-? assenze.filter((item: any) => {
-const tipo = item?.tipo || "Assenza"
-const isRitardoOUscita =
-tipo === "Ritardo" || tipo === "Uscita anticipata"
-// Le assenze (e ritardi/uscite) da giustificare sono sempre visibili
-if (item?.giustificata !== true) return true
-// I ritardi e le uscite, anche se giustificati, restano
-// visibili solo se di oggi o futuri. Il confronto usa il solo
-// giorno, così l'elemento sparisce a mezzanotte invece che
-// dopo 24 ore precise dall'orario dell'evento.
-if (isRitardoOUscita) {
-return parseDateMs(item?.data) >= todayStart
-}
-return false
-})
-: [...assenze]
-const sorted = base.sort(
-(a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
-)
-return (
-<React.Fragment key="assenze">
-{header("assenze")}
-{sorted.slice(0, widgetCount).map((item: any, idx: number) => {
-const justified = item?.giustificata === true
-const lines: string[] = []
- if (item?.orario) {
-lines.push("Ora: " + item.orario)
-}
-lines.push(item?.motivo || "Nessun motivo specificato")
-return (
-<UniversalCard
-key={item?.id || idx}
-subject={item?.tipo || "Assenza"}
-date={item?.data}
-content={lines.join("\n")}
-badgeText={
-justified ? "GIUSTIFICATA" : "DA GIUSTIFICARE"
-}
-badgeColor={justified ? "#10B981" : "#EF4444"}
-indicator={calcoloIndicator(item?.calcolata, theme)}
-theme={theme}
-/>
-)
-})}
-{sorted.length === 0 &&
-emptyText(
-onlyPending
-? "Nessuna assenza da giustificare o ritardo/uscita di oggi."
-: "Nessuna assenza registrata.",
-)}
-</React.Fragment>
-)
-}
+    const renderAssenze = () => {
+        const onlyPending = settings?.homeAssenzeOnlyPending === true
+        const now = new Date()
+        const todayStart = new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate(),
+        ).getTime()
+        const base = onlyPending
+            ? assenze.filter((item: any) => {
+                  const tipo = item?.tipo || "Assenza"
+                  const isRitardoOUscita =
+                      tipo === "Ritardo" || tipo === "Uscita anticipata"
+                  // Le assenze (e ritardi/uscite) da giustificare sono sempre visibili
+                  if (item?.giustificata !== true) return true
+                  // I ritardi e le uscite, anche se giustificati, restano
+                  // visibili solo se di oggi o futuri. Il confronto usa il solo
+                  // giorno, così l'elemento sparisce a mezzanotte invece che
+                  // dopo 24 ore precise dall'orario dell'evento.
+                  if (isRitardoOUscita) {
+                      return parseDateMs(item?.data) >= todayStart
+                  }
+                  return false
+              })
+            : [...assenze]
+        const sorted = base.sort(
+            (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
+        )
+        return (
+            <React.Fragment key="assenze">
+                {header("assenze")}
+                {sorted.slice(0, widgetCount).map((item: any, idx: number) => {
+                    const justified = item?.giustificata === true
+                    const lines: string[] = []
+                    if (item?.orario) {
+                        lines.push("Ora: " + item.orario)
+                    }
+                    lines.push(item?.motivo || "Nessun motivo specificato")
+                    return (
+                        <UniversalCard
+                            key={item?.id || idx}
+                            subject={item?.tipo || "Assenza"}
+                            date={item?.data}
+                            content={lines.join("\n")}
+                            badgeText={
+                                justified ? "GIUSTIFICATA" : "DA GIUSTIFICARE"
+                            }
+                            badgeColor={justified ? "#10B981" : "#EF4444"}
+                            indicator={calcoloIndicator(item?.calcolata, theme)}
+                            theme={theme}
+                        />
+                    )
+                })}
+                {sorted.length === 0 &&
+                    emptyText(
+                        onlyPending
+                            ? "Nessuna assenza da giustificare o ritardo/uscita di oggi."
+                            : "Nessuna assenza registrata.",
+                    )}
+            </React.Fragment>
+        )
+    }
 
- const stripAccents = new RegExp(
- "[" + String.fromCharCode(0x0300) + "-" + String.fromCharCode(0x036f) + "]",
- "g",
- )
- const normDay = (value: any): string =>
- String(value || "")
- .toLowerCase()
- .normalize("NFD")
- .replace(stripAccents, "")
- .trim()
+    const stripAccents = new RegExp(
+        "[" +
+            String.fromCharCode(0x0300) +
+            "-" +
+            String.fromCharCode(0x036f) +
+            "]",
+        "g",
+    )
+    const normDay = (value: any): string =>
+        String(value || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(stripAccents, "")
+            .trim()
 
- const toMin = (v: any): number => {
- const parts = String(v || "").split(":")
- if (parts.length < 2) return 0
- const h = parseInt(parts[0], 10)
- const m = parseInt(parts[1], 10)
- if (isNaN(h) || isNaN(m)) return 0
- return h * 60 + m
- }
- const timeRange = (ora: any, nextOra: any): string => {
- if (!ora) return ""
- const start = toMin(ora)
- const end = nextOra ? Math.min(toMin(nextOra), start + 60) : start + 55
- const fmt = (mins: number) =>
- String(Math.floor(mins / 60)).padStart(2, "0") +
- ":" +
- String(mins % 60).padStart(2, "0")
- return String(ora) + "-" + fmt(end)
- }
+    const toMin = (v: any): number => {
+        const parts = String(v || "").split(":")
+        if (parts.length < 2) return 0
+        const h = parseInt(parts[0], 10)
+        const m = parseInt(parts[1], 10)
+        if (isNaN(h) || isNaN(m)) return 0
+        return h * 60 + m
+    }
+    const timeRange = (ora: any, nextOra: any): string => {
+        if (!ora) return ""
+        const start = toMin(ora)
+        const end = nextOra ? Math.min(toMin(nextOra), start + 60) : start + 55
+        const fmt = (mins: number) =>
+            String(Math.floor(mins / 60)).padStart(2, "0") +
+            ":" +
+            String(mins % 60).padStart(2, "0")
+        return String(ora) + "-" + fmt(end)
+    }
 
- const renderOrario = () => {
- const nextDay = settings?.homeOrarioNextDay === true
- const target = new Date()
- if (nextDay) target.setDate(target.getDate() + 1)
- const dayName = normDay(
- target.toLocaleDateString("it-IT", { weekday: "long" }),
- )
- const label = nextDay ? "domani" : "oggi"
+    const renderOrario = () => {
+        const nextDay = settings?.homeOrarioNextDay === true
+        const target = new Date()
+        if (nextDay) target.setDate(target.getDate() + 1)
+        const dayName = normDay(
+            target.toLocaleDateString("it-IT", { weekday: "long" }),
+        )
+        const label = nextDay ? "domani" : "oggi"
 
- let lessons: any[] = []
- const dayEntry = orario.find((o: any) => normDay(o?.giorno) === dayName)
- if (dayEntry && Array.isArray(dayEntry.orario)) {
- lessons = dayEntry.orario
- } else {
- lessons = orario.filter((o: any) => normDay(o?.giorno) === dayName)
- }
+        let lessons: any[] = []
+        const dayEntry = orario.find((o: any) => normDay(o?.giorno) === dayName)
+        if (dayEntry && Array.isArray(dayEntry.orario)) {
+            lessons = dayEntry.orario
+        } else {
+            lessons = orario.filter((o: any) => normDay(o?.giorno) === dayName)
+        }
 
- return (
- <React.Fragment key="orario">
- {header("orario")}
- {lessons.map((item: any, idx: number) => {
- const nextOra =
- idx + 1 < lessons.length ? lessons[idx + 1]?.ora : undefined
- const range = timeRange(item.ora, nextOra)
- return (
- <View
-key={idx}
-style={[
-styles.orarioCard,
-{
-backgroundColor: colors.card,
-borderColor: colors.border,
-borderLeftColor: getSubjectColor(
-item.materia || "Lezione",
-),
-},
-]}
- >
-
- <View style={{ flex: 1 }}>
- <Text
- style={[
- styles.orarioMateria,
- { color: colors.textPrimary },
- ]}
- numberOfLines={2}
- >
- {(item.materia || "Lezione").toUpperCase()}
- </Text>
- {item.docente ? (
- <Text
- style={[
- styles.orarioDocente,
- { color: colors.textSecondary },
- ]}
- numberOfLines={1}
- >
- {String(item.docente)}
- </Text>
- ) : null}
- </View>
- {range ? (
- <Text
- style={[
- styles.orarioTime,
- { color: colors.tint },
- ]}
- >
- {range}
- </Text>
- ) : null}
- </View>
- )
- })}
- {lessons.length === 0 &&
- emptyText("Nessuna lezione " + label + ".")}
- </React.Fragment>
- )
- }
+        return (
+            <React.Fragment key="orario">
+                {header("orario")}
+                {lessons.map((item: any, idx: number) => {
+                    const nextOra =
+                        idx + 1 < lessons.length
+                            ? lessons[idx + 1]?.ora
+                            : undefined
+                    const range = timeRange(item.ora, nextOra)
+                    return (
+                        <View
+                            key={idx}
+                            style={[
+                                styles.orarioCard,
+                                {
+                                    backgroundColor: colors.card,
+                                    borderColor: colors.border,
+                                    borderLeftColor: getSubjectColor(
+                                        item.materia || "Lezione",
+                                    ),
+                                },
+                            ]}
+                        >
+                            <View style={{ flex: 1 }}>
+                                <Text
+                                    style={[
+                                        styles.orarioMateria,
+                                        { color: colors.textPrimary },
+                                    ]}
+                                    numberOfLines={2}
+                                >
+                                    {(item.materia || "Lezione").toUpperCase()}
+                                </Text>
+                                {item.docente ? (
+                                    <Text
+                                        style={[
+                                            styles.orarioDocente,
+                                            { color: colors.textSecondary },
+                                        ]}
+                                        numberOfLines={1}
+                                    >
+                                        {String(item.docente)}
+                                    </Text>
+                                ) : null}
+                            </View>
+                            {range ? (
+                                <Text
+                                    style={[
+                                        styles.orarioTime,
+                                        { color: colors.tint },
+                                    ]}
+                                >
+                                    {range}
+                                </Text>
+                            ) : null}
+                        </View>
+                    )
+                })}
+                {lessons.length === 0 &&
+                    emptyText("Nessuna lezione " + label + ".")}
+            </React.Fragment>
+        )
+    }
 
     const renderers: { [key: string]: () => React.ReactNode } = {
         timeline: renderTimeline,
@@ -839,18 +879,18 @@ const styles = StyleSheet.create({
         fontSize: 13,
         paddingHorizontal: 20,
     },
- orarioCard: {
- flexDirection: "row",
- alignItems: "center",
- borderRadius: 12,
- borderWidth: 1,
-borderLeftWidth: 6,
-paddingVertical: 14,
-paddingHorizontal: 16,
-marginVertical: 6,
- marginHorizontal: 16,
- },
- orarioMateria: { fontSize: 18, fontWeight: "800" },
- orarioDocente: { fontSize: 12, marginTop: 2 },
- orarioTime: { fontSize: 15, fontWeight: "700", marginLeft: 12 },
+    orarioCard: {
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: 12,
+        borderWidth: 1,
+        borderLeftWidth: 6,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        marginVertical: 6,
+        marginHorizontal: 16,
+    },
+    orarioMateria: { fontSize: 18, fontWeight: "800" },
+    orarioDocente: { fontSize: 12, marginTop: 2 },
+    orarioTime: { fontSize: 15, fontWeight: "700", marginLeft: 12 },
 })
