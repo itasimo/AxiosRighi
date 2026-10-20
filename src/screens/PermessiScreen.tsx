@@ -300,7 +300,12 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             </View>
 
             <Text style={[styles.warning, { color: colors.warning }]}>
-                <AppIcon name="exclamation-triangle" size={13} color={colors.warning} /> Le richieste inviate non possono essere annullate dall'app.
+                <AppIcon
+                    name="exclamation-triangle"
+                    size={13}
+                    color={colors.warning}
+                />{" "}
+                Le richieste inviate non possono essere annullate dall'app.
             </Text>
 
             {loading ? (

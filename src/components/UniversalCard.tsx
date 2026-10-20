@@ -18,18 +18,17 @@ export interface UniversalCardData {
     badgeText?: string
     badgeColor?: string
     badgeTextColor?: string
- badgeRightText?: string
- badgeRightColor?: string
- hideSubject?: boolean
- largeTitle?: boolean
+    badgeRightText?: string
+    badgeRightColor?: string
 }
 
 interface UniversalCardProps extends UniversalCardData {
     type?: string
     indicator?: { text: string; color: string }
     unread?: boolean
- sideNote?: string
+    sideNote?: string
     isCompleted?: boolean
+    muted?: boolean
     onToggleComplete?: () => void
     onPress?: () => void
     style?: ViewStyle
@@ -45,14 +44,13 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
     badgeText,
     badgeColor,
     badgeTextColor,
- badgeRightText,
- badgeRightColor,
- hideSubject = false,
- largeTitle = false,
+    badgeRightText,
+    badgeRightColor,
     indicator,
     unread,
- sideNote,
+    sideNote,
     isCompleted = false,
+    muted = false,
     onToggleComplete,
     onPress,
     style,
@@ -93,6 +91,11 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                 isCompleted && {
                     opacity: 0.6,
                     backgroundColor: colors.cardAlt,
+                },
+                muted && {
+                    backgroundColor: colors.cardAlt,
+                    borderLeftColor: colors.border,
+                    opacity: 0.6,
                 },
                 style,
             ]}
@@ -176,36 +179,31 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                     </View>
                 ) : null}
 
- {badgeRightText ? (
- <View
- style={[
- styles.badge,
- styles.badgeRight,
- { backgroundColor: badgeRightColor || accentColor },
- ]}
- >
- <Text
- style={[
- styles.badgeText,
- { color: "#FFFFFF" },
- ]}
- >
- {badgeRightText}
- </Text>
- </View>
- ) : null}
+                {badgeRightText ? (
+                    <View
+                        style={[
+                            styles.badge,
+                            styles.badgeRight,
+                            { backgroundColor: badgeRightColor || accentColor },
+                        ]}
+                    >
+                        <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>
+                            {badgeRightText}
+                        </Text>
+                    </View>
+                ) : null}
 
- {sideNote ? (
- <Text
- numberOfLines={1}
- style={[
- styles.sideNoteText,
- { color: colors.textSecondary },
- ]}
- >
- {sideNote}
- </Text>
- ) : null}
+                {sideNote ? (
+                    <Text
+                        numberOfLines={1}
+                        style={[
+                            styles.sideNoteText,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {sideNote}
+                    </Text>
+                ) : null}
 
                 {onToggleComplete ? (
                     <TouchableOpacity
@@ -229,7 +227,11 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                                     { color: colors.card },
                                 ]}
                             >
-                                <AppIcon name="check" size={14} color={colors.card} />
+                                <AppIcon
+                                    name="check"
+                                    size={14}
+                                    color={colors.card}
+                                />
                             </Text>
                         )}
                     </TouchableOpacity>
@@ -287,7 +289,7 @@ const styles = StyleSheet.create({
         paddingVertical: 3,
         borderRadius: 4,
     },
- badgeRight: { marginLeft: "auto" },
+    badgeRight: { marginLeft: "auto" },
     indicator: {
         paddingHorizontal: 8,
         paddingVertical: 3,
@@ -299,12 +301,12 @@ const styles = StyleSheet.create({
         fontWeight: "700",
         color: "#FFFFFF",
     },
- sideNoteText: {
- fontSize: 10,
- marginLeft: "auto",
- maxWidth: 120,
- textAlign: "right",
- },
+    sideNoteText: {
+        fontSize: 10,
+        marginLeft: "auto",
+        maxWidth: 120,
+        textAlign: "right",
+    },
     badgeText: {
         fontSize: 10,
         fontWeight: "700",

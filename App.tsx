@@ -30,9 +30,7 @@ import { PermessiScreen } from "./src/screens/PermessiScreen"
 import { CurriculumScreen } from "./src/screens/CurriculumScreen"
 import { StudenteScreen } from "./src/screens/StudenteScreen"
 import { ArgomentiScreen } from "./src/screens/ArgomentiScreen"
-import {
- PagellaScreen,
-} from "./src/screens/Stubs"
+import { PagellaScreen } from "./src/screens/Stubs"
 import { ApiService } from "./src/services/apiService"
 import {
     SecureAuthService,
@@ -109,9 +107,9 @@ function AppInner() {
                         setIsAuthenticated(true)
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)
- ApiService.resolveAndStoreStudentClass().catch((e) =>
- console.warn("student class:", e),
- )
+                        ApiService.resolveAndStoreStudentClass().catch((e) =>
+                            console.warn("student class:", e),
+                        )
                     }
                 }
             } catch (e) {
@@ -185,11 +183,11 @@ function AppInner() {
                         setIsAuthenticated(true)
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)
- try {
- await ApiService.resolveAndStoreStudentClass()
- } catch (e) {
- console.warn("student class:", e)
- }
+                        try {
+                            await ApiService.resolveAndStoreStudentClass()
+                        } catch (e) {
+                            console.warn("student class:", e)
+                        }
                     }}
                     theme={theme}
                 />
@@ -273,7 +271,10 @@ function AppInner() {
         : bottomBarTabs.slice(3)
 
     const renderTabButton = (tabKey: string) => {
-        const meta = SECTION_META[tabKey] || { icon: "thumb-tack", label: tabKey }
+        const meta = SECTION_META[tabKey] || {
+            icon: "thumb-tack",
+            label: tabKey,
+        }
 
         const isActive = currentTab === tabKey
         return (
@@ -283,11 +284,11 @@ function AppInner() {
                 onPress={() => setCurrentTab(tabKey)}
             >
                 <AppIcon
-name={meta.icon}
-size={20}
-color={colors.tabActive}
-style={styles.tabIcon}
-/>
+                    name={meta.icon}
+                    size={20}
+                    color={colors.tabActive}
+                    style={styles.tabIcon}
+                />
 
                 {userSettings?.showTabLabels !== false && (
                     <Text
@@ -340,12 +341,11 @@ style={styles.tabIcon}
                         onPress={() => setShowQrModal(true)}
                     >
                         <AppIcon
-name="id-card"
-size={20}
-color="#FFFFFF"
-style={styles.qrFabIcon}
-/>
-
+                            name="id-card"
+                            size={20}
+                            color="#FFFFFF"
+                            style={styles.qrFabIcon}
+                        />
                     </TouchableOpacity>
                 )}
 
@@ -356,11 +356,11 @@ style={styles.qrFabIcon}
                     onPress={() => setShowMoreMenu(true)}
                 >
                     <AppIcon
-name="folder-open"
-size={20}
-color={colors.tabActive}
-style={styles.tabIcon}
-/>
+                        name="folder-open"
+                        size={20}
+                        color={colors.tabActive}
+                        style={styles.tabIcon}
+                    />
 
                     {userSettings?.showTabLabels !== false && (
                         <Text style={styles.tabLabel}>Altro</Text>
@@ -400,9 +400,9 @@ style={styles.tabIcon}
                         <ScrollView style={{ maxHeight: 420 }}>
                             {altroTabs.map((tabKey: string) => {
                                 const meta = SECTION_META[tabKey] || {
-icon: "thumb-tack",
-label: tabKey,
-}
+                                    icon: "thumb-tack",
+                                    label: tabKey,
+                                }
 
                                 const isActive = currentTab === tabKey
                                 return (
@@ -422,11 +422,13 @@ label: tabKey,
                                         }}
                                     >
                                         <AppIcon
-name={meta.icon}
-size={18}
-color={isDark ? "#E5E7EB" : "#111827"}
-style={styles.menuItemIcon}
-/>
+                                            name={meta.icon}
+                                            size={18}
+                                            color={
+                                                isDark ? "#E5E7EB" : "#111827"
+                                            }
+                                            style={styles.menuItemIcon}
+                                        />
 
                                         <Text
                                             style={[

@@ -18,6 +18,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }) => {
     const [data, setData] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [selectedPayment, setSelectedPayment] = useState<any | null>(null)
     const isDark = theme === "dark"
@@ -66,14 +67,66 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             : selectedPayment.item.pagaUrl
         : null
 
-    const loadData = async () => {
+    // Converte "DD/MM/YYYY" (o "YYYY-MM-DD") in timestamp; 0 se non valida.
+    const parseScadenza = (value: any): number => {
+        const str = String(value ?? "")
+            .trim()
+            .split(" ")[0]
+        if (!str) return 0
+        const sep = str.indexOf("/") >= 0 ? "/" : "-"
+        const parts = str.split(sep)
+        if (parts.length === 3) {
+            let d: number, m: number, y: number
+            if (parts[0].length === 4) {
+                y = parseInt(parts[0], 10)
+                m = parseInt(parts[1], 10)
+                d = parseInt(parts[2], 10)
+            } else {
+                d = parseInt(parts[0], 10)
+                m = parseInt(parts[1], 10)
+                y = parseInt(parts[2], 10)
+                if (y < 100) y += 2000
+            }
+            if (!isNaN(d) && !isNaN(m) && !isNaN(y) && m >= 1 && m <= 12) {
+                return new Date(y, m - 1, d).getTime()
+            }
+        }
+        const parsed = new Date(str).getTime()
+        return isNaN(parsed) ? 0 : parsed
+    }
+
+    // Un pagamento e scaduto se non e pagato e la scadenza e gia passata.
+    const isExpired = (item: any): boolean => {
+        if (isPaid(item)) return false
+        const ms = parseScadenza(item?.scadenza)
+        if (!ms) return false
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        return ms < today.getTime()
+    }
+
+    const loadData = async (retryIfEmpty = false) => {
+        setLoading(true)
         try {
-            const res = await ApiService.getPagoscuola()
+            let res = await ApiService.getPagoscuola()
+            const countOf = (r: any) =>
+                (Array.isArray(r?.pagoscuola) ? r.pagoscuola.length : 0) +
+                (Array.isArray(r?.eventiLiberali) ? r.eventiLiberali.length : 0)
+
+            // Alla prima apertura la web session puo non essere ancora pronta
+            // e l API risponde vuota: in quel caso riproviamo una volta sola.
+            if (retryIfEmpty && countOf(res) === 0) {
+                await new Promise((r) => setTimeout(r, 700))
+                res = await ApiService.getPagoscuola()
+            }
+
             setData(res || null)
             setError(null)
         } catch (e) {
             console.warn("Error loading Pagoscuola:", e)
             setError("Impossibile caricare i pagamenti.")
+        } finally {
+            setLoading(false)
         }
     }
 
@@ -84,7 +137,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     }
 
     useEffect(() => {
-        loadData()
+        loadData(true)
     }, [])
 
     const isEmpty = pagamenti.length === 0 && eventiLiberali.length === 0
@@ -133,10 +186,20 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         }`}
                         type="PagoScuola"
                         badgeText={
-                            item?.stato ||
-                            (item?.pagato ? "PAGATO" : "DA PAGARE")
+                            isExpired(item)
+                                ? "SCADUTO"
+                                : item?.stato ||
+                                  (item?.pagato ? "PAGATO" : "DA PAGARE")
                         }
-                        badgeColor={isPaid(item) ? "#10B981" : "#D97706"}
+                        badgeColor={
+                            isExpired(item)
+                                ? "#6B7280"
+                                : isPaid(item)
+                                  ? "#10B981"
+                                  : "#D97706"
+                        }
+                        badgeTextColor="#FFFFFF"
+                        muted={isExpired(item)}
                         theme={theme}
                         onPress={() =>
                             setSelectedPayment({ kind: "pagamento", item })
@@ -160,8 +223,10 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 : ""
                         }${item?.nota ? `\n${item.nota}` : ""}`}
                         type="PagoScuola"
-                        badgeText="DA PAGARE"
-                        badgeColor="#D97706"
+                        badgeText={isExpired(item) ? "SCADUTO" : "DA PAGARE"}
+                        badgeColor={isExpired(item) ? "#6B7280" : "#D97706"}
+                        badgeTextColor="#FFFFFF"
+                        muted={isExpired(item)}
                         theme={theme}
                         onPress={() =>
                             setSelectedPayment({ kind: "evento", item })
@@ -169,7 +234,13 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     />
                 ))}
 
-                {!error && isEmpty && (
+                {loading && isEmpty && (
+                    <Text style={styles.loadingText}>
+                        Caricamento pagamenti...
+                    </Text>
+                )}
+
+                {!error && !loading && isEmpty && (
                     <Text style={styles.emptyText}>
                         Nessun pagamento disponibile.
                     </Text>
@@ -232,7 +303,8 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     onPress={() => Linking.openURL(payUrl)}
                                 >
                                     <Text style={styles.payButtonText}>
-                                        <AppIcon name="credit-card" size={14} /> Paga ora
+                                        <AppIcon name="credit-card" size={14} />{" "}
+                                        Paga ora
                                     </Text>
                                 </TouchableOpacity>
                             ) : (
@@ -263,6 +335,12 @@ const styles = StyleSheet.create({
     lightBg: { backgroundColor: "#FFFFFF" },
     header: { padding: 20 },
     title: { fontSize: 22, fontWeight: "bold" },
+    loadingText: {
+        textAlign: "center",
+        color: "#888",
+        marginTop: 40,
+        fontStyle: "italic",
+    },
     emptyText: {
         textAlign: "center",
         color: "#888",

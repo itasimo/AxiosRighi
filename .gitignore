@@ -25,6 +25,8 @@ settings.json
 debug.log
 sessions.json
 
+Python/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

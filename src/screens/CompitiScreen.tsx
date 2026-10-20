@@ -47,7 +47,6 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     })
 
     const colors = getColors(theme)
-    const isDark = theme === "dark"
 
     const loadData = async () => {
         try {
@@ -584,8 +583,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     title={`VERIFICA: ${v.verifica || "Verifica in programma"}`}
                                     content={v.descrizione || v.note || ""}
                                     badgeText="VERIFICA"
-                                    badgeColor={colors.dangerBg}
-                                    badgeTextColor={colors.danger}
+                                    badgeColor={colors.danger}
+                                    badgeTextColor="#FFFFFF"
                                     theme={theme}
                                 />
                             ))}
@@ -671,10 +670,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                         ""
                                                     }
                                                     badgeText="VERIFICA"
-                                                    badgeColor={colors.dangerBg}
-                                                    badgeTextColor={
-                                                        colors.danger
-                                                    }
+                                                    badgeColor={colors.danger}
+                                                    badgeTextColor="#FFFFFF"
                                                     theme={theme}
                                                 />
                                             ))}

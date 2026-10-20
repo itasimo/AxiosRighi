@@ -10,6 +10,8 @@
         "web": "expo start --web",
         "test-api": "node scripts/test-api.js",
         "typecheck": "tsc --noEmit",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
         "build:android:local": "set NODE_ENV=production&& cd .\\android && .\\gradlew.bat :app:assembleRelease --console=plain",
         "build:android:preview": "npx eas-cli build --platform android --profile preview",
         "build:android:production": "npx eas-cli build --platform android --profile production",
@@ -61,6 +63,7 @@
     "devDependencies": {
         "@babel/core": "^7.25.0",
         "@types/react": "^19.2.0",
+        "prettier": "^3.9.10",
         "sharp": "^0.35.5",
         "typescript": "^5.3.3"
     },

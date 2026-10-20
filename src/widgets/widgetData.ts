@@ -43,9 +43,10 @@ const CHIP_GREEN = "#10B981"
 const CHIP_RED = "#EF4444"
 const CHIP_BLUE = "#3B82F6"
 
-export function parseGrade(
-    votoStr: string,
-): { score: number; isValid: boolean } {
+export function parseGrade(votoStr: string): {
+    score: number
+    isValid: boolean
+} {
     if (!votoStr) return { score: 0, isValid: false }
     const clean = String(votoStr).trim().replace(",", ".")
     const num = parseFloat(clean)
@@ -65,14 +66,21 @@ export function parseGrade(
 
 // Determines whether a grade counts towards the average. Mirrors the
 // logic used by the Voti page (isGradeEligibleForMedia).
+// NB: peso puo arrivare come stringa ("0") o come numero (0).
 export function isGradeEligibleForMedia(v: Record<string, unknown>): boolean {
+    const rawPeso = v?.peso
+    const pesoIsZero =
+        rawPeso !== null &&
+        rawPeso !== undefined &&
+        String(rawPeso).trim() !== "" &&
+        Number(rawPeso) === 0
     if (
         v.incide === "N" ||
         v.incide === false ||
         v.valido === "N" ||
         v.valido === false ||
         v.nonContribuisce === true ||
-        v.peso === "0"
+        pesoIsZero
     ) {
         return false
     }
@@ -156,7 +164,11 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
 function fieldText(record: Record<string, unknown>, ...keys: string[]): string {
     for (const key of keys) {
         const value = record[key]
-        if (value === null || value === undefined || typeof value === "object") {
+        if (
+            value === null ||
+            value === undefined ||
+            typeof value === "object"
+        ) {
             continue
         }
         const text = String(value).trim()
@@ -228,7 +240,13 @@ function mapSectionCard(
             fieldText(record, "materia", "subject", "mittente", "nome") ||
             ALL_SECTIONS.find((section) => section.key === sectionKey)?.label ||
             sectionKey,
-        date: fieldText(record, "perGiorno", "data", "date", "dataPubblicazione"),
+        date: fieldText(
+            record,
+            "perGiorno",
+            "data",
+            "date",
+            "dataPubblicazione",
+        ),
         content: itemToText(value),
     }
     const base = {
@@ -247,13 +265,18 @@ function mapSectionCard(
                 ...common,
                 title: verifica ? "VERIFICA: " + verifica : undefined,
                 content:
-                    fieldText(record, "compito", "descrizione", "note", "argomento") ||
-                    common.content,
+                    fieldText(
+                        record,
+                        "compito",
+                        "descrizione",
+                        "note",
+                        "argomento",
+                    ) || common.content,
                 ...(verifica
                     ? {
                           badgeText: "VERIFICA",
-                          badgeColor: "#7F1D1D",
-                          badgeTextColor: "#FCA5A5",
+                          badgeColor: "#EF4444",
+                          badgeTextColor: "#FFFFFF",
                       }
                     : {}),
                 ...base,

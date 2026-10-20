@@ -17,10 +17,10 @@ export interface UserSettings {
     homeSections: string[]
     homeWidgetCount: number
     homeShowHeader: boolean
- showQrFab: boolean
-accentColor: string | null
-homeAssenzeOnlyPending: boolean
- homeOrarioNextDay: boolean
+    showQrFab: boolean
+    accentColor: string | null
+    homeAssenzeOnlyPending: boolean
+    homeOrarioNextDay: boolean
 }
 
 export interface CalendarSyncConfig {
@@ -36,7 +36,7 @@ const STORAGE_KEYS = {
     CALENDAR_SYNC_CONFIG: "@axios_calendar_sync_config",
     COMUNICAZIONI_LETTE: "@axios_circolari_lette",
     COMUNICAZIONI_NON_LETTE: "@axios_circolari_non_lette",
- STUDENT_CLASS: "@axios_student_class",
+    STUDENT_CLASS: "@axios_student_class",
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -54,11 +54,11 @@ const DEFAULT_SETTINGS: UserSettings = {
     defaultCompitiView: "calendario",
     homeSections: DEFAULT_HOME_SECTIONS,
     homeWidgetCount: 3,
- homeShowHeader: true,
-showQrFab: true,
-homeAssenzeOnlyPending: false,
- homeOrarioNextDay: false,
-accentColor: null,
+    homeShowHeader: true,
+    showQrFab: true,
+    homeAssenzeOnlyPending: false,
+    homeOrarioNextDay: false,
+    accentColor: null,
 }
 
 const VALID_WIDGET_COUNTS = [2, 3, 5]
@@ -168,18 +168,18 @@ export const StorageService = {
                     typeof parsed.showQrFab === "boolean"
                         ? parsed.showQrFab
                         : DEFAULT_SETTINGS.showQrFab,
- homeAssenzeOnlyPending:
-typeof parsed.homeAssenzeOnlyPending === "boolean"
-? parsed.homeAssenzeOnlyPending
-: DEFAULT_SETTINGS.homeAssenzeOnlyPending,
- homeOrarioNextDay:
- typeof parsed.homeOrarioNextDay === "boolean"
- ? parsed.homeOrarioNextDay
- : DEFAULT_SETTINGS.homeOrarioNextDay,
-accentColor:
-typeof parsed.accentColor === "string"
-? parsed.accentColor
-: null,
+                homeAssenzeOnlyPending:
+                    typeof parsed.homeAssenzeOnlyPending === "boolean"
+                        ? parsed.homeAssenzeOnlyPending
+                        : DEFAULT_SETTINGS.homeAssenzeOnlyPending,
+                homeOrarioNextDay:
+                    typeof parsed.homeOrarioNextDay === "boolean"
+                        ? parsed.homeOrarioNextDay
+                        : DEFAULT_SETTINGS.homeOrarioNextDay,
+                accentColor:
+                    typeof parsed.accentColor === "string"
+                        ? parsed.accentColor
+                        : null,
             }
         } catch {
             return DEFAULT_SETTINGS
@@ -279,24 +279,24 @@ typeof parsed.accentColor === "string"
         return updated
     },
 
- // --- Classe frequentante (dal curriculum) ---
- async getStudentClass(): Promise<string | null> {
- try {
- return await AsyncStorage.getItem(STORAGE_KEYS.STUDENT_CLASS)
- } catch {
- return null
- }
- },
+    // --- Classe frequentante (dal curriculum) ---
+    async getStudentClass(): Promise<string | null> {
+        try {
+            return await AsyncStorage.getItem(STORAGE_KEYS.STUDENT_CLASS)
+        } catch {
+            return null
+        }
+    },
 
- async setStudentClass(code: string | null): Promise<void> {
- try {
- if (code) {
- await AsyncStorage.setItem(STORAGE_KEYS.STUDENT_CLASS, code)
- } else {
- await AsyncStorage.removeItem(STORAGE_KEYS.STUDENT_CLASS)
- }
- } catch {
- // ignore
- }
- },
+    async setStudentClass(code: string | null): Promise<void> {
+        try {
+            if (code) {
+                await AsyncStorage.setItem(STORAGE_KEYS.STUDENT_CLASS, code)
+            } else {
+                await AsyncStorage.removeItem(STORAGE_KEYS.STUDENT_CLASS)
+            }
+        } catch {
+            // ignore
+        }
+    },
 }

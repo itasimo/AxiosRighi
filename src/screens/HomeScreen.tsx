@@ -95,13 +95,20 @@ const parseScore = (value: string): { score: number; valid: boolean } => {
 }
 
 const isMediaEligible = (v: any): boolean => {
+    // peso può arrivare come stringa ("0") o come numero (0).
+    const rawPeso = v?.peso
+    const pesoIsZero =
+        rawPeso !== null &&
+        rawPeso !== undefined &&
+        String(rawPeso).trim() !== "" &&
+        Number(rawPeso) === 0
     if (
         v?.incide === "N" ||
         v?.incide === false ||
         v?.valido === "N" ||
         v?.valido === false ||
         v?.nonContribuisce === true ||
-        v?.peso === "0"
+        pesoIsZero
     ) {
         return false
     }

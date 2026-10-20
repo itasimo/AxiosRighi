@@ -43,6 +43,22 @@ const MIME_TYPES: Record<string, string> = {
     m4a: "audio/mp4",
 }
 
+// Limite di caratteri per la preview della descrizione nelle card.
+const PREVIEW_MAX_CHARS = 140
+
+// Accorcia il testo della card (la descrizione completa resta nel dettaglio).
+const previewText = (value: unknown, max = PREVIEW_MAX_CHARS): string => {
+    const text = String(value ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+    if (!text) return ""
+    if (text.length <= max) return text
+    // Taglia sull ultimo spazio per non spezzare una parola a meta.
+    const cut = text.slice(0, max)
+    const lastSpace = cut.lastIndexOf(" ")
+    const base = lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut
+    return base.replace(/[\s,;:.\-]+$/, "") + "..."
+}
 export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
@@ -321,7 +337,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         subject={item.autore || "Circolare"}
                         date={item.data}
                         title={item.titolo}
-                        content={item.testo || "Tocca per aprire il dettaglio."}
+                        content={
+                            previewText(item.testo) ||
+                            "Tocca per aprire il dettaglio."
+                        }
                         type={item.tipo || "Circolare"}
                         badgeText={item.tipo || "Circolare"}
                         unread={!isRead(item)}

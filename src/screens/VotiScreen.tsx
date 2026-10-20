@@ -20,7 +20,6 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
     const colors = getColors(theme)
-    const isDark = theme === "dark"
 
     const loadData = async () => {
         try {
@@ -71,18 +70,27 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         return { score: 0, isValid: false }
     }
 
+    // Un voto "conta" nella media solo se è numerico (quindi "+"/"++" sono
+    // esclusi) e non è marcato come non incidente. peso può arrivare sia
+    // come stringa ("0") sia come numero (0): entrambi i casi vanno gestiti.
     const isGradeEligibleForMedia = (v: any) => {
+        const rawPeso = v?.peso
+        const pesoIsZero =
+            rawPeso !== null &&
+            rawPeso !== undefined &&
+            String(rawPeso).trim() !== "" &&
+            Number(rawPeso) === 0
         if (
-            v.incide === "N" ||
-            v.incide === false ||
-            v.valido === "N" ||
-            v.valido === false ||
-            v.nonContribuisce === true ||
-            v.peso === "0"
+            v?.incide === "N" ||
+            v?.incide === false ||
+            v?.valido === "N" ||
+            v?.valido === false ||
+            v?.nonContribuisce === true ||
+            pesoIsZero
         ) {
             return false
         }
-        return parseGrade(v.voto).isValid
+        return parseGrade(v?.voto).isValid
     }
 
     const parseDay = (value?: string): number => {
@@ -137,10 +145,11 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const weightedAverage =
         totalWeight > 0 ? (totalWeightedScore / totalWeight).toFixed(2) : "N.D."
 
-    // Chart data based on selected subject
-    const chartVoti = [...activeWeightedVoti].sort(
-        (a, b) => parseDay(a.data) - parseDay(b.data),
-    )
+    // Chart data based on selected subject.
+    // Include anche i voti che non contano in media (puntini blu).
+    const chartVoti = [...displayedVoti]
+        .filter((v) => parseGrade(v.voto).isValid)
+        .sort((a, b) => parseDay(a.data) - parseDay(b.data))
     const chartWidth = 320
     const chartHeight = 160
     const points = chartVoti.map((v, idx) => {
@@ -152,15 +161,22 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             x,
             y,
             score: parsed.score,
+            eligible: isGradeEligibleForMedia(v),
             voto: v.voto,
             materia: v.materia,
             tipo: v.tipo,
             data: v.data,
         }
     })
-
-    const polylinePoints = points.map((p) => `${p.x},${p.y}`).join(" ")
-
+    const eligiblePoints = points.filter((p) => p.eligible)
+    const polylinePoints = eligiblePoints
+        .map((p) => String(p.x) + "," + String(p.y))
+        .join(" ")
+    const LEGEND_ITEMS: { color: string; label: string }[] = [
+        { color: "#EF4444", label: "Insufficienza" },
+        { color: "#10B981", label: "Sufficienza" },
+        { color: "#3B82F6", label: "Non incluso in media" },
+    ]
     return (
         <ScrollView
             style={[styles.container, { backgroundColor: colors.background }]}
@@ -264,8 +280,27 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 >
                     Andamento Voti ({selectedSubject})
                 </Text>
+                <View style={styles.legendRow}>
+                    {LEGEND_ITEMS.map((item) => (
+                        <View key={item.label} style={styles.legendItem}>
+                            <View
+                                style={[
+                                    styles.legendDot,
+                                    { backgroundColor: item.color },
+                                ]}
+                            />
+                            <Text
+                                style={[
+                                    styles.legendText,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {item.label}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
 
-                {/* Selected Point Tooltip Bubble */}
                 {selectedPoint && (
                     <View style={styles.tooltipBubble}>
                         <Text style={styles.tooltipText}>
@@ -273,10 +308,11 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             <Text
                                 style={{
                                     fontWeight: "bold",
-                                    color:
-                                        selectedPoint.score < 6
-                                            ? "#EF4444"
-                                            : "#10B981",
+                                    color: !selectedPoint.eligible
+                                        ? "#3B82F6"
+                                        : selectedPoint.score < 6
+                                          ? "#EF4444"
+                                          : "#10B981",
                                 }}
                             >
                                 {selectedPoint.voto}
@@ -319,7 +355,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             )
                         })}
 
-                        {points.length > 1 && (
+                        {eligiblePoints.length > 1 && (
                             <Polyline
                                 points={polylinePoints}
                                 fill="none"
@@ -334,7 +370,13 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 cx={p.x}
                                 cy={p.y}
                                 r={selectedPoint === p ? "8" : "6"}
-                                fill={p.score < 6 ? "#EF4444" : "#10B981"}
+                                fill={
+                                    !p.eligible
+                                        ? "#3B82F6"
+                                        : p.score < 6
+                                          ? "#EF4444"
+                                          : "#10B981"
+                                }
                                 stroke={colors.card}
                                 strokeWidth="2"
                                 onPress={() => setSelectedPoint(p)}
@@ -361,7 +403,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     ? parsed.score < 6
                         ? "#EF4444"
                         : "#10B981"
-                    : "#6B7280"
+                    : "#3B82F6"
 
                 const vistoDa =
                     v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
@@ -418,6 +460,20 @@ const styles = StyleSheet.create({
         alignItems: "center",
     },
     chartTitle: { fontSize: 14, fontWeight: "bold", marginBottom: 12 },
+    legendRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        marginBottom: 10,
+    },
+    legendItem: {
+        flexDirection: "row",
+        alignItems: "center",
+        marginRight: 12,
+        marginBottom: 4,
+    },
+    legendDot: { width: 8, height: 8, borderRadius: 4, marginRight: 4 },
+    legendText: { fontSize: 10 },
+
     svg: { marginTop: 10 },
     noData: { paddingVertical: 40, fontStyle: "italic" },
     tooltipBubble: {

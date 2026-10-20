@@ -129,7 +129,8 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                   : styles.textDark,
                                           ]}
                                       >
-                                          <AppIcon name="clipboard" size={14} /> Copia ISBN
+                                          <AppIcon name="clipboard" size={14} />{" "}
+                                          Copia ISBN
                                       </Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
@@ -151,7 +152,8 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                   : styles.textDark,
                                           ]}
                                       >
-                                          <AppIcon name="clipboard" size={14} /> Copia Titolo
+                                          <AppIcon name="clipboard" size={14} />{" "}
+                                          Copia Titolo
                                       </Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
@@ -169,7 +171,8 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                       }
                                   >
                                       <Text style={styles.primaryBtnText}>
-                                          <AppIcon name="globe" size={14} /> Cerca
+                                          <AppIcon name="globe" size={14} />{" "}
+                                          Cerca
                                       </Text>
                                   </TouchableOpacity>
                               </View>

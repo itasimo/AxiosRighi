@@ -1,85 +1,82 @@
 {
-  "expo": {
-    "name": "Registro Axios Righi",
-    "slug": "axios-righi",
-    "version": "1.0.6",
-    "runtimeVersion": "1.0.6",
-    "updates": {
-      "enabled": true,
-      "checkAutomatically": "NEVER",
-      "fallbackToCacheTimeout": 0,
-      "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6"
-    },
-    "platforms": [
-      "android",
-      "web"
-    ],
-    "orientation": "default",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "splash": {
-      "backgroundColor": "#0F172A"
-    },
-    "android": {
-      "package": "com.axios.righi",
-      "versionCode": 7,
-      "permissions": [
-        "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR",
-        "android.permission.REQUEST_INSTALL_PACKAGES",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.VIBRATE",
-        "android.permission.CAMERA",
-        "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION"
-      ]
-    },
-    "web": {
-      "favicon": "./assets/favicon.png",
-      "bundler": "metro",
-      "output": "single",
-      "name": "Registro Axios Righi",
-      "shortName": "Axios Righi",
-      "themeColor": "#0F172A",
-      "backgroundColor": "#0F172A",
-      "display": "standalone",
-      "orientation": "portrait",
-      "lang": "it"
-    },
-    "plugins": [
-      [
-        "expo-calendar",
-        {
-          "calendarPermission": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche."
-        }
-      ],
-      "expo-secure-store",
-      [
-        "react-native-android-widget",
-        {
-          "widgets": [
-            {
-              "name": "AxiosContent",
-              "label": "Axios Righi Contenuti",
-              "description": "Card aggiornabili dei contenuti scolastici.",
-              "minWidth": "180dp",
-              "minHeight": "110dp",
-              "maxResizeWidth": "600dp",
-              "maxResizeHeight": "600dp",
-              "resizeMode": "horizontal|vertical",
-              "packageName": "com.axios.righi.widget",
-              "updatePeriodMillis": 1800000
+    "expo": {
+        "name": "Registro Axios Righi",
+        "slug": "axios-righi",
+        "version": "1.0.6",
+        "runtimeVersion": "1.0.6",
+        "updates": {
+            "enabled": true,
+            "checkAutomatically": "NEVER",
+            "fallbackToCacheTimeout": 0,
+            "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6"
+        },
+        "platforms": ["android", "web"],
+        "orientation": "default",
+        "icon": "./assets/icon.png",
+        "userInterfaceStyle": "dark",
+        "splash": {
+            "backgroundColor": "#0F172A"
+        },
+        "android": {
+            "package": "com.axios.righi",
+            "versionCode": 7,
+            "permissions": [
+                "android.permission.READ_CALENDAR",
+                "android.permission.WRITE_CALENDAR",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.VIBRATE",
+                "android.permission.CAMERA",
+                "android.permission.READ_MEDIA_IMAGES",
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION"
+            ]
+        },
+        "web": {
+            "favicon": "./assets/favicon.png",
+            "bundler": "metro",
+            "output": "single",
+            "name": "Registro Axios Righi",
+            "shortName": "Axios Righi",
+            "themeColor": "#0F172A",
+            "backgroundColor": "#0F172A",
+            "display": "standalone",
+            "orientation": "portrait",
+            "lang": "it"
+        },
+        "plugins": [
+            [
+                "expo-calendar",
+                {
+                    "calendarPermission": "L'app richiede l'accesso al calendario per sincronizzare compiti e verifiche."
+                }
+            ],
+            "expo-secure-store",
+            [
+                "react-native-android-widget",
+                {
+                    "widgets": [
+                        {
+                            "name": "AxiosContent",
+                            "label": "Axios Righi Contenuti",
+                            "description": "Card aggiornabili dei contenuti scolastici.",
+                            "minWidth": "180dp",
+                            "minHeight": "110dp",
+                            "maxResizeWidth": "600dp",
+                            "maxResizeHeight": "600dp",
+                            "resizeMode": "horizontal|vertical",
+                            "packageName": "com.axios.righi.widget",
+                            "updatePeriodMillis": 1800000
+                        }
+                    ]
+                }
+            ]
+        ],
+        "extra": {
+            "eas": {
+                "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
             }
-          ]
-        }
-      ]
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
-      }
-    },
-    "owner": "itasimo"
-  }
+        },
+        "owner": "itasimo"
+    }
 }

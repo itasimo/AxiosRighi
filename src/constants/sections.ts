@@ -5,26 +5,25 @@ export interface AppSection {
 }
 
 export const ALL_SECTIONS: AppSection[] = [
-{ key: "Home", label: "Home", icon: "home" },
-{ key: "Compiti", label: "Compiti", icon: "pencil" },
-{ key: "Voti", label: "Voti", icon: "bar-chart" },
-{ key: "Comunicazioni", label: "Comunicazioni", icon: "bullhorn" },
-{ key: "Assenze", label: "Assenze", icon: "user" },
-{ key: "Argomenti", label: "Argomenti", icon: "book" },
-{ key: "Curriculum", label: "Curriculum", icon: "file-text-o" },
-{ key: "Note", label: "Note Disciplinari", icon: "exclamation-triangle" },
-{ key: "Annotazioni", label: "Annotazioni", icon: "thumb-tack" },
-{ key: "Orario", label: "Orario", icon: "clock-o" },
-{ key: "Tabellone", label: "Tabellone", icon: "clipboard" },
-{ key: "Pagella", label: "Pagella", icon: "trophy" },
-{ key: "Permessi", label: "Permessi", icon: "sign-out" },
-{ key: "Studente", label: "Studente", icon: "graduation-cap" },
-{ key: "Documenti", label: "Documenti", icon: "folder-open" },
-{ key: "Libri", label: "Libri di Testo", icon: "book" },
-{ key: "Pagoscuola", label: "PagoScuola", icon: "credit-card" },
-{ key: "Settings", label: "Impostazioni", icon: "cog" },
+    { key: "Home", label: "Home", icon: "home" },
+    { key: "Compiti", label: "Compiti", icon: "pencil" },
+    { key: "Voti", label: "Voti", icon: "bar-chart" },
+    { key: "Comunicazioni", label: "Comunicazioni", icon: "bullhorn" },
+    { key: "Assenze", label: "Assenze", icon: "user" },
+    { key: "Argomenti", label: "Argomenti", icon: "book" },
+    { key: "Curriculum", label: "Curriculum", icon: "file-text-o" },
+    { key: "Note", label: "Note Disciplinari", icon: "exclamation-triangle" },
+    { key: "Annotazioni", label: "Annotazioni", icon: "thumb-tack" },
+    { key: "Orario", label: "Orario", icon: "clock-o" },
+    { key: "Tabellone", label: "Tabellone", icon: "clipboard" },
+    { key: "Pagella", label: "Pagella", icon: "trophy" },
+    { key: "Permessi", label: "Permessi", icon: "sign-out" },
+    { key: "Studente", label: "Studente", icon: "graduation-cap" },
+    { key: "Documenti", label: "Documenti", icon: "folder-open" },
+    { key: "Libri", label: "Libri di Testo", icon: "book" },
+    { key: "Pagoscuola", label: "PagoScuola", icon: "credit-card" },
+    { key: "Settings", label: "Impostazioni", icon: "cog" },
 ]
-
 
 export const DEFAULT_SECTION_ORDER = [
     "Home",
@@ -59,13 +58,13 @@ export const SECTION_META: { [key: string]: { icon: string; label: string } } =
 
 export const ALWAYS_VISIBLE_SECTIONS = ["Home", "Settings"]
 export const HOME_WIDGETS: AppSection[] = [
-{ key: "timeline", label: "Timeline del giorno", icon: "calendar" },
-{ key: "verifiche", label: "Prossime Verifiche", icon: "flask" },
-{ key: "compiti", label: "Compiti da fare", icon: "pencil" },
-{ key: "voti", label: "Ultimi Voti & Media", icon: "bar-chart" },
-{ key: "comunicazioni", label: "Circolari non lette", icon: "bullhorn" },
-{ key: "assenze", label: "Assenze & Giustificazioni", icon: "user" },
-{ key: "orario", label: "Orario", icon: "clock-o" },
+    { key: "timeline", label: "Timeline del giorno", icon: "calendar" },
+    { key: "verifiche", label: "Prossime Verifiche", icon: "flask" },
+    { key: "compiti", label: "Compiti da fare", icon: "pencil" },
+    { key: "voti", label: "Ultimi Voti & Media", icon: "bar-chart" },
+    { key: "comunicazioni", label: "Circolari non lette", icon: "bullhorn" },
+    { key: "assenze", label: "Assenze & Giustificazioni", icon: "user" },
+    { key: "orario", label: "Orario", icon: "clock-o" },
 ]
 
 export const HOME_WIDGET_META: {

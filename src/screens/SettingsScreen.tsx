@@ -46,9 +46,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     onLogout,
     onUpdateSettings,
 }) => {
-    const [syncConfig, setSyncConfig] = useState<CalendarSyncConfig | null>(
-        null,
-    )
+    const [, setSyncConfig] = useState<CalendarSyncConfig | null>(null)
     const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
     const [widgetSuccessMessage, setWidgetSuccessMessage] = useState<
         string | null
@@ -367,7 +365,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 ]}
             >
                 <Text style={{ color: colors.textPrimary, fontWeight: "bold" }}>
-                    <AppIcon name="caret-up" size={12} color={colors.textPrimary} />
+                    <AppIcon
+                        name="caret-up"
+                        size={12}
+                        color={colors.textPrimary}
+                    />
                 </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -383,7 +385,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 ]}
             >
                 <Text style={{ color: colors.textPrimary, fontWeight: "bold" }}>
-                    <AppIcon name="caret-down" size={12} color={colors.textPrimary} />
+                    <AppIcon
+                        name="caret-down"
+                        size={12}
+                        color={colors.textPrimary}
+                    />
                 </Text>
             </TouchableOpacity>
         </View>
@@ -414,7 +420,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 {/* ASPETTO & PREFERENZE */}
                 {renderCard(
-                    <><AppIcon name="paint-brush" size={16} color={colors.textPrimary} /> Aspetto & Tema</>,
+                    <>
+                        <AppIcon
+                            name="paint-brush"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Aspetto & Tema
+                    </>,
                     <>
                         <Text
                             style={[
@@ -448,7 +461,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         isDark && styles.themeOptionTextActive,
                                     ]}
                                 >
-                                    <AppIcon name="moon-o" size={13} color={colors.textSecondary} /> Scuro
+                                    <AppIcon
+                                        name="moon-o"
+                                        size={13}
+                                        color={colors.textSecondary}
+                                    />{" "}
+                                    Scuro
                                 </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -474,7 +492,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         !isDark && styles.themeOptionTextActive,
                                     ]}
                                 >
-                                    <AppIcon name="sun-o" size={13} color={colors.textSecondary} /> Chiaro
+                                    <AppIcon
+                                        name="sun-o"
+                                        size={13}
+                                        color={colors.textSecondary}
+                                    />{" "}
+                                    Chiaro
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -521,7 +544,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                     color: colors.textSecondary,
                                                 }}
                                             >
-                                                <AppIcon name="star" size={13} color={colors.textSecondary} />
+                                                <AppIcon
+                                                    name="star"
+                                                    size={13}
+                                                    color={colors.textSecondary}
+                                                />
                                             </Text>
                                         )}
                                     </TouchableOpacity>
@@ -629,7 +656,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 {/* HOME PAGE */}
                 {renderCard(
-                    <><AppIcon name="home" size={16} color={colors.textPrimary} /> Home Page</>,
+                    <>
+                        <AppIcon
+                            name="home"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Home Page
+                    </>,
                     <>
                         <Text
                             style={[
@@ -640,109 +674,129 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 },
                             ]}
                         >
- Scegli quali blocchi mostrare nella schermata Home e
-in che ordine. Usa le frecce per spostarli e l'icona occhio per
-attivarli o disattivarli.
+                            Scegli quali blocchi mostrare nella schermata Home e
+                            in che ordine. Usa le frecce per spostarli e l'icona
+                            occhio per attivarli o disattivarli.
                         </Text>
 
- {(() => {
- const orderedKeys = [
- ...homeSections,
- ...HOME_WIDGETS.map((w) => w.key).filter(
- (k) => !homeSections.includes(k),
- ),
- ]
- return orderedKeys.map((key) => {
- const widget =
- HOME_WIDGETS.find((w) => w.key === key) || {
- key,
- label: key,
- icon: "thumb-tack",
- }
- const enabled = homeSections.includes(key)
- const position = homeSections.indexOf(key)
- return (
- <View
- key={widget.key}
- style={[
- styles.reorderRow,
- {
- backgroundColor: colors.cardAlt,
- borderColor: colors.border,
- opacity: enabled ? 1 : 0.5,
- },
- ]}
- >
- <View
- style={{
- flexDirection: "row",
- alignItems: "center",
- flex: 1,
- }}
- >
- <AppIcon name={widget.icon} size={18} color={colors.textPrimary} style={{ marginRight: 10 }} />
- <View style={{ flex: 1 }}>
- <Text
- style={[
- styles.reorderText,
- {
- color: colors
- .textPrimary,
- },
- ]}
- >
- {widget.label}
- </Text>
- <Text
- style={{
- fontSize: 11,
- color: enabled
- ? colors.accent
- : colors.textSecondary,
- }}
- >
- {enabled
- ? "Posizione " +
- (position + 1) +
- " in Home"
- : "Nascosto dalla Home"}
- </Text>
- </View>
- </View>
- {enabled
- ? renderMoveActions(
- position,
- homeSections.length,
- (dir) =>
- moveWidget(position, dir),
- )
- : renderMoveActions(
- 0,
- 0,
- () => undefined,
- true,
- )}
- <TouchableOpacity
- onPress={() => toggleWidget(key)}
- style={[
- styles.reorderBtn,
- {
- backgroundColor:
- colors.card,
- borderColor:
- colors.border,
- },
- { marginLeft: 6 },
- ]}
- >
- <Text style={{ fontSize: 14 }}>
- {enabled ? <AppIcon name="eye" size={14} color={colors.textPrimary} /> : <AppIcon name="ban" size={14} color={colors.textSecondary} />}
- </Text>
- </TouchableOpacity>
- </View>
- )
- })
- })()}
+                        {(() => {
+                            const orderedKeys = [
+                                ...homeSections,
+                                ...HOME_WIDGETS.map((w) => w.key).filter(
+                                    (k) => !homeSections.includes(k),
+                                ),
+                            ]
+                            return orderedKeys.map((key) => {
+                                const widget = HOME_WIDGETS.find(
+                                    (w) => w.key === key,
+                                ) || {
+                                    key,
+                                    label: key,
+                                    icon: "thumb-tack",
+                                }
+                                const enabled = homeSections.includes(key)
+                                const position = homeSections.indexOf(key)
+                                return (
+                                    <View
+                                        key={widget.key}
+                                        style={[
+                                            styles.reorderRow,
+                                            {
+                                                backgroundColor: colors.cardAlt,
+                                                borderColor: colors.border,
+                                                opacity: enabled ? 1 : 0.5,
+                                            },
+                                        ]}
+                                    >
+                                        <View
+                                            style={{
+                                                flexDirection: "row",
+                                                alignItems: "center",
+                                                flex: 1,
+                                            }}
+                                        >
+                                            <AppIcon
+                                                name={widget.icon}
+                                                size={18}
+                                                color={colors.textPrimary}
+                                                style={{ marginRight: 10 }}
+                                            />
+                                            <View style={{ flex: 1 }}>
+                                                <Text
+                                                    style={[
+                                                        styles.reorderText,
+                                                        {
+                                                            color: colors.textPrimary,
+                                                        },
+                                                    ]}
+                                                >
+                                                    {widget.label}
+                                                </Text>
+                                                <Text
+                                                    style={{
+                                                        fontSize: 11,
+                                                        color: enabled
+                                                            ? colors.accent
+                                                            : colors.textSecondary,
+                                                    }}
+                                                >
+                                                    {enabled
+                                                        ? "Posizione " +
+                                                          (position + 1) +
+                                                          " in Home"
+                                                        : "Nascosto dalla Home"}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        {enabled
+                                            ? renderMoveActions(
+                                                  position,
+                                                  homeSections.length,
+                                                  (dir) =>
+                                                      moveWidget(position, dir),
+                                              )
+                                            : renderMoveActions(
+                                                  0,
+                                                  0,
+                                                  () => undefined,
+                                                  true,
+                                              )}
+                                        <TouchableOpacity
+                                            onPress={() => toggleWidget(key)}
+                                            style={[
+                                                styles.reorderBtn,
+                                                {
+                                                    backgroundColor:
+                                                        colors.card,
+                                                    borderColor: colors.border,
+                                                },
+                                                { marginLeft: 6 },
+                                            ]}
+                                        >
+                                            <Text style={{ fontSize: 14 }}>
+                                                {enabled ? (
+                                                    <AppIcon
+                                                        name="eye"
+                                                        size={14}
+                                                        color={
+                                                            colors.textPrimary
+                                                        }
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="ban"
+                                                        size={14}
+                                                        color={
+                                                            colors.textSecondary
+                                                        }
+                                                    />
+                                                )}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                )
+                            })
+                        })()}
 
                         <View style={styles.settingRow}>
                             <View style={{ flex: 1, marginRight: 10 }}>
@@ -797,34 +851,41 @@ attivarli o disattivarli.
                             </View>
                         </View>
 
- {renderSwitchRow(
-"Mostra saluto con nome",
-"Intestazione con nome, cognome e classe in Home",
-userSettings?.homeShowHeader !== false,
-(val) => updateSettings({ homeShowHeader: val }),
-)}
+                        {renderSwitchRow(
+                            "Mostra saluto con nome",
+                            "Intestazione con nome, cognome e classe in Home",
+                            userSettings?.homeShowHeader !== false,
+                            (val) => updateSettings({ homeShowHeader: val }),
+                        )}
 
- {renderSwitchRow(
- "Orario in Home: mostra domani",
- "Se attivo mostra l orario di domani invece di quello di oggi (nessun orario nei giorni di scuola non previsti).",
- userSettings?.homeOrarioNextDay === true,
- (val) => updateSettings({ homeOrarioNextDay: val }),
- )}
-{renderSwitchRow(
-"Assenze: solo da giustificare",
-"In Home mostra solo le assenze da giustificare e i ritardi/uscite di oggi o futuri (anche giustificati). Se disattivo, mostra tutte le assenze.",
-userSettings?.homeAssenzeOnlyPending === true,
-(val) =>
-updateSettings({
-homeAssenzeOnlyPending: val,
-}),
-)}
+                        {renderSwitchRow(
+                            "Orario in Home: mostra domani",
+                            "Se attivo mostra l orario di domani invece di quello di oggi (nessun orario nei giorni di scuola non previsti).",
+                            userSettings?.homeOrarioNextDay === true,
+                            (val) => updateSettings({ homeOrarioNextDay: val }),
+                        )}
+                        {renderSwitchRow(
+                            "Assenze: solo da giustificare",
+                            "In Home mostra solo le assenze da giustificare e i ritardi/uscite di oggi o futuri (anche giustificati). Se disattivo, mostra tutte le assenze.",
+                            userSettings?.homeAssenzeOnlyPending === true,
+                            (val) =>
+                                updateSettings({
+                                    homeAssenzeOnlyPending: val,
+                                }),
+                        )}
                     </>,
                 )}
 
                 {/* SEZIONI & BARRA */}
                 {renderCard(
-                    <><AppIcon name="compass" size={16} color={colors.textPrimary} /> Configurazione Sezioni & Barra</>,
+                    <>
+                        <AppIcon
+                            name="compass"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Configurazione Sezioni & Barra
+                    </>,
                     <>
                         <Text
                             style={[
@@ -837,8 +898,8 @@ homeAssenzeOnlyPending: val,
                         >
                             Le prime {barSlots} sezioni visibili sopra la riga
                             compaiono nella barra in basso, le successive nel
-                            menu Altro. Usa le frecce per riordinare e l'icona occhio per
-                            nascondere sezioni che non usi.
+                            menu Altro. Usa le frecce per riordinare e l'icona
+                            occhio per nascondere sezioni che non usi.
                         </Text>
 
                         {(() => {
@@ -881,7 +942,16 @@ homeAssenzeOnlyPending: val,
                                                         flex: 1,
                                                     }}
                                                 >
-                                                    <AppIcon name={meta.icon} size={18} color={colors.textPrimary} style={{ marginRight: 10 }} />
+                                                    <AppIcon
+                                                        name={meta.icon}
+                                                        size={18}
+                                                        color={
+                                                            colors.textPrimary
+                                                        }
+                                                        style={{
+                                                            marginRight: 10,
+                                                        }}
+                                                    />
                                                     <View style={{ flex: 1 }}>
                                                         <Text
                                                             style={[
@@ -939,7 +1009,13 @@ homeAssenzeOnlyPending: val,
                                                                     "bold",
                                                             }}
                                                         >
-                                                            <AppIcon name="caret-up" size={12} color={colors.textPrimary} />
+                                                            <AppIcon
+                                                                name="caret-up"
+                                                                size={12}
+                                                                color={
+                                                                    colors.textPrimary
+                                                                }
+                                                            />
                                                         </Text>
                                                     </TouchableOpacity>
                                                     <TouchableOpacity
@@ -973,7 +1049,13 @@ homeAssenzeOnlyPending: val,
                                                                     "bold",
                                                             }}
                                                         >
-                                                            <AppIcon name="caret-down" size={12} color={colors.textPrimary} />
+                                                            <AppIcon
+                                                                name="caret-down"
+                                                                size={12}
+                                                                color={
+                                                                    colors.textPrimary
+                                                                }
+                                                            />
                                                         </Text>
                                                     </TouchableOpacity>
                                                     <TouchableOpacity
@@ -1001,9 +1083,23 @@ homeAssenzeOnlyPending: val,
                                                                 fontSize: 13,
                                                             }}
                                                         >
-                                                            {shown
-                                                                ? <AppIcon name="eye" size={14} color={colors.textPrimary} />
-                                                                : <AppIcon name="ban" size={14} color={colors.textSecondary} />}
+                                                            {shown ? (
+                                                                <AppIcon
+                                                                    name="eye"
+                                                                    size={14}
+                                                                    color={
+                                                                        colors.textPrimary
+                                                                    }
+                                                                />
+                                                            ) : (
+                                                                <AppIcon
+                                                                    name="ban"
+                                                                    size={14}
+                                                                    color={
+                                                                        colors.textSecondary
+                                                                    }
+                                                                />
+                                                            )}
                                                         </Text>
                                                     </TouchableOpacity>
                                                 </View>
@@ -1056,7 +1152,14 @@ homeAssenzeOnlyPending: val,
 
                 {/* NAVIGAZIONE */}
                 {renderCard(
-                    <><AppIcon name="rocket" size={16} color={colors.textPrimary} /> Navigazione</>,
+                    <>
+                        <AppIcon
+                            name="rocket"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Navigazione
+                    </>,
                     <>
                         <Text
                             style={[
@@ -1118,7 +1221,16 @@ homeAssenzeOnlyPending: val,
                                                     },
                                                 ]}
                                             >
-                                                <AppIcon name={meta.icon} size={13} color={active ? "#FFFFFF" : colors.textPrimary} /> {meta.label}
+                                                <AppIcon
+                                                    name={meta.icon}
+                                                    size={13}
+                                                    color={
+                                                        active
+                                                            ? "#FFFFFF"
+                                                            : colors.textPrimary
+                                                    }
+                                                />{" "}
+                                                {meta.label}
                                             </Text>
                                         </TouchableOpacity>
                                     )
@@ -1136,7 +1248,14 @@ homeAssenzeOnlyPending: val,
 
                 {/* SINCRONIZZAZIONE CALENDARIO */}
                 {renderCard(
-                    <><AppIcon name="puzzle-piece" size={16} color={colors.textPrimary} /> Widget Android</>,
+                    <>
+                        <AppIcon
+                            name="puzzle-piece"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Widget Android
+                    </>,
                     <>
                         <Text
                             style={[
@@ -1223,7 +1342,16 @@ homeAssenzeOnlyPending: val,
                                                         },
                                                     ]}
                                                 >
-                                                    <AppIcon name={section?.icon ?? "thumb-tack"} size={13} color={colors.textPrimary} />{" "}
+                                                    <AppIcon
+                                                        name={
+                                                            section?.icon ??
+                                                            "thumb-tack"
+                                                        }
+                                                        size={13}
+                                                        color={
+                                                            colors.textPrimary
+                                                        }
+                                                    />{" "}
                                                     {preset.title}
                                                 </Text>
                                             </TouchableOpacity>
@@ -1237,7 +1365,14 @@ homeAssenzeOnlyPending: val,
 
                 {/* SINCRONIZZAZIONE CALENDARIO */}
                 {renderCard(
-                    <><AppIcon name="calendar" size={16} color={colors.textPrimary} /> Sincronizzazione Calendario</>,
+                    <>
+                        <AppIcon
+                            name="calendar"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Sincronizzazione Calendario
+                    </>,
                     <>
                         <Text
                             style={[
@@ -1267,7 +1402,14 @@ homeAssenzeOnlyPending: val,
 
                 {/* ACCOUNT & LOGOUT */}
                 {renderCard(
-                    <><AppIcon name="lock" size={16} color={colors.textPrimary} /> Account</>,
+                    <>
+                        <AppIcon
+                            name="lock"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Account
+                    </>,
                     <>
                         <TouchableOpacity
                             style={styles.logoutButton}

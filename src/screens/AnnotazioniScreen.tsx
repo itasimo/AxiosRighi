@@ -34,6 +34,12 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [refreshing, setRefreshing] = useState(false)
     const isDark = theme === "dark"
 
+    const onRefresh = async () => {
+        setRefreshing(true)
+        await loadData()
+        setRefreshing(false)
+    }
+
     const loadData = async () => {
         try {
             const data = await ApiService.getAnnotazioni()
@@ -47,19 +53,13 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         loadData()
     }, [])
 
-    const onRefresh = async () => {
-        setRefreshing(true)
-        await loadData()
-        setRefreshing(false)
-    }
-
     return (
         <ScrollView
             style={[styles.container, isDark ? styles.darkBg : styles.lightBg]}
             refreshControl={
                 <RefreshControl
                     refreshing={refreshing}
-                    onRefresh={loadData}
+                    onRefresh={onRefresh}
                     tintColor={isDark ? "#FFF" : "#000"}
                 />
             }

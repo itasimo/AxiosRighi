@@ -1,5 +1,4 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
-import React from "react"
 import type { WidgetTaskHandlerProps } from "react-native-android-widget"
 import { ALL_SECTIONS } from "../constants/sections"
 import { ApiService } from "../services/apiService"
@@ -49,7 +48,6 @@ export interface StoredAndroidWidgetModel extends AndroidWidgetModel {
     url: string
     intervalMinutes: number
 }
-
 
 function sectionStyle(sectionKey: string): AndroidWidgetModel["style"] {
     switch (sectionKey) {

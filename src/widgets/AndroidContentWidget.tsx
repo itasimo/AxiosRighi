@@ -1,6 +1,5 @@
 "use no memo"
 
-import React from "react"
 import { FlexWidget, ListWidget, TextWidget } from "react-native-android-widget"
 import type { UniversalCardData } from "../components/UniversalCard"
 
@@ -8,8 +7,10 @@ type WidgetHexColor = `#${string}`
 type WidgetSectionStyle = "assignments" | "grades" | "announcements" | "default"
 export type WidgetTheme = "dark" | "light"
 
-export interface AndroidWidgetCardModel
-    extends Omit<UniversalCardData, "badgeColor" | "badgeTextColor"> {
+export interface AndroidWidgetCardModel extends Omit<
+    UniversalCardData,
+    "badgeColor" | "badgeTextColor"
+> {
     accentColor: WidgetHexColor
     backgroundColor: WidgetHexColor
     textColor: WidgetHexColor
@@ -232,17 +233,16 @@ export function AndroidContentWidget({ model }: AndroidContentWidgetProps) {
                 }}
             >
                 <FlexWidget style={{ flex: 1 }}>
-<TextWidget
-text={model.title}
-maxLines={1}
-truncate="END"
-style={{
-color: model.textColor,
-fontSize: 14,
-fontWeight: "bold",
-}}
-/>
-
+                    <TextWidget
+                        text={model.title}
+                        maxLines={1}
+                        truncate="END"
+                        style={{
+                            color: model.textColor,
+                            fontSize: 14,
+                            fontWeight: "bold",
+                        }}
+                    />
                 </FlexWidget>
             </FlexWidget>
             <FlexWidget
