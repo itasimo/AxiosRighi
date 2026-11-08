@@ -60,6 +60,7 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             {notes.length > 0 ? (
                 notes.map((item, idx) => (
                     <UniversalCard
+                        theme={theme}
                         key={idx}
                         subject={item.materia || "Nota"}
                         date={item.data}

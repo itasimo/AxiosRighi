@@ -20,8 +20,7 @@
             "channel": "production",
             "android": {
                 "buildType": "apk"
-            },
-            "autoIncrement": true
+            }
         }
     },
     "submit": {

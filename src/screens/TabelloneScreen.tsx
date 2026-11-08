@@ -67,7 +67,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
         .trim()
         .toUpperCase()
     const escapeRegex = (value: string): string =>
-        value.replace(/[.*+?^()|[]\]/g, "\$&")
+        value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     const normalizeClasse = (value: any): string =>
         String(value || "")
             .trim()
@@ -189,13 +189,11 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                 </Text>
 
                 <View style={styles.footer}>
-                    {" "}
                     <View
                         style={[styles.badge, { backgroundColor: meta.color }]}
                     >
-                        {" "}
-                        <Text style={styles.badgeText}>{meta.label}</Text>{" "}
-                    </View>{" "}
+                        <Text style={styles.badgeText}>{meta.label}</Text>
+                    </View>
                 </View>
 
                 {item.docenteSostituto ? (

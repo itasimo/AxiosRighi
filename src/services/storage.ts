@@ -21,6 +21,12 @@ export interface UserSettings {
     accentColor: string | null
     homeAssenzeOnlyPending: boolean
     homeOrarioNextDay: boolean
+    /** Nome app personalizzato (null = nome predefinito). */
+    appName: string | null
+    /** Icona della scorciatoia: chiave del catalogo, "custom" o null. */
+    appIconKey: string | null
+    /** File dell immagine caricata dall utente (appIconKey = "custom"). */
+    appIconCustomUri: string | null
 }
 
 export interface CalendarSyncConfig {
@@ -59,6 +65,9 @@ const DEFAULT_SETTINGS: UserSettings = {
     homeAssenzeOnlyPending: false,
     homeOrarioNextDay: false,
     accentColor: null,
+    appName: null,
+    appIconKey: null,
+    appIconCustomUri: null,
 }
 
 const VALID_WIDGET_COUNTS = [2, 3, 5]
@@ -180,6 +189,18 @@ export const StorageService = {
                     typeof parsed.accentColor === "string"
                         ? parsed.accentColor
                         : null,
+                appName:
+                    typeof parsed.appName === "string" && parsed.appName.trim()
+                        ? String(parsed.appName).trim()
+                        : null,
+                appIconKey:
+                    typeof parsed.appIconKey === "string"
+                        ? parsed.appIconKey
+                        : null,
+                appIconCustomUri:
+                    typeof parsed.appIconCustomUri === "string"
+                        ? parsed.appIconCustomUri
+                        : null,
             }
         } catch {
             return DEFAULT_SETTINGS
@@ -205,6 +226,27 @@ export const StorageService = {
             JSON.stringify(clean),
         )
         return clean
+    },
+
+    // --- Flag generici (es. versione build saltata) ---
+    async getFlag(key: string): Promise<any> {
+        try {
+            const data = await AsyncStorage.getItem("@axios_flag_" + key)
+            return data ? JSON.parse(data) : null
+        } catch {
+            return null
+        }
+    },
+
+    async setFlag(key: string, value: any): Promise<void> {
+        try {
+            await AsyncStorage.setItem(
+                "@axios_flag_" + key,
+                JSON.stringify(value),
+            )
+        } catch (error) {
+            console.warn("Could not persist flag", key, error)
+        }
     },
 
     // --- Comunicazioni lette ---

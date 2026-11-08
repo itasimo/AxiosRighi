@@ -33,3 +33,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.iml
+
+# Local build output
+build.log
+build.pid

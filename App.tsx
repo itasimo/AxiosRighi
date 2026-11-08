@@ -37,6 +37,7 @@ import {
     DEFAULT_CODICE_FISCALE,
 } from "./src/services/secureAuth"
 import { StorageService } from "./src/services/storage"
+import { AppShortcutService } from "./src/services/appShortcut"
 import { WidgetSyncService } from "./src/services/widgetSync"
 import { VisualQRCode } from "./src/components/VisualQRCode"
 import { AppIcon } from "./src/components/AppIcon"
@@ -45,6 +46,11 @@ import { SECTION_META, DEFAULT_SECTION_ORDER } from "./src/constants/sections"
 import { getColors, setAccentColor } from "./src/constants/colors"
 import { isAndroidNative, isExpoGo, isIOSWeb } from "./src/utils/platformEnv"
 import { IOSInstallPrompt } from "./src/components/IOSInstallPrompt"
+import { BuildUpdateModal } from "./src/components/BuildUpdateModal"
+import {
+    BuildUpdateService,
+    type BuildUpdateInfo,
+} from "./src/services/buildUpdate"
 import {
     SafeAreaProvider,
     SafeAreaInsetsContext,
@@ -70,10 +76,26 @@ function AppInner() {
     const [qrValue, setQrValue] = useState<string>(
         "AXIOS-SECURE-STUDENT-PASS-2026",
     )
+    const [appName, setAppName] = useState<string>("")
+    const [buildUpdate, setBuildUpdate] = useState<BuildUpdateInfo | null>(null)
+    const [buildInstalling, setBuildInstalling] = useState(false)
+    const [buildProgress, setBuildProgress] = useState<number | null>(null)
+    const [buildError, setBuildError] = useState<string | null>(null)
 
+    // Sul web il nome personalizzato aggiorna il titolo della scheda.
+    useEffect(() => {
+        if (Platform.OS !== "web") return
+        const name = AppShortcutService.displayName(appName)
+        try {
+            document.title = name
+        } catch {
+            // document non disponibile
+        }
+    }, [appName])
     const refreshSettings = async () => {
         const settings = await StorageService.getUserSettings()
         setUserSettings(settings)
+        setAppName(settings.appName || "")
         applySettings(settings)
     }
 
@@ -92,7 +114,10 @@ function AppInner() {
             try {
                 const settings = await StorageService.getUserSettings()
                 setUserSettings(settings)
+                setAppName(settings.appName || "")
                 applySettings(settings)
+                // Riattiva l icona se una vecchia build l aveva disattivata.
+                AppShortcutService.repair()
                 if (settings.defaultLandingTab)
                     setCurrentTab(settings.defaultLandingTab as Tab)
 
@@ -144,6 +169,45 @@ function AppInner() {
         }
     }, [])
 
+    // Controllo nuove build (APK) tramite il worker: mostra il modal
+    // Installa / Salta. Le versioni saltate non vengono riproposte.
+    useEffect(() => {
+        if (!BuildUpdateService.isAvailable()) return
+        let cancelled = false
+        ;(async () => {
+            const info = await BuildUpdateService.checkOnLaunch()
+            if (!cancelled && info) setBuildUpdate(info)
+        })()
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    // Controllo manuale da Impostazioni: prima un nuovo APK (serve per le
+    // modifiche native), poi un aggiornamento OTA del bundle JS.
+    const checkForUpdatesManually = async (): Promise<string | null> => {
+        if (BuildUpdateService.isAvailable()) {
+            const info = await BuildUpdateService.check({
+                ignoreSkipped: true,
+                throwOnError: true,
+            })
+            if (info) {
+                setBuildError(null)
+                setBuildUpdate(info)
+                return null
+            }
+        }
+        if (isAndroidNative && !isExpoGo && !__DEV__ && Updates.isEnabled) {
+            const update = await Updates.checkForUpdateAsync()
+            if (update.isAvailable) {
+                await Updates.fetchUpdateAsync()
+                await Updates.reloadAsync()
+                return null
+            }
+        }
+        return "L app e aggiornata all ultima versione."
+    }
+
     const toggleTheme = async () => {
         const newTheme = theme === "dark" ? "light" : "dark"
         setTheme(newTheme)
@@ -190,6 +254,7 @@ function AppInner() {
                         }
                     }}
                     theme={theme}
+                    appName={appName}
                 />
             </SafeAreaView>
         )
@@ -230,8 +295,13 @@ function AppInner() {
                     <SettingsScreen
                         theme={theme}
                         onToggleTheme={toggleTheme}
-                        onLogout={() => setIsAuthenticated(false)}
+                        onLogout={async () => {
+                            await SecureAuthService.clearCredentials()
+                            setCurrentTab("Home")
+                            setIsAuthenticated(false)
+                        }}
                         onUpdateSettings={refreshSettings}
+                        onCheckForUpdates={checkForUpdatesManually}
                     />
                 )
             case "Assenze":
@@ -248,7 +318,7 @@ function AppInner() {
             case "Curriculum":
                 return <CurriculumScreen theme={theme} />
             case "Permessi":
-                return <PermessiScreen />
+                return <PermessiScreen theme={theme} />
             case "Studente":
                 return <StudenteScreen theme={theme} />
             default:
@@ -286,7 +356,7 @@ function AppInner() {
                 <AppIcon
                     name={meta.icon}
                     size={20}
-                    color={colors.tabActive}
+                    color={isActive ? colors.tabActive : colors.tabInactive}
                     style={styles.tabIcon}
                 />
 
@@ -486,6 +556,51 @@ function AppInner() {
 
             {/* iOS Safari "Add to Home Screen" hint (renders only on iOS Web) */}
             {isIOSWeb && <IOSInstallPrompt />}
+
+            <BuildUpdateModal
+                visible={!!buildUpdate}
+                info={buildUpdate}
+                installing={buildInstalling}
+                progress={buildProgress}
+                error={buildError}
+                theme={theme}
+                onInstall={async () => {
+                    if (!buildUpdate) return
+                    setBuildError(null)
+                    setBuildInstalling(true)
+                    setBuildProgress(0)
+                    try {
+                        await BuildUpdateService.install(
+                            buildUpdate,
+                            setBuildProgress,
+                        )
+                        // Un aggiornamento obbligatorio resta visibile
+                        // finche non viene installato.
+                        if (!buildUpdate.mandatory) setBuildUpdate(null)
+                    } catch (error: any) {
+                        setBuildError(
+                            String(
+                                error?.message || "Installazione non riuscita.",
+                            ),
+                        )
+                    } finally {
+                        setBuildInstalling(false)
+                        setBuildProgress(null)
+                    }
+                }}
+                onSkipVersion={async () => {
+                    if (!buildUpdate) return
+                    await BuildUpdateService.skipVersion(
+                        buildUpdate.latestVersion,
+                    )
+                    setBuildError(null)
+                    setBuildUpdate(null)
+                }}
+                onLater={() => {
+                    setBuildError(null)
+                    if (!buildUpdate?.mandatory) setBuildUpdate(null)
+                }}
+            />
         </SafeAreaView>
     )
 }

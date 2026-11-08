@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Cloudflare Worker - Android APK update proxy.
-// Endpoint: GET /api/check-update?currentVersion=1.0.0&secret=YOUR_APP_SECRET
+// Endpoint: GET /api/check-update?currentVersion=1.0.0&channel=production&secret=YOUR_APP_SECRET
 // Security: verifies shared APP_SECRET (query "secret" OR header X-App-Secret)
 // and uses GITHUB_PAT to read a PRIVATE repo latest release. The APK asset is
 // streamed back through /api/download-apk so the private asset is never exposed.
@@ -73,7 +73,16 @@ function githubHeaders(env) {
     }
 }
 
-async function fetchLatestRelease(env) {
+// Filtro per canale: una build preview vede solo release preview
+// (prerelease o tag che contiene "preview"), una release solo le altre.
+function matchesChannel(release, channel) {
+    const tag = String(release.tag_name || release.name || "").toLowerCase()
+    const isPreview = tag.indexOf("preview") >= 0 || release.prerelease === true
+    if (channel === "preview") return isPreview
+    return !isPreview
+}
+
+async function fetchLatestRelease(env, channel) {
     const owner = env.GITHUB_OWNER
     const repo = env.GITHUB_REPO
     const apiUrl =
@@ -81,13 +90,21 @@ async function fetchLatestRelease(env) {
         owner +
         "/" +
         repo +
-        "/releases/latest"
+        "/releases?per_page=30"
     const res = await fetch(apiUrl, { headers: githubHeaders(env) })
     if (!res.ok) {
         const txt = await res.text().catch(() => "")
         throw new Error("GitHub API " + res.status + ": " + txt.slice(0, 200))
     }
-    return res.json()
+    const releases = await res.json()
+    if (!Array.isArray(releases) || releases.length === 0) {
+        throw new Error("No releases found")
+    }
+    const release = releases.find((r) => matchesChannel(r, channel))
+    if (!release) {
+        throw new Error("No " + channel + " release found")
+    }
+    return release
 }
 
 function pickApkAsset(release, env) {
@@ -109,9 +126,11 @@ async function handleCheckUpdate(request, env, url) {
         return json({ error: "unauthorized" }, 401)
     }
     const currentVersion = url.searchParams.get("currentVersion") || "0.0.0"
+    const rawChannel = (url.searchParams.get("channel") || "").toLowerCase()
+    const channel = rawChannel === "preview" ? "preview" : "production"
     let release
     try {
-        release = await fetchLatestRelease(env)
+        release = await fetchLatestRelease(env, channel)
     } catch (e) {
         return json(
             { error: "upstream_failure", detail: String(e.message || e) },
@@ -127,6 +146,7 @@ async function handleCheckUpdate(request, env, url) {
         return json({
             hasUpdate: false,
             latestVersion,
+            channel,
             apkUrl: "",
             releaseNotes: release.body || "",
             error: "no_apk_asset",
@@ -142,6 +162,7 @@ async function handleCheckUpdate(request, env, url) {
     return json({
         hasUpdate,
         latestVersion,
+        channel,
         apkUrl,
         releaseNotes: release.body || "",
     })

@@ -830,7 +830,7 @@ const styles = StyleSheet.create({
     welcomeText: { fontSize: 12 },
     studentName: { fontSize: 22, fontWeight: "bold" },
     studentClass: { fontSize: 12, fontWeight: "600", marginTop: 4 },
-    sectionHeader: { marginTop: 14, marginBottom: 5 },
+    sectionHeader: {},
     headerRow: {
         flexDirection: "row",
         justifyContent: "space-between",

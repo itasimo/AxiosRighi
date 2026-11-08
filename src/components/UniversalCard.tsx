@@ -102,6 +102,7 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
         >
             <View style={styles.cardHeader}>
                 <Text
+                    numberOfLines={1}
                     style={[
                         styles.subjectText,
                         { color: isUnread ? colors.warning : accentColor },
@@ -257,6 +258,8 @@ const styles = StyleSheet.create({
         marginBottom: 6,
     },
     subjectText: {
+        flexShrink: 1,
+        marginRight: 8,
         fontSize: 12,
         fontWeight: "900",
     },

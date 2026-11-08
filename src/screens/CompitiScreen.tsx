@@ -165,8 +165,13 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
 
     const handleMonthChange = (offset: number) => {
-        let newDate = new Date(currentDate)
-        newDate.setMonth(newDate.getMonth() + offset)
+        // Giorno 1 a mezzogiorno: dal 31 non si salta il mese successivo.
+        let newDate = new Date(
+            currentDate.getFullYear(),
+            currentDate.getMonth() + offset,
+            1,
+            12,
+        )
 
         const month = newDate.getMonth()
         if (month === 6 || month === 7) {
@@ -1032,7 +1037,12 @@ const styles = StyleSheet.create({
     redDot: { width: 5, height: 5, borderRadius: 2.5 },
     blueDot: { width: 5, height: 5, borderRadius: 2.5 },
     dayCompitiContainer: { padding: 16 },
-    dayCompitiTitle: { fontSize: 16, fontWeight: "bold" },
+    dayCompitiTitle: {
+        fontSize: 16,
+        fontWeight: "bold",
+        flex: 1,
+        marginRight: 8,
+    },
     dayHeaderRow: {
         flexDirection: "row",
         justifyContent: "space-between",

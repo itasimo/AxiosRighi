@@ -6,6 +6,7 @@ import {
     ScrollView,
     TouchableOpacity,
     RefreshControl,
+    useWindowDimensions,
 } from "react-native"
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
@@ -15,6 +16,7 @@ import { getColors } from "../constants/colors"
 export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
+    const { width: windowWidth } = useWindowDimensions()
     const [voti, setVoti] = useState<any[]>([])
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
@@ -150,7 +152,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const chartVoti = [...displayedVoti]
         .filter((v) => parseGrade(v.voto).isValid)
         .sort((a, b) => parseDay(a.data) - parseDay(b.data))
-    const chartWidth = 320
+    const chartWidth = Math.max(200, Math.min(320, windowWidth - 72))
     const chartHeight = 160
     const points = chartVoti.map((v, idx) => {
         const parsed = parseGrade(v.voto)
@@ -337,7 +339,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     <Line
                                         x1="20"
                                         y1={markY}
-                                        x2="300"
+                                        x2={chartWidth - 20}
                                         y2={markY}
                                         stroke={colors.border}
                                         strokeDasharray="4 4"
@@ -369,7 +371,13 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 key={pIdx}
                                 cx={p.x}
                                 cy={p.y}
-                                r={selectedPoint === p ? "8" : "6"}
+                                r={
+                                    selectedPoint &&
+                                    selectedPoint.x === p.x &&
+                                    selectedPoint.y === p.y
+                                        ? "8"
+                                        : "6"
+                                }
                                 fill={
                                     !p.eligible
                                         ? "#3B82F6"

@@ -1,37 +1,23 @@
 // Tabellone (sostituzioni / avvisi / agenda) service.
-// Talks to a Google Apps Script web-app endpoint. The token embedded in the URL
-// does not expire: the endpoint is only protected by CORS, so the naive Android
-// fetch used by React Native bypasses it fine.
+// Talks to a Google Apps Script web-app. The old version hard-coded a token
+// and session cookies taken from a browser, which expire. Now every fetch
+// first loads the /exec page, reads the token that goog.script.init receives
+// (it is empty for anonymous visitors, and the web-app is public), then calls
+// the /callback endpoint like google.script.run does. No cookies are needed.
 
-const CALLBACK_URL =
-    "https://script.google.com/macros/s/AKfycbyOOHcTuJ1W5BmGXx3P4g2kBXulVFALwMehEC_TxGUdlNWXh0SD1Lck10Pwz5p4Ke0XDA/callback?nocache_id=6&token=AEDoMFiXE8nFwen7skmh6Fyh3dUA%3A1791273355516"
+const DEPLOYMENT_BASE =
+    "https://script.google.com/macros/s/AKfycbyOOHcTuJ1W5BmGXx3P4g2kBXulVFALwMehEC_TxGUdlNWXh0SD1Lck10Pwz5p4Ke0XDA"
+const EXEC_URL = DEPLOYMENT_BASE + "/exec"
+const CALLBACK_URL = DEPLOYMENT_BASE + "/callback"
 
 const REQUEST_BODY =
     "request=" +
     encodeURIComponent('["getInformazioni","[true]",null,[0],null,null,1,0]')
 
-const REQUEST_HEADERS: Record<string, string> = {
-    authority: "script.google.com",
-    accept: "*/*",
-    "accept-language": "en-US,en;q=0.9,it;q=0.8,it-IT;q=0.7",
-    "cache-control": "no-cache",
-    "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
-    cookie: "SOCS=CAISHAgCEhJnd3NfMjAyNTExMDYtMF9SQzEaAmVuIAEaBgiAnM_IBg; SEARCH_SAMESITE=CgQI7qEB; AEC=Aaa9EJpKZ3gcduFYSVp2CtrnD8NNmYBNTzPkhpaRVWt8Msj9YV3W01SEy2E; SID=g.a000Cwmcj_HHE2R2-zuZ2iGBX5fZ4Z5j_5QbH_VoodfeJBUfge6D-mkSdUl4IdbUzJi8Y1CTUwACgYKAcQSARUSFQHGX2Mi5J18v2ZiRhFL5DZ7njv4ixoVAUF8yKqwNupZIRlNiLEx7BFrMypF0076; Secure-1PSID=g.a000Cwmcj_HHE2R2-zuZ2iGBX5fZ4Z5j_5QbH_VoodfeJBUfge6Du80Z8vK2zlXGVF-wx_DhwAACgYKAc8SARUSFQHGX2MiLN-VGz6eyBKr5rmygonaqRoVAUF8yKosVWloH_g9xCDfDe-CJg2S0076; Secure-3PSID=g.a000Cwmcj_HHE2R2-zuZ2iGBX5fZ4Z5j_5QbH_VoodfeJBUfge6D82ADwbG0qjVSB2DhXNYxggACgYKAbQSARUSFQHGX2Mi9Xgvf_XWNdRC32ZaNPwWjRoVAUF8yKqMghl5ca5BuEDO7MLfmi3Y0076; HSID=A_i57NSM5JIVTj8lD; SSID=A5oZOjOYkVEmlAx7k; APISID=WGnur1dsA5IaGpO_/A1SL7_JZo_YqPYqLx; SAPISID=FuyWJGTCs2D0_9Rr/AhBSCcgkJTcSXH7-H; Secure-1PAPISID=FuyWJGTCs2D0_9Rr/AhBSCcgkJTcSXH7-H; Secure-3PAPISID=FuyWJGTCs2D0_9Rr/AhBSCcgkJTcSXH7-H; NID=CsIDCAES9AIBOxGDSMVgkrjjBqVmbizpA6Lxh_x5dcHNaDbOCyU3u67iSKRZDVY60qpsjVqov9kN46zshHahaa0UmqPX0J8H7cMMRD0vSjcpkOYGMB4GHTNiweWVECXQ4fOWlEYk6rId2DVWnHjVph5LFsDD4TxkXl_hqBTrHjZOBpoUI2i5V-AqixsjSgOt78-ZlqdDWyuH4gZNIFgijxP5AFsn1iKd9kc0MymlUM_SutsxyqtdAR0oJnfxpmMZtLmjvxwKkKBw6qjHhh4hOh9rkWMlWXcRBiVAwLjCDiiI7Zher7BjjIoMdkb1rA2xvi7u1_o6Oj6l93uwXRIaGeJ43k2jEUHYnl9zKCuTnSuVE5WbzVABqEPY6wCVuEReF_VQerJXX-5FNXBI3rXpp-XERRph32reFk1Ci-9CfFbjTBIAGjTKENz1M2cLgwoHsT1MvmjODI8Ui4LypE4LRRImv_paeELLn0E_AIuAM9KqL7hTvs96UXVvR7ooATJFAdKsB88mcem0YuX2DHYypbNYuowj_NPcSwrPP8YE7D4nYx9u41UAr3xDzE9T25UYEyae7p34rpCGGVWJueBEWZgiBpAB; SIDCC=AKEyXzVqhGbyzog51BQ7CQJyqtuVIKOWWxDpfCMYiqneLSfowiJE0Y30PKwN-iwrlR_Vy6yn; Secure-1PSIDCC=AKEyXzX0NYN4rwr_e0Z_pZlPYolmDbf-ZcEPrY7pmfdxduo0Hf-awIGyNuzudD9Xw4w6y_oT; Secure-3PSIDCC=AKEyXzUNj5mpYU7g8H0DO9qDNNxRkrysS6qcC5MeFiIIUbecC_zpuvUbFpSyQUaYwMK7e1rNMQ",
-    origin: "https://script.google.com",
-    pragma: "no-cache",
-    referer:
-        "https://script.google.com/macros/s/AKfycbyOOHcTuJ1W5BmGXx3P4g2kBXulVFALwMehEC_TxGUdlNWXh0SD1Lck10Pwz5p4Ke0XDA/exec",
-    "sec-ch-ua": '"Chromium";v="137", "Not/A)Brand";v="24"',
-    "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"Android"',
-    "sec-fetch-dest": "empty",
-    "sec-fetch-mode": "cors",
-    "sec-fetch-site": "same-origin",
-    "user-agent":
-        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
-    "x-client-data": "CIKSywE=",
-    "x-same-domain": "1",
-}
+const USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+
+const FETCH_TIMEOUT_MS = 20000
 
 export type TipologiaSostituzione =
     | "uscita_anticipata"
@@ -82,58 +68,180 @@ function formattaSostituzione(item: any): Sostituzione {
     const eSostituzioneDocente = tipologia === "docente_sostituto"
 
     return {
-        classe: item?.classe ?? "",
-        orario: item?.slot ?? "",
+        classe: String(item?.classe ?? ""),
+        orario: String(item?.slot ?? ""),
         inCorso: !!item?.imminente,
         tipologia,
         docenteSostituto: eSostituzioneDocente
             ? (item?.sostituto ?? null)
             : null,
-        istruzioneOriginale: item?.sostituto ?? "",
+        istruzioneOriginale: String(item?.sostituto ?? ""),
     }
 }
 
+async function fetchWithTimeout(
+    url: string,
+    init: RequestInit,
+): Promise<Response> {
+    const controller =
+        typeof AbortController !== "undefined" ? new AbortController() : null
+    const timer = controller
+        ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+        : null
+    try {
+        return await fetch(url, {
+            ...init,
+            signal: controller ? controller.signal : undefined,
+        })
+    } catch (error: any) {
+        if (error?.name === "AbortError")
+            throw new Error("Il tabellone non risponde, riprova più tardi.")
+        throw new Error("Connessione al tabellone non riuscita.")
+    } finally {
+        if (timer) clearTimeout(timer)
+    }
+}
+
+// The exec page calls goog.script.init("<json config>", "<token>", ...).
+// Its strings are JS-escaped (\x22 = ", \/ = /), so decode before matching.
+function decodeJsEscapes(value: string): string {
+    return value
+        .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) =>
+            String.fromCharCode(parseInt(hex, 16)),
+        )
+        .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) =>
+            String.fromCharCode(parseInt(hex, 16)),
+        )
+        .split("\\/")
+        .join("/")
+}
+
+export function extractSessionToken(html: string): string {
+    const raw = String(html || "")
+    const initAt = raw.indexOf("goog.script.init(")
+    if (initAt < 0) return ""
+    // Skip the first (JSON config) argument: it is a double-quoted string
+    // whose inner quotes are escaped as \x22, so the first bare `", "` after
+    // the call opens the token argument.
+    const tail = raw.slice(initAt)
+    const match = tail.match(
+        /^goog\.script\.init\("(?:[^"\\]|\\.)*"\s*,\s*"((?:[^"\\]|\\.)*)"/,
+    )
+    if (!match) return ""
+    return decodeJsEscapes(match[1]).trim()
+}
+
+async function fetchSessionToken(): Promise<string> {
+    const response = await fetchWithTimeout(EXEC_URL + "?_=" + Date.now(), {
+        method: "GET",
+        headers: {
+            accept: "text/html,application/xhtml+xml",
+            "cache-control": "no-cache",
+            "user-agent": USER_AGENT,
+        },
+    })
+    if (!response.ok)
+        throw new Error(
+            "Tabellone non disponibile (HTTP " + response.status + ")",
+        )
+    const html = await response.text()
+    if (html.indexOf("goog.script.init(") < 0)
+        throw new Error("Pagina del tabellone non riconosciuta.")
+    return extractSessionToken(html)
+}
+
+function parseCallbackResponse(rawText: string): any {
+    // Response looks like: )]}'\n\n[["op.exec",[0,"<json string>"]],["di",123]]
+    const body = String(rawText || "").replace(/^\)\]\}'\s*/, "")
+    const lines = body
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+    const execLine = lines.find((line) => line.indexOf("op.exec") >= 0)
+    if (!execLine) throw new Error("Risposta del tabellone non valida.")
+
+    const parsed = JSON.parse(execLine)
+    const execEntry = Array.isArray(parsed)
+        ? parsed.find(
+              (entry: any) => Array.isArray(entry) && entry[0] === "op.exec",
+          )
+        : null
+    const payload = execEntry ? execEntry[1] : null
+    if (!Array.isArray(payload))
+        throw new Error("Risposta del tabellone non valida.")
+    // payload[0] is the status: 0 = ok, anything else is a script error.
+    if (payload[0] !== 0)
+        throw new Error("Il tabellone ha restituito un errore.")
+
+    let data: any = payload[1]
+    // The script returns JSON.stringify(...) which google.script.run wraps
+    // again as a JSON string: unwrap as many layers as needed.
+    for (let i = 0; i < 3 && typeof data === "string"; i++)
+        data = JSON.parse(data)
+    if (!data || typeof data !== "object")
+        throw new Error("Dati del tabellone non validi.")
+    return data
+}
+
+async function callGetInformazioni(token: string): Promise<any> {
+    const url =
+        CALLBACK_URL +
+        "?nocache_id=" +
+        Date.now() +
+        (token ? "&token=" + encodeURIComponent(token) : "")
+    const response = await fetchWithTimeout(url, {
+        method: "POST",
+        headers: {
+            accept: "*/*",
+            "cache-control": "no-cache",
+            "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+            origin: "https://script.google.com",
+            referer: EXEC_URL,
+            "user-agent": USER_AGENT,
+            "x-same-domain": "1",
+        },
+        body: REQUEST_BODY,
+    })
+    if (!response.ok)
+        throw new Error(
+            "Tabellone non disponibile (HTTP " + response.status + ")",
+        )
+    return parseCallbackResponse(await response.text())
+}
+
+const asArray = (value: any): any[] => (Array.isArray(value) ? value : [])
+
 export const TabelloneService = {
     async fetchTabellone(): Promise<TabelloneResult> {
-        const response = await fetch(CALLBACK_URL, {
-            method: "POST",
-            headers: REQUEST_HEADERS,
-            body: REQUEST_BODY,
-        })
+        // Fresh token every time; if the exec page cannot be read we still
+        // try the callback without a token (the web-app is public).
+        let token = ""
+        try {
+            token = await fetchSessionToken()
+        } catch (error) {
+            console.warn("Tabellone: token non disponibile:", error)
+        }
+        const rawData = await callGetInformazioni(token)
 
-        const rawText = await response.text()
-
-        const lines = rawText
-            .split("\n")
-            .map((l) => l.trim())
-            .filter(Boolean)
-        const execLine = lines.find((line) => line.includes("op.exec"))
-        if (!execLine)
-            throw new Error(
-                "Impossibile trovare la riga op.exec nella risposta",
-            )
-
-        const parsedExecLine = JSON.parse(execLine)
-        const escapedJsonString = parsedExecLine[0][1][1]
-        const rawData = JSON.parse(JSON.parse(escapedJsonString))
-
-        const sostituzioni: Sostituzione[] = (rawData.sostituzioni || []).map(
+        const sostituzioni: Sostituzione[] = asArray(rawData.sostituzioni).map(
             formattaSostituzione,
         )
+        const avvisi = asArray(rawData.avvisi)
+        const agenda = asArray(rawData.agenda)
 
         return {
             timestamp: new Date().toISOString(),
             metadati: {
                 totaleSostituzioni: sostituzioni.length,
-                totaleAvvisi: rawData.avvisi ? rawData.avvisi.length : 0,
-                totaleEventiAgenda: rawData.agenda ? rawData.agenda.length : 0,
+                totaleAvvisi: avvisi.length,
+                totaleEventiAgenda: agenda.length,
             },
             dati: {
                 sostituzioni,
-                avvisi: rawData.avvisi || [],
-                agenda: rawData.agenda || [],
-                colloqui: rawData.colloqui || [],
-                impegniPomeridiani: rawData.impegniPomeridiani || [],
+                avvisi,
+                agenda,
+                colloqui: asArray(rawData.colloqui),
+                impegniPomeridiani: asArray(rawData.impegniPomeridiani),
             },
         }
     },

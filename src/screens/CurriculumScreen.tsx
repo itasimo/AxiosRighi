@@ -16,20 +16,16 @@ import { getColors, ThemeMode } from "../constants/colors"
 const decode = (s?: string): string => {
     if (!s) return ""
     return String(s)
-        .replace(/à/g, "à")
-        .replace(/è/g, "è")
-        .replace(/é/g, "é")
-        .replace(/ì/g, "ì")
-        .replace(/ò/g, "ò")
-        .replace(/ù/g, "ù")
-        .replace(/à/g, "à")
-        .replace(/è/g, "è")
-        .replace(/é/g, "é")
-        .replace(/ì/g, "ì")
-        .replace(/ò/g, "ò")
-        .replace(/ù/g, "ù")
-        .replace(/ /g, " ")
-        .replace(/&/g, "&")
+        .replace(/&agrave;/gi, "à")
+        .replace(/&egrave;/gi, "è")
+        .replace(/&eacute;/gi, "é")
+        .replace(/&igrave;/gi, "ì")
+        .replace(/&ograve;/gi, "ò")
+        .replace(/&ugrave;/gi, "ù")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&amp;/gi, "&")
 }
 
 const yearLabel = (item: any): string => {
@@ -129,7 +125,9 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
                         lines.push("Scuola: " + decode(item.scuola))
                     if (creditiForm)
                         lines.push("Crediti formativi: " + creditiForm)
-                    const ammesso = /AMMESS/i.test(esito)
+                    const ammesso =
+                        /AMMESS/i.test(esito) &&
+                        !/NON AMMESS|RESPINTO|BOCCIAT/i.test(esito)
                     const nonAmmesso = /NON AMMESS|RESPINTO|BOCCIAT/i.test(
                         esito,
                     )

@@ -328,8 +328,9 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         action === "WIDGET_RESIZED"
     ) {
         model = await refreshWidgetData(model)
-        models[String(widgetId)] = model
-        await AsyncStorage.setItem(WIDGET_MODELS_KEY, JSON.stringify(models))
+        // Rilegge prima di scrivere: altri widget aggiornati in parallelo
+        // non vengono sovrascritti con dati vecchi.
+        await writeWidgetModel(widgetId, model)
     }
 
     props.renderWidget(<AndroidContentWidget model={model} />)

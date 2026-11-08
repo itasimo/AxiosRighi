@@ -11,6 +11,9 @@ import {
     AppState,
     Modal,
     Linking,
+    TextInput,
+    Image,
+    Platform,
 } from "react-native"
 import * as Calendar from "expo-calendar/legacy"
 import {
@@ -20,6 +23,16 @@ import {
 } from "../services/storage"
 import { ApiService } from "../services/apiService"
 import { getColors, ThemeMode, ACCENT_PALETTE } from "../constants/colors"
+import {
+    APP_ICONS,
+    DEFAULT_APP_NAME,
+    MAX_APP_NAME_LENGTH,
+} from "../constants/appIdentity"
+import { AppShortcutService, CUSTOM_ICON_KEY } from "../services/appShortcut"
+import {
+    CURRENT_BUILD_CODE,
+    CURRENT_BUILD_VERSION,
+} from "../services/buildUpdate"
 import {
     SECTION_META,
     DEFAULT_SECTION_ORDER,
@@ -37,6 +50,8 @@ interface SettingsScreenProps {
     theme: ThemeMode
     onToggleTheme: () => void
     onLogout: () => void
+    /** Controllo manuale aggiornamenti (OTA + APK). Restituisce un messaggio. */
+    onCheckForUpdates?: () => Promise<string | null>
     onUpdateSettings: () => void
 }
 
@@ -44,6 +59,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     theme,
     onToggleTheme,
     onLogout,
+    onCheckForUpdates,
     onUpdateSettings,
 }) => {
     const [, setSyncConfig] = useState<CalendarSyncConfig | null>(null)
@@ -53,6 +69,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     >(null)
     const colors = getColors(theme)
     const isDark = theme === "dark"
+
+    const [appNameDraft, setAppNameDraft] = useState("")
+    const [appIconDraft, setAppIconDraft] = useState<string | null>(null)
 
     useEffect(() => {
         ;(async () => {
@@ -159,6 +178,93 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onUpdateSettings()
     }
 
+    // Scelte possibili per l icona della scorciatoia: originale, catalogo
+    // (aggiornabile via OTA) e immagine caricata dall utente.
+    const iconChoices: { key: string | null; label: string; image: any }[] = [
+        {
+            key: null,
+            label: "Originale",
+            image: require("../../assets/icon.png"),
+        },
+        ...APP_ICONS,
+    ]
+    const [customIconUri, setCustomIconUri] = useState<string | null>(null)
+    const [savingIdentity, setSavingIdentity] = useState(false)
+    const [checkingUpdates, setCheckingUpdates] = useState(false)
+
+    const checkForUpdates = async () => {
+        if (!onCheckForUpdates || checkingUpdates) return
+        setCheckingUpdates(true)
+        try {
+            const message = await onCheckForUpdates()
+            if (message) Alert.alert("Aggiornamenti", message)
+        } catch (error: any) {
+            Alert.alert(
+                "Aggiornamenti",
+                String(error?.message || "Controllo non riuscito."),
+            )
+        } finally {
+            setCheckingUpdates(false)
+        }
+    }
+
+    useEffect(() => {
+        if (!userSettings) return
+        setAppNameDraft(userSettings.appName || DEFAULT_APP_NAME)
+        setAppIconDraft(userSettings.appIconKey ?? null)
+        setCustomIconUri(userSettings.appIconCustomUri ?? null)
+    }, [userSettings])
+
+    const pickCustomIcon = async () => {
+        try {
+            const uri = await AppShortcutService.pickCustomImage()
+            if (!uri) return
+            setCustomIconUri(uri)
+            setAppIconDraft(CUSTOM_ICON_KEY)
+        } catch (error: any) {
+            Alert.alert(
+                "Immagine non caricata",
+                String(error?.message || error),
+            )
+        }
+    }
+
+    // Salva le scelte e chiede al launcher di creare la scorciatoia.
+    const saveAppIdentity = async () => {
+        if (savingIdentity) return
+        setSavingIdentity(true)
+        try {
+            const cleanName = appNameDraft.trim().slice(0, MAX_APP_NAME_LENGTH)
+            const isDefaultName = !cleanName || cleanName === DEFAULT_APP_NAME
+            await updateSettings({
+                appName: isDefaultName ? null : cleanName,
+                appIconKey: appIconDraft,
+                appIconCustomUri:
+                    appIconDraft === CUSTOM_ICON_KEY ? customIconUri : null,
+            })
+            if (!AppShortcutService.isAvailable()) {
+                Alert.alert(
+                    "Salvato",
+                    "Il nome compare nella schermata di accesso. Le scorciatoie sulla Home sono disponibili solo nell app Android.",
+                )
+                return
+            }
+            const ok = await AppShortcutService.pin(
+                appIconDraft,
+                cleanName,
+                customIconUri,
+            )
+            if (!ok) throw new Error("Il launcher ha rifiutato la scorciatoia.")
+        } catch (error: any) {
+            Alert.alert(
+                "Scorciatoia non creata",
+                String(error?.message || error),
+            )
+        } finally {
+            setSavingIdentity(false)
+        }
+    }
+
     const sectionOrder = userSettings?.sectionOrder || DEFAULT_SECTION_ORDER
     const homeSections = userSettings?.homeSections ?? ["timeline", "verifiche"]
     const visibleModules = userSettings?.visibleModules || {}
@@ -248,10 +354,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 Calendar.EntityTypes.EVENT,
             )
             let targetCalendar =
-                calendars.find(
-                    (c) => c.isPrimary && (c as any).allowsModifiable,
-                ) ||
-                calendars.find((c) => (c as any).allowsModifiable) ||
+                calendars.find((c) => c.isPrimary && c.allowsModifications) ||
+                calendars.find((c) => c.allowsModifications) ||
                 calendars[0]
 
             if (!targetCalendar) {
@@ -651,6 +755,167 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 </TouchableOpacity>
                             </View>
                         </View>
+                    </>,
+                )}
+
+                {/* ICONA E NOME (scorciatoia sulla Home) */}
+                {renderCard(
+                    <>
+                        <AppIcon
+                            name="mobile"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Icona e nome
+                    </>,
+                    <>
+                        <Text
+                            style={[
+                                styles.settingDesc,
+                                { color: colors.textSecondary },
+                            ]}
+                        >
+                            {Platform.OS === "android"
+                                ? "Scegli un icona (o caricane una tua) e un nome: con Salva viene aggiunta alla schermata Home una scorciatoia che apre l app. L icona originale resta nel cassetto app e puoi toglierla dalla Home."
+                                : "Il nome personalizzato compare nella schermata di accesso e nel titolo della pagina."}
+                        </Text>
+
+                        {Platform.OS === "android" && (
+                            <>
+                                <Text
+                                    style={[
+                                        styles.label,
+                                        { color: colors.textSecondary },
+                                    ]}
+                                >
+                                    Icona
+                                </Text>
+                                <View style={styles.iconGrid}>
+                                    {iconChoices.map((icon) => {
+                                        const active = appIconDraft === icon.key
+                                        return (
+                                            <TouchableOpacity
+                                                key={icon.key ?? "default"}
+                                                activeOpacity={0.8}
+                                                onPress={() =>
+                                                    setAppIconDraft(icon.key)
+                                                }
+                                                accessibilityRole="button"
+                                                accessibilityLabel={icon.label}
+                                                accessibilityState={{
+                                                    selected: active,
+                                                }}
+                                                style={[
+                                                    styles.iconTile,
+                                                    {
+                                                        borderColor: active
+                                                            ? colors.accent
+                                                            : "transparent",
+                                                    },
+                                                ]}
+                                            >
+                                                <Image
+                                                    source={icon.image}
+                                                    style={styles.iconTileImage}
+                                                    resizeMode="cover"
+                                                />
+                                            </TouchableOpacity>
+                                        )
+                                    })}
+
+                                    {/* Immagine caricata dall utente */}
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={pickCustomIcon}
+
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Carica un immagine"
+                                        style={[
+                                            styles.iconTile,
+                                            {
+                                                backgroundColor: colors.cardAlt,
+                                                borderColor:
+                                                    appIconDraft ===
+                                                    CUSTOM_ICON_KEY
+                                                        ? colors.accent
+                                                        : colors.border,
+                                            },
+                                        ]}
+                                    >
+                                        {customIconUri ? (
+                                            <Image
+                                                source={{ uri: customIconUri }}
+                                                style={styles.iconTileImage}
+                                                resizeMode="cover"
+                                            />
+                                        ) : (
+                                            <AppIcon
+                                                name="plus"
+                                                size={18}
+                                                color={colors.textSecondary}
+                                            />
+                                        )}
+                                    </TouchableOpacity>
+                                </View>
+                                {customIconUri && (
+                                    <TouchableOpacity
+                                        onPress={pickCustomIcon}
+                                        accessibilityRole="button"
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.settingDesc,
+                                                { color: colors.accent },
+                                            ]}
+                                        >
+                                            Cambia immagine caricata
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        )}
+
+                        <Text
+                            style={[
+                                styles.label,
+                                { color: colors.textSecondary },
+                            ]}
+                        >
+                            Nome
+                        </Text>
+                        <TextInput
+                            style={[
+                                styles.identityInput,
+                                {
+                                    backgroundColor: colors.cardAlt,
+                                    borderColor: colors.border,
+                                    color: colors.textPrimary,
+                                },
+                            ]}
+                            value={appNameDraft}
+                            onChangeText={setAppNameDraft}
+                            placeholder={DEFAULT_APP_NAME}
+                            placeholderTextColor={colors.textSecondary}
+                            maxLength={MAX_APP_NAME_LENGTH}
+                        />
+
+                        <TouchableOpacity
+                            style={[
+                                styles.syncButton,
+                                { backgroundColor: colors.accent },
+                            ]}
+                            onPress={saveAppIdentity}
+                            disabled={savingIdentity}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.syncButtonText}>
+                                {savingIdentity
+                                    ? "Salvataggio..."
+                                    : Platform.OS === "android"
+                                      ? "Salva e aggiungi alla Home"
+                                      : "Salva"}
+                            </Text>
+                        </TouchableOpacity>
                     </>,
                 )}
 
@@ -1400,6 +1665,48 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </>,
                 )}
 
+                {/* AGGIORNAMENTI */}
+                {Platform.OS === "android" &&
+                    onCheckForUpdates &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="download"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Aggiornamenti
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                Versione installata {CURRENT_BUILD_VERSION}
+                                {CURRENT_BUILD_CODE
+                                    ? " (" + CURRENT_BUILD_CODE + ")"
+                                    : ""}
+                            </Text>
+                            <TouchableOpacity
+                                style={[
+                                    styles.syncButton,
+                                    { backgroundColor: colors.accent },
+                                ]}
+                                onPress={checkForUpdates}
+                                disabled={checkingUpdates}
+                                accessibilityRole="button"
+                            >
+                                <Text style={styles.syncButtonText}>
+                                    {checkingUpdates
+                                        ? "Controllo in corso..."
+                                        : "Controlla aggiornamenti"}
+                                </Text>
+                            </TouchableOpacity>
+                        </>,
+                    )}
+
                 {/* ACCOUNT & LOGOUT */}
                 {renderCard(
                     <>
@@ -1568,6 +1875,34 @@ const styles = StyleSheet.create({
         fontSize: 9,
         fontWeight: "bold",
         letterSpacing: 1,
+    },
+    identityInput: {
+        borderRadius: 10,
+        borderWidth: 1,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        fontSize: 15,
+        marginBottom: 4,
+    },
+    iconGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        marginBottom: 8,
+    },
+    iconTile: {
+        width: 48,
+        height: 48,
+        borderRadius: 14,
+        borderWidth: 2,
+        alignItems: "center",
+        justifyContent: "center",
+        marginRight: 8,
+        marginBottom: 8,
+    },
+    iconTileImage: {
+        width: 40,
+        height: 40,
+        borderRadius: 10,
     },
     swatchRow: {
         flexDirection: "row",

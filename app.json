@@ -2,8 +2,8 @@
     "expo": {
         "name": "Registro Axios Righi",
         "slug": "axios-righi",
-        "version": "1.0.6",
-        "runtimeVersion": "1.0.6",
+        "version": "1.0.7",
+        "runtimeVersion": "1.0.7",
         "updates": {
             "enabled": true,
             "checkAutomatically": "NEVER",
@@ -19,17 +19,12 @@
         },
         "android": {
             "package": "com.axios.righi",
-            "versionCode": 7,
+            "versionCode": 8,
             "permissions": [
                 "android.permission.READ_CALENDAR",
                 "android.permission.WRITE_CALENDAR",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
-                "android.permission.POST_NOTIFICATIONS",
-                "android.permission.VIBRATE",
-                "android.permission.CAMERA",
-                "android.permission.READ_MEDIA_IMAGES",
-                "android.permission.ACCESS_FINE_LOCATION",
-                "android.permission.ACCESS_COARSE_LOCATION"
+                "android.permission.VIBRATE"
             ]
         },
         "web": {
@@ -75,7 +70,8 @@
         "extra": {
             "eas": {
                 "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
-            }
+            },
+            "updateManifestUrl": ""
         },
         "owner": "itasimo"
     }

@@ -46,7 +46,7 @@ export const ApiService = {
     },
 
     getQRCode() {
-        return apiInstance ? `{"qr":"${apiInstance.qrCode}"}` : null
+        return apiInstance?.qrCode ? `{"qr":"${apiInstance.qrCode}"}` : null
     },
 
     isLoggedIn(): boolean {

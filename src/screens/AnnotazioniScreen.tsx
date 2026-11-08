@@ -86,6 +86,7 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         (typeof item === "string" ? item : JSON.stringify(item))
                     return (
                         <UniversalCard
+                            theme={theme}
                             key={idx}
                             subject={
                                 item.materia || item.subject || "Annotazione"

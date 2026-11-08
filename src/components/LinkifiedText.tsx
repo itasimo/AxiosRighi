@@ -54,7 +54,11 @@ export function splitLinks(input: string): Segment[] {
 }
 
 function openUrl(url: string) {
-    const target = /^www\./i.test(url) ? `https://${url}` : url
+    const target = /^www\./i.test(url)
+        ? `https://${url}`
+        : !/^[a-z]+:/i.test(url) && url.includes("@")
+          ? `mailto:${url}`
+          : url
     Linking.openURL(target).catch((e) => {
         console.warn("Unable to open link:", target, e)
     })

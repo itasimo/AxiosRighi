@@ -20,11 +20,14 @@ import { getColors, ThemeMode } from "../constants/colors"
 interface AuthScreenProps {
     onLoginSuccess: () => void
     theme?: ThemeMode
+    /** Nome app personalizzato (null/assente = predefinito). */
+    appName?: string | null
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
     onLoginSuccess,
     theme = "dark",
+    appName,
 }) => {
     const [username, setUsername] = useState("")
     const [password, setPassword] = useState("")
@@ -88,7 +91,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 ]}
             >
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Registro Axios
+                    {appName && appName.trim()
+                        ? appName.trim()
+                        : "Registro Axios"}
                 </Text>
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}

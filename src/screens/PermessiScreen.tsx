@@ -459,7 +459,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     dataPermesso,
                                     setDataPermesso,
                                     "gg/mm/aaaa",
-                                    "number-pad",
+                                    "numbers-and-punctuation",
                                 )}
 
                                 {tipo !== "A" &&
@@ -468,7 +468,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         orario,
                                         setOrario,
                                         "08:30",
-                                        "number-pad",
+                                        "numbers-and-punctuation",
                                     )}
 
                                 {tipo !== "A" &&
