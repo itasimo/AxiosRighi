@@ -7,6 +7,7 @@ import {
     RefreshControl,
     ActivityIndicator,
 } from "react-native"
+import { SkeletonList } from "../components/ui"
 
 const NL = String.fromCharCode(10)
 import { ApiService } from "../services/apiService"
@@ -98,7 +99,11 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
             </View>
 
             {loading ? (
-                <ActivityIndicator style={styles.loader} color={colors.tint} />
+                <SkeletonList
+                    theme={theme}
+                    count={4}
+                    style={{ paddingHorizontal: 0 }}
+                />
             ) : error ? (
                 <Text
                     style={[styles.emptyText, { color: colors.textSecondary }]}

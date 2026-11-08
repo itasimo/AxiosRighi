@@ -9,6 +9,7 @@ import {
     TouchableOpacity,
     ActivityIndicator,
 } from "react-native"
+import { SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { StorageService, UserSettings } from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
@@ -398,9 +399,11 @@ export const HomeScreen: React.FC<{
                 </View>
 
                 {timelineLoading ? (
-                    <View style={styles.loadingBox}>
-                        <ActivityIndicator color={colors.tint} size="small" />
-                    </View>
+                    <SkeletonList
+                        theme={theme}
+                        count={2}
+                        style={{ paddingHorizontal: 0 }}
+                    />
                 ) : timeline.length > 0 ? (
                     timeline.map((event: any, idx: number) => {
                         const tab = TIMELINE_TAB[event?.tipo || ""] || null

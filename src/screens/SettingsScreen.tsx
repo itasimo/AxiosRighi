@@ -1,4 +1,5 @@
 import { AppIcon } from "../components/AppIcon"
+import { ActionButton, PressableScale, toast } from "../components/ui"
 import React, { useEffect, useState } from "react"
 import {
     View,
@@ -9,11 +10,11 @@ import {
     Switch,
     Alert,
     AppState,
-    Modal,
     Linking,
     TextInput,
     Image,
     Platform,
+    ActivityIndicator,
 } from "react-native"
 import * as Calendar from "expo-calendar/legacy"
 import {
@@ -64,9 +65,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
     const [, setSyncConfig] = useState<CalendarSyncConfig | null>(null)
     const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
-    const [widgetSuccessMessage, setWidgetSuccessMessage] = useState<
-        string | null
-    >(null)
+    // Widget being added (shows a spinner on its button).
+    const [addingWidget, setAddingWidget] = useState<string | null>(null)
     const colors = getColors(theme)
     const isDark = theme === "dark"
 
@@ -106,9 +106,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         : pinnedWidget.title ||
                           pinnedWidget.sectionKey ||
                           "contenuto"
-                setWidgetSuccessMessage(
-                    `Il widget ${label} è stato aggiunto alla schermata Home e i suoi contenuti sono stati aggiornati.`,
-                )
+                toast.success(`Widget ${label} aggiunto alla schermata Home`)
                 return
             }
         } catch (error) {
@@ -137,9 +135,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         kind: "qr" | "content",
         preset?: (typeof ANDROID_WIDGET_PRESETS)[number],
     ) => {
+        if (addingWidget) return
+        setAddingWidget(kind === "qr" ? "qr" : (preset?.sectionKey ?? null))
         try {
             const requested = await WidgetSyncService.requestPin(kind, preset)
-            if (!requested) {
+            if (requested) {
+                toast.info("Conferma la posizione del widget sulla Home")
+            } else {
                 Alert.alert(
                     "Consenti l'aggiunta alla schermata Home",
                     "Android o il launcher non ha accettato la richiesta. Se sul tuo dispositivo è presente l'autorizzazione “Scorciatoie schermata Home” o “Aggiungi alla schermata Home”, abilitala nelle impostazioni dell'app Axios Righi e riprova. In alternativa, aggiungi il widget dalla schermata Home.",
@@ -162,13 +164,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         },
                     ],
                 )
-                return
             }
         } catch (error: any) {
-            Alert.alert(
-                "Errore widget",
-                error?.message || "Impossibile aggiungere il widget.",
-            )
+            toast.error(error?.message || "Impossibile aggiungere il widget.")
+        } finally {
+            setAddingWidget(null)
         }
     }
 
@@ -191,18 +191,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
+    const [syncingCalendar, setSyncingCalendar] = useState(false)
 
     const checkForUpdates = async () => {
         if (!onCheckForUpdates || checkingUpdates) return
         setCheckingUpdates(true)
         try {
             const message = await onCheckForUpdates()
-            if (message) Alert.alert("Aggiornamenti", message)
+            if (message) toast.success(message)
         } catch (error: any) {
-            Alert.alert(
-                "Aggiornamenti",
-                String(error?.message || "Controllo non riuscito."),
-            )
+            toast.error(String(error?.message || "Controllo non riuscito."))
         } finally {
             setCheckingUpdates(false)
         }
@@ -222,9 +220,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             setCustomIconUri(uri)
             setAppIconDraft(CUSTOM_ICON_KEY)
         } catch (error: any) {
-            Alert.alert(
-                "Immagine non caricata",
-                String(error?.message || error),
+            toast.error(
+                "Immagine non caricata: " + String(error?.message || error),
             )
         }
     }
@@ -243,10 +240,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     appIconDraft === CUSTOM_ICON_KEY ? customIconUri : null,
             })
             if (!AppShortcutService.isAvailable()) {
-                Alert.alert(
-                    "Salvato",
-                    "Il nome compare nella schermata di accesso. Le scorciatoie sulla Home sono disponibili solo nell app Android.",
-                )
+                toast.success("Nome salvato")
                 return
             }
             const ok = await AppShortcutService.pin(
@@ -255,10 +249,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 customIconUri,
             )
             if (!ok) throw new Error("Il launcher ha rifiutato la scorciatoia.")
+            toast.success("Salvato: conferma la scorciatoia sulla Home")
         } catch (error: any) {
-            Alert.alert(
-                "Scorciatoia non creata",
-                String(error?.message || error),
+            toast.error(
+                "Scorciatoia non creata: " + String(error?.message || error),
             )
         } finally {
             setSavingIdentity(false)
@@ -333,6 +327,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         const clean = await StorageService.resetUserSettings()
                         setUserSettings(clean)
                         onUpdateSettings()
+                        toast.success("Impostazioni ripristinate")
                     },
                 },
             ],
@@ -340,13 +335,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     }
 
     const handleSyncCalendar = async () => {
+        if (syncingCalendar) return
+        setSyncingCalendar(true)
         try {
             const { status } = await Calendar.requestCalendarPermissionsAsync()
             if (status !== "granted") {
-                Alert.alert(
-                    "Permesso Negato",
-                    "I permessi del calendario sono necessari.",
-                )
+                toast.error("Serve il permesso per il calendario")
                 return
             }
 
@@ -359,10 +353,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 calendars[0]
 
             if (!targetCalendar) {
-                Alert.alert(
-                    "Errore",
-                    "Nessun calendario scrivibile disponibile sul dispositivo.",
-                )
+                toast.error("Nessun calendario modificabile sul dispositivo")
                 return
             }
 
@@ -393,12 +384,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     }
                 }
             }
-            Alert.alert(
-                "Sincronizzazione Completata",
-                `Aggiunti con successo ${addedCount} eventi al calendario (${targetCalendar.title || "Principale"}).`,
+            toast.success(
+                `${addedCount} compiti aggiunti al calendario ${targetCalendar.title || "principale"}`,
             )
         } catch (e: any) {
-            Alert.alert("Errore", e?.message || "Impossibile sincronizzare.")
+            toast.error(e?.message || "Impossibile sincronizzare.")
+        } finally {
+            setSyncingCalendar(false)
         }
     }
 
@@ -899,23 +891,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             maxLength={MAX_APP_NAME_LENGTH}
                         />
 
-                        <TouchableOpacity
-                            style={[
-                                styles.syncButton,
-                                { backgroundColor: colors.accent },
-                            ]}
+                        <ActionButton
+                            theme={theme}
+                            icon={
+                                Platform.OS === "android"
+                                    ? "plus-circle"
+                                    : "check"
+                            }
+                            label={
+                                Platform.OS === "android"
+                                    ? "Salva e aggiungi alla Home"
+                                    : "Salva"
+                            }
+                            loadingLabel="Salvataggio..."
+                            loading={savingIdentity}
                             onPress={saveAppIdentity}
-                            disabled={savingIdentity}
-                            accessibilityRole="button"
-                        >
-                            <Text style={styles.syncButtonText}>
-                                {savingIdentity
-                                    ? "Salvataggio..."
-                                    : Platform.OS === "android"
-                                      ? "Salva e aggiungi alla Home"
-                                      : "Salva"}
-                            </Text>
-                        </TouchableOpacity>
+                        />
                     </>,
                 )}
 
@@ -1511,7 +1502,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </>,
                 )}
 
-                {/* SINCRONIZZAZIONE CALENDARIO */}
+                {/* WIDGET ANDROID */}
                 {renderCard(
                     <>
                         <AppIcon
@@ -1519,113 +1510,161 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             size={16}
                             color={colors.textPrimary}
                         />{" "}
-                        Widget Android
+                        Widget sulla schermata Home
                     </>,
-                    <>
+                    !WidgetSyncService.isAvailable() ? (
                         <Text
                             style={[
                                 styles.settingDesc,
-                                {
-                                    color: colors.textSecondary,
-                                    marginBottom: 12,
-                                },
+                                { color: colors.textSecondary },
                             ]}
                         >
-                            Aggiungi un widget da qui: il launcher chiede solo
-                            di confermare il posizionamento. Contenuti, URL e
-                            frequenza di aggiornamento sono definiti dai preset
-                            nel codice dell’app.
+                            I widget sono disponibili solo nell’app Android.
                         </Text>
-                        {!WidgetSyncService.isAvailable() ? (
+                    ) : (
+                        <>
                             <Text
                                 style={[
                                     styles.settingDesc,
-                                    { color: colors.textSecondary },
+                                    {
+                                        color: colors.textSecondary,
+                                        marginBottom: 12,
+                                    },
                                 ]}
                             >
-                                I widget sono disponibili solo nell’APK Android
-                                con il bridge installato.
+                                Tocca Aggiungi e conferma la posizione sulla
+                                Home. I contenuti si aggiornano da soli ogni 30
+                                minuti.
                             </Text>
-                        ) : (
-                            <>
-                                <View style={styles.dropdownRow}>
-                                    <TouchableOpacity
-                                        style={[
-                                            styles.syncButton,
-                                            {
-                                                backgroundColor: colors.accent,
-                                                flex: 1,
-                                            },
-                                        ]}
-                                        onPress={() =>
-                                            void addAndroidWidget("qr")
-                                        }
-                                    >
-                                        <Text style={styles.syncButtonText}>
-                                            Aggiungi QR 1:1
-                                        </Text>
-                                    </TouchableOpacity>
-                                </View>
-                                <Text
-                                    style={[
-                                        styles.label,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    Aggiungi contenuto live
-                                </Text>
-                                <View style={styles.chipWrap}>
-                                    {ANDROID_WIDGET_PRESETS.map((preset) => {
-                                        const section = ALL_SECTIONS.find(
+
+                            {[
+                                {
+                                    key: "qr",
+                                    icon: "qrcode",
+                                    title: "Codice QR",
+                                    subtitle:
+                                        "Il tuo pass d’ingresso, sempre a portata di mano",
+                                    onAdd: () => addAndroidWidget("qr"),
+                                },
+                                ...ANDROID_WIDGET_PRESETS.map((preset) => ({
+                                    key: preset.sectionKey,
+                                    icon:
+                                        ALL_SECTIONS.find(
                                             (item) =>
                                                 item.key === preset.sectionKey,
-                                        )
-                                        return (
-                                            <TouchableOpacity
-                                                key={preset.sectionKey}
-                                                onPress={() =>
-                                                    void addAndroidWidget(
-                                                        "content",
-                                                        preset,
-                                                    )
-                                                }
+                                        )?.icon ?? "thumb-tack",
+                                    title: preset.title,
+                                    subtitle: "Ultimi contenuti della sezione",
+                                    onAdd: () =>
+                                        addAndroidWidget("content", preset),
+                                })),
+                            ].map((item, index) => {
+                                const busy = addingWidget === item.key
+                                return (
+                                    <View
+                                        key={item.key}
+                                        style={[
+                                            styles.widgetRow,
+                                            {
+                                                borderColor: colors.border,
+                                                borderTopWidth:
+                                                    index === 0 ? 0 : 1,
+                                            },
+                                        ]}
+                                    >
+                                        <View
+                                            style={[
+                                                styles.widgetRowIcon,
+                                                {
+                                                    backgroundColor:
+                                                        colors.cardAlt,
+                                                    borderColor: colors.border,
+                                                },
+                                            ]}
+                                        >
+                                            <AppIcon
+                                                name={item.icon}
+                                                size={18}
+                                                color={colors.accent}
+                                            />
+                                        </View>
+                                        <View style={{ flex: 1 }}>
+                                            <Text
                                                 style={[
-                                                    styles.chip,
+                                                    styles.widgetRowTitle,
                                                     {
-                                                        backgroundColor:
-                                                            colors.cardAlt,
-                                                        borderColor:
-                                                            colors.border,
+                                                        color: colors.textPrimary,
                                                     },
                                                 ]}
+                                                numberOfLines={1}
                                             >
-                                                <Text
-                                                    style={[
-                                                        styles.chipText,
-                                                        {
-                                                            color: colors.textPrimary,
-                                                        },
-                                                    ]}
-                                                >
-                                                    <AppIcon
-                                                        name={
-                                                            section?.icon ??
-                                                            "thumb-tack"
-                                                        }
-                                                        size={13}
-                                                        color={
-                                                            colors.textPrimary
-                                                        }
-                                                    />{" "}
-                                                    {preset.title}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        )
-                                    })}
-                                </View>
-                            </>
-                        )}
-                    </>,
+                                                {item.title}
+                                            </Text>
+                                            <Text
+                                                style={[
+                                                    styles.widgetRowSubtitle,
+                                                    {
+                                                        color: colors.textSecondary,
+                                                    },
+                                                ]}
+                                                numberOfLines={1}
+                                            >
+                                                {item.subtitle}
+                                            </Text>
+                                        </View>
+                                        <PressableScale
+                                            onPress={() => void item.onAdd()}
+                                            disabled={addingWidget !== null}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={
+                                                "Aggiungi widget " + item.title
+                                            }
+                                            style={[
+                                                styles.widgetAddButton,
+                                                {
+                                                    backgroundColor:
+                                                        colors.accent,
+                                                },
+                                            ]}
+                                        >
+                                            {busy ? (
+                                                <ActivityIndicator
+                                                    size="small"
+                                                    color="#FFFFFF"
+                                                />
+                                            ) : (
+                                                <AppIcon
+                                                    name="plus"
+                                                    size={12}
+                                                    color="#FFFFFF"
+                                                />
+                                            )}
+                                            <Text
+                                                style={
+                                                    styles.widgetAddButtonText
+                                                }
+                                            >
+                                                Aggiungi
+                                            </Text>
+                                        </PressableScale>
+                                    </View>
+                                )
+                            })}
+
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginTop: 10,
+                                    },
+                                ]}
+                            >
+                                In alternativa: tieni premuto sulla Home →
+                                Widget → Axios Righi.
+                            </Text>
+                        </>
+                    ),
                 )}
 
                 {/* SINCRONIZZAZIONE CALENDARIO */}
@@ -1651,17 +1690,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             Esporta i compiti scolastici nel calendario nativo
                             del dispositivo.
                         </Text>
-                        <TouchableOpacity
-                            style={[
-                                styles.syncButton,
-                                { backgroundColor: colors.accent },
-                            ]}
+                        <ActionButton
+                            theme={theme}
+                            icon="calendar"
+                            label="Sincronizza compiti ora"
+                            loadingLabel="Sincronizzazione..."
+                            loading={syncingCalendar}
                             onPress={handleSyncCalendar}
-                        >
-                            <Text style={styles.syncButtonText}>
-                                Sincronizza Compiti Ora
-                            </Text>
-                        </TouchableOpacity>
+                        />
                     </>,
                 )}
 
@@ -1689,21 +1725,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     ? " (" + CURRENT_BUILD_CODE + ")"
                                     : ""}
                             </Text>
-                            <TouchableOpacity
-                                style={[
-                                    styles.syncButton,
-                                    { backgroundColor: colors.accent },
-                                ]}
+                            <ActionButton
+                                theme={theme}
+                                icon="refresh"
+                                label="Controlla aggiornamenti"
+                                loadingLabel="Controllo in corso..."
+                                loading={checkingUpdates}
                                 onPress={checkForUpdates}
-                                disabled={checkingUpdates}
-                                accessibilityRole="button"
-                            >
-                                <Text style={styles.syncButtonText}>
-                                    {checkingUpdates
-                                        ? "Controllo in corso..."
-                                        : "Controlla aggiornamenti"}
-                                </Text>
-                            </TouchableOpacity>
+                            />
                         </>,
                     )}
 
@@ -1748,57 +1777,38 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </>,
                 )}
             </ScrollView>
-            <Modal
-                visible={widgetSuccessMessage !== null}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setWidgetSuccessMessage(null)}
-            >
-                <View style={styles.widgetSuccessOverlay}>
-                    <View
-                        style={[
-                            styles.widgetSuccessCard,
-                            {
-                                backgroundColor: colors.card,
-                                borderColor: colors.border,
-                            },
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.widgetSuccessTitle,
-                                { color: colors.textPrimary },
-                            ]}
-                        >
-                            Widget aggiunto
-                        </Text>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                styles.widgetSuccessDescription,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            {widgetSuccessMessage}
-                        </Text>
-                        <TouchableOpacity
-                            style={[
-                                styles.syncButton,
-                                { backgroundColor: colors.accent },
-                            ]}
-                            onPress={() => setWidgetSuccessMessage(null)}
-                            accessibilityRole="button"
-                        >
-                            <Text style={styles.syncButtonText}>OK</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
         </>
     )
 }
 
 const styles = StyleSheet.create({
+    widgetRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingVertical: 10,
+    },
+    widgetRowIcon: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        borderWidth: 1,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    widgetRowTitle: { fontSize: 15, fontWeight: "700" },
+    widgetRowSubtitle: { fontSize: 12, marginTop: 2 },
+    widgetAddButton: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        borderRadius: 999,
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        minWidth: 96,
+        justifyContent: "center",
+    },
+    widgetAddButtonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
     container: { flex: 1 },
     header: { padding: 20, paddingBottom: 8 },
     title: { fontSize: 22, fontWeight: "bold" },
@@ -1929,29 +1939,6 @@ const styles = StyleSheet.create({
     chipText: { fontSize: 12, fontWeight: "600" },
     syncButton: { borderRadius: 8, paddingVertical: 12, alignItems: "center" },
     syncButtonText: { color: "#FFFFFF", fontWeight: "bold" },
-    widgetSuccessOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(0,0,0,0.6)",
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 24,
-    },
-    widgetSuccessCard: {
-        width: "100%",
-        maxWidth: 360,
-        padding: 22,
-        borderRadius: 18,
-        borderWidth: 1,
-        gap: 14,
-    },
-    widgetSuccessTitle: {
-        fontSize: 18,
-        fontWeight: "700",
-    },
-    widgetSuccessDescription: {
-        fontSize: 14,
-        lineHeight: 20,
-    },
     logoutButton: {
         backgroundColor: "#7F1D1D",
         borderRadius: 8,

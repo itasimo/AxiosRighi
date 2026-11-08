@@ -7,6 +7,7 @@ import {
     TouchableOpacity,
     ViewStyle,
 } from "react-native"
+import { FadeInView, PressableScale } from "./ui"
 import { getSubjectColor } from "../utils/colorHasher"
 import { getColors, ThemeMode } from "../constants/colors"
 
@@ -76,169 +77,183 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
     const cardOpacity = hasReadState && !isUnread ? 0.42 : 1
 
     return (
-        <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={onPress}
-            disabled={!onPress}
-            style={[
-                styles.cardContainer,
-                {
-                    backgroundColor: cardBackground,
-                    borderColor: colors.border,
-                    borderLeftColor: leftBorder,
-                    opacity: cardOpacity,
-                },
-                isCompleted && {
-                    opacity: 0.6,
-                    backgroundColor: colors.cardAlt,
-                },
-                muted && {
-                    backgroundColor: colors.cardAlt,
-                    borderLeftColor: colors.border,
-                    opacity: 0.6,
-                },
-                style,
-            ]}
-        >
-            <View style={styles.cardHeader}>
-                <Text
-                    numberOfLines={1}
-                    style={[
-                        styles.subjectText,
-                        { color: isUnread ? colors.warning : accentColor },
-                    ]}
-                >
-                    {subject ? subject.toUpperCase() : "GENERALE"}
-                </Text>
-                <Text
-                    style={[
-                        styles.dateText,
-                        {
-                            color: isUnread
-                                ? colors.warning
-                                : colors.textSecondary,
-                        },
-                    ]}
-                >
-                    {date}
-                </Text>
-            </View>
-
-            {title ? (
-                <Text
-                    style={[
-                        styles.titleText,
-                        { color: colors.textPrimary },
-                        isUnread && styles.unreadTitle,
-                    ]}
-                >
-                    {title}
-                </Text>
-            ) : null}
-
-            <Text
+        <FadeInView distance={6} duration={200}>
+            <PressableScale
+                pressedScale={0.98}
+                dimWhenDisabled={false}
+                onPress={onPress}
+                disabled={!onPress}
                 style={[
-                    styles.contentText,
-                    { color: colors.textPrimary },
-                    isCompleted && styles.completedText,
+                    styles.cardContainer,
+                    {
+                        backgroundColor: cardBackground,
+                        borderColor: colors.border,
+                        borderLeftColor: leftBorder,
+                        opacity: cardOpacity,
+                    },
+                    isCompleted && {
+                        opacity: 0.6,
+                        backgroundColor: colors.cardAlt,
+                    },
+                    muted && {
+                        backgroundColor: colors.cardAlt,
+                        borderLeftColor: colors.border,
+                        opacity: 0.6,
+                    },
+                    style,
                 ]}
             >
-                {content}
-            </Text>
-
-            <View style={styles.cardFooter}>
-                {badgeText ? (
-                    <View
-                        style={[
-                            styles.badge,
-                            { backgroundColor: badgeColor || accentColor },
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.badgeText,
-                                { color: badgeTextColor || "#FFFFFF" },
-                            ]}
-                        >
-                            {badgeText}
-                        </Text>
-                    </View>
-                ) : (
-                    <View />
-                )}
-
-                {indicator ? (
-                    <View
-                        style={[
-                            styles.indicator,
-                            { backgroundColor: indicator.color, flexShrink: 1 },
-                        ]}
-                    >
-                        <Text style={styles.indicatorText} numberOfLines={1}>
-                            {indicator.text}
-                        </Text>
-                    </View>
-                ) : null}
-
-                {badgeRightText ? (
-                    <View
-                        style={[
-                            styles.badge,
-                            styles.badgeRight,
-                            { backgroundColor: badgeRightColor || accentColor },
-                        ]}
-                    >
-                        <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>
-                            {badgeRightText}
-                        </Text>
-                    </View>
-                ) : null}
-
-                {sideNote ? (
+                <View style={styles.cardHeader}>
                     <Text
                         numberOfLines={1}
                         style={[
-                            styles.sideNoteText,
-                            { color: colors.textSecondary },
+                            styles.subjectText,
+                            { color: isUnread ? colors.warning : accentColor },
                         ]}
                     >
-                        {sideNote}
+                        {subject ? subject.toUpperCase() : "GENERALE"}
+                    </Text>
+                    <Text
+                        style={[
+                            styles.dateText,
+                            {
+                                color: isUnread
+                                    ? colors.warning
+                                    : colors.textSecondary,
+                            },
+                        ]}
+                    >
+                        {date}
+                    </Text>
+                </View>
+
+                {title ? (
+                    <Text
+                        style={[
+                            styles.titleText,
+                            { color: colors.textPrimary },
+                            isUnread && styles.unreadTitle,
+                        ]}
+                    >
+                        {title}
                     </Text>
                 ) : null}
 
-                {onToggleComplete ? (
-                    <TouchableOpacity
-                        style={[
-                            styles.checkbox,
-                            {
-                                borderColor: colors.textSecondary,
-                                backgroundColor: colors.background,
-                            },
-                            isCompleted && {
-                                backgroundColor: colors.textPrimary,
-                                borderColor: colors.textPrimary,
-                            },
-                        ]}
-                        onPress={onToggleComplete}
-                    >
-                        {isCompleted && (
+                <Text
+                    style={[
+                        styles.contentText,
+                        { color: colors.textPrimary },
+                        isCompleted && styles.completedText,
+                    ]}
+                >
+                    {content}
+                </Text>
+
+                <View style={styles.cardFooter}>
+                    {badgeText ? (
+                        <View
+                            style={[
+                                styles.badge,
+                                { backgroundColor: badgeColor || accentColor },
+                            ]}
+                        >
                             <Text
                                 style={[
-                                    styles.checkmark,
-                                    { color: colors.card },
+                                    styles.badgeText,
+                                    { color: badgeTextColor || "#FFFFFF" },
                                 ]}
                             >
-                                <AppIcon
-                                    name="check"
-                                    size={14}
-                                    color={colors.card}
-                                />
+                                {badgeText}
                             </Text>
-                        )}
-                    </TouchableOpacity>
-                ) : null}
-            </View>
-        </TouchableOpacity>
+                        </View>
+                    ) : (
+                        <View />
+                    )}
+
+                    {indicator ? (
+                        <View
+                            style={[
+                                styles.indicator,
+                                {
+                                    backgroundColor: indicator.color,
+                                    flexShrink: 1,
+                                },
+                            ]}
+                        >
+                            <Text
+                                style={styles.indicatorText}
+                                numberOfLines={1}
+                            >
+                                {indicator.text}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    {badgeRightText ? (
+                        <View
+                            style={[
+                                styles.badge,
+                                styles.badgeRight,
+                                {
+                                    backgroundColor:
+                                        badgeRightColor || accentColor,
+                                },
+                            ]}
+                        >
+                            <Text
+                                style={[styles.badgeText, { color: "#FFFFFF" }]}
+                            >
+                                {badgeRightText}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    {sideNote ? (
+                        <Text
+                            numberOfLines={1}
+                            style={[
+                                styles.sideNoteText,
+                                { color: colors.textSecondary },
+                            ]}
+                        >
+                            {sideNote}
+                        </Text>
+                    ) : null}
+
+                    {onToggleComplete ? (
+                        <TouchableOpacity
+                            style={[
+                                styles.checkbox,
+                                {
+                                    borderColor: colors.textSecondary,
+                                    backgroundColor: colors.background,
+                                },
+                                isCompleted && {
+                                    backgroundColor: colors.textPrimary,
+                                    borderColor: colors.textPrimary,
+                                },
+                            ]}
+                            onPress={onToggleComplete}
+                        >
+                            {isCompleted && (
+                                <Text
+                                    style={[
+                                        styles.checkmark,
+                                        { color: colors.card },
+                                    ]}
+                                >
+                                    <AppIcon
+                                        name="check"
+                                        size={14}
+                                        color={colors.card}
+                                    />
+                                </Text>
+                            )}
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+            </PressableScale>
+        </FadeInView>
     )
 }
 

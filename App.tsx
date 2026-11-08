@@ -41,6 +41,7 @@ import { AppShortcutService } from "./src/services/appShortcut"
 import { WidgetSyncService } from "./src/services/widgetSync"
 import { VisualQRCode } from "./src/components/VisualQRCode"
 import { AppIcon } from "./src/components/AppIcon"
+import { FadeInView, PressableScale, ToastHost } from "./src/components/ui"
 
 import { SECTION_META, DEFAULT_SECTION_ORDER } from "./src/constants/sections"
 import { getColors, setAccentColor } from "./src/constants/colors"
@@ -348,17 +349,27 @@ function AppInner() {
 
         const isActive = currentTab === tabKey
         return (
-            <TouchableOpacity
+            <PressableScale
                 key={tabKey}
                 style={styles.tabItem}
+                pressedScale={0.9}
                 onPress={() => setCurrentTab(tabKey)}
+                accessibilityRole="tab"
+                accessibilityLabel={meta.label}
+                accessibilityState={{ selected: isActive }}
             >
-                <AppIcon
-                    name={meta.icon}
-                    size={20}
-                    color={isActive ? colors.tabActive : colors.tabInactive}
-                    style={styles.tabIcon}
-                />
+                <View
+                    style={[
+                        styles.tabPill,
+                        isActive && { backgroundColor: colors.accent + "26" },
+                    ]}
+                >
+                    <AppIcon
+                        name={meta.icon}
+                        size={20}
+                        color={isActive ? colors.tabActive : colors.tabInactive}
+                    />
+                </View>
 
                 {userSettings?.showTabLabels !== false && (
                     <Text
@@ -374,7 +385,7 @@ function AppInner() {
                         {meta.label}
                     </Text>
                 )}
-            </TouchableOpacity>
+            </PressableScale>
         )
     }
 
@@ -387,7 +398,17 @@ function AppInner() {
                 backgroundColor={isDark ? "#000000" : "#FFFFFF"}
             />
 
-            <View style={styles.contentView}>{renderScreen()}</View>
+            <View style={styles.contentView}>
+                {/* key: each tab change replays the entrance animation */}
+                <FadeInView
+                    key={currentTab}
+                    style={styles.contentView}
+                    distance={6}
+                    duration={180}
+                >
+                    {renderScreen()}
+                </FadeInView>
+            </View>
 
             {/* Bottom Bar with Center QR FAB */}
             <View
@@ -403,7 +424,10 @@ function AppInner() {
                 {leftBarTabs.map(renderTabButton)}
 
                 {qrFabVisible && (
-                    <TouchableOpacity
+                    <PressableScale
+                        pressedScale={0.9}
+                        accessibilityRole="button"
+                        accessibilityLabel="Mostra codice QR"
                         style={[
                             styles.qrFabButton,
                             { backgroundColor: colors.accent },
@@ -416,27 +440,33 @@ function AppInner() {
                             color="#FFFFFF"
                             style={styles.qrFabIcon}
                         />
-                    </TouchableOpacity>
+                    </PressableScale>
                 )}
 
                 {rightBarTabs.map(renderTabButton)}
 
-                <TouchableOpacity
+                <PressableScale
                     style={styles.tabItem}
+                    pressedScale={0.9}
                     onPress={() => setShowMoreMenu(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Altre sezioni"
                 >
-                    <AppIcon
-                        name="folder-open"
-                        size={20}
-                        color={colors.tabActive}
-                        style={styles.tabIcon}
-                    />
+                    <View style={styles.tabPill}>
+                        <AppIcon
+                            name="th-large"
+                            size={20}
+                            color={colors.tabInactive}
+                        />
+                    </View>
 
                     {userSettings?.showTabLabels !== false && (
                         <Text style={styles.tabLabel}>Altro</Text>
                     )}
-                </TouchableOpacity>
+                </PressableScale>
             </View>
+
+            <ToastHost theme={theme} bottomOffset={84} />
 
             {/* More Menu Modal with Reordered Altro Categories */}
             <Modal
@@ -621,7 +651,11 @@ const styles = StyleSheet.create({
         alignItems: "center",
     },
     tabItem: { flex: 1, alignItems: "center" },
-    tabIcon: { fontSize: 20 },
+    tabPill: {
+        paddingHorizontal: 14,
+        paddingVertical: 4,
+        borderRadius: 999,
+    },
     tabLabel: { fontSize: 10, color: "#888888", marginTop: 3 },
     qrFabButton: {
         width: 52,

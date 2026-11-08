@@ -1,4 +1,5 @@
 import { AppIcon } from "../components/AppIcon"
+import { toast } from "../components/ui"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     View,
@@ -187,13 +188,10 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 motivo: motivo.trim(),
             })
             setFormOpen(false)
-            Alert.alert(
-                "Richiesta inviata",
-                "La richiesta è stata inviata alla scuola.",
-            )
+            toast.success("Richiesta inviata alla scuola")
             await loadData()
         } catch (e: any) {
-            Alert.alert("Errore", e?.message || "Invio non riuscito.")
+            toast.error(e?.message || "Invio non riuscito.")
         } finally {
             setSending(false)
         }

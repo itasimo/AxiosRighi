@@ -10,6 +10,7 @@ import {
     Dimensions,
     ActivityIndicator,
 } from "react-native"
+import { SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
@@ -382,14 +383,10 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             <View
                 style={[
                     styles.container,
-                    {
-                        backgroundColor: colors.background,
-                        justifyContent: "center",
-                        alignItems: "center",
-                    },
+                    { backgroundColor: colors.background, paddingTop: 16 },
                 ]}
             >
-                <ActivityIndicator color={colors.tint} size="large" />
+                <SkeletonList theme={theme} count={5} />
             </View>
         )
     }

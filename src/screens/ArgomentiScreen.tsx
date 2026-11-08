@@ -7,6 +7,7 @@ import {
     RefreshControl,
     ActivityIndicator,
 } from "react-native"
+import { SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
@@ -83,7 +84,11 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
             </View>
 
             {loading ? (
-                <ActivityIndicator style={styles.loader} color={colors.tint} />
+                <SkeletonList
+                    theme={theme}
+                    count={4}
+                    style={{ paddingHorizontal: 0 }}
+                />
             ) : error ? (
                 <Text style={[styles.empty, { color: colors.danger }]}>
                     {error}

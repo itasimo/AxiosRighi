@@ -8,6 +8,7 @@ import {
     ActivityIndicator,
     TouchableOpacity,
 } from "react-native"
+import { SkeletonList } from "../components/ui"
 import { TabelloneService, Sostituzione } from "../services/tabelloneService"
 import { ApiService } from "../services/apiService"
 import { getColors } from "../constants/colors"
@@ -293,17 +294,12 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
     if (loading) {
         return (
             <View
-                style={[styles.center, isDark ? styles.darkBg : styles.lightBg]}
+                style={[
+                    { flex: 1, paddingTop: 16 },
+                    isDark ? styles.darkBg : styles.lightBg,
+                ]}
             >
-                <ActivityIndicator size="large" color={colors.tint} />
-                <Text
-                    style={[
-                        styles.loadingText,
-                        { color: colors.textSecondary },
-                    ]}
-                >
-                    Caricamento tabellone...
-                </Text>
+                <SkeletonList theme={theme} count={5} />
             </View>
         )
     }
