@@ -231,12 +231,29 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             : `Dettagli: ${dettagli}`
     }
 
+    // Solo cifre: i separatori "/" e ":" vengono inseriti da soli, cosi
+    // basta il tastierino numerico (che non ha "/" e ":").
+    const maskDigits = (text: string, groups: number[], sep: string) => {
+        const digits = text.replace(/\D/g, "")
+        const parts: string[] = []
+        let i = 0
+        for (const size of groups) {
+            if (i >= digits.length) break
+            parts.push(digits.slice(i, i + size))
+            i += size
+        }
+        return parts.join(sep)
+    }
+    const formatDate = (text: string) => maskDigits(text, [2, 2, 4], "/")
+    const formatTime = (text: string) => maskDigits(text, [2, 2], ":")
+
     const renderField = (
         label: string,
         value: string,
         onChange: (v: string) => void,
         placeholder: string,
         keyboard: any = "default",
+        maxLength?: number,
     ) => (
         <View style={{ marginBottom: 12 }}>
             <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
@@ -256,6 +273,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 placeholder={placeholder}
                 placeholderTextColor={colors.textSecondary}
                 keyboardType={keyboard}
+                maxLength={maxLength}
                 autoCapitalize={keyboard === "default" ? "sentences" : "none"}
             />
         </View>
@@ -457,18 +475,20 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 {renderField(
                                     "Data (gg/mm/aaaa)",
                                     dataPermesso,
-                                    setDataPermesso,
+                                    (v) => setDataPermesso(formatDate(v)),
                                     "gg/mm/aaaa",
-                                    "numbers-and-punctuation",
+                                    "number-pad",
+                                    10,
                                 )}
 
                                 {tipo !== "A" &&
                                     renderField(
                                         "Orario (hh:mm)",
                                         orario,
-                                        setOrario,
+                                        (v) => setOrario(formatTime(v)),
                                         "08:30",
-                                        "numbers-and-punctuation",
+                                        "number-pad",
+                                        5,
                                     )}
 
                                 {tipo !== "A" &&

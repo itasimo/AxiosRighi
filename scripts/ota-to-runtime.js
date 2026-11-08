@@ -50,19 +50,24 @@ try {
         ),
     )
     console.log("OTA -> runtime " + runtime + ", canale " + channel + "\n")
+    const easArgs = [
+        "eas-cli",
+        "update",
+        "--channel",
+        channel,
+        "--platform",
+        "android",
+        "--message",
+        message,
+    ]
+    // No `shell: true`: it joins the args unquoted and splits the message.
+    // On Windows npx is a .cmd, so run it through cmd.exe; Node quotes
+    // each argument that contains spaces.
+    const isWin = process.platform === "win32"
     const result = spawnSync(
-        "npx",
-        [
-            "eas-cli",
-            "update",
-            "--channel",
-            channel,
-            "--platform",
-            "android",
-            "--message",
-            message,
-        ],
-        { cwd: ROOT, stdio: "inherit", shell: process.platform === "win32" },
+        isWin ? "cmd.exe" : "npx",
+        isWin ? ["/d", "/c", "npx", ...easArgs] : easArgs,
+        { cwd: ROOT, stdio: "inherit" },
     )
     status = result.status ?? 1
 } finally {
