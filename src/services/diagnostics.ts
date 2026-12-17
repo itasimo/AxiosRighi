@@ -385,8 +385,68 @@ function appContext(): Record<string, any> {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         hermes: !!(globalThis as any).HermesInternal,
     }
+    if (Platform.OS === "web") {
+        ctx.platform = "web"
+        ctx.web = webContext()
+        // expo-updates / expo-application mean nothing in a browser.
+        delete ctx.update
+        try {
+            const Constants = require("expo-constants").default
+            ctx.app = { version: Constants.expoConfig?.version ?? null }
+        } catch {}
+    } else {
+        ctx.platform = Platform.OS
+    }
     ctx.session = { uptimeSec: Math.round((Date.now() - startedAt) / 1000) }
     return ctx
+}
+
+/** Browser, OS and PWA state, for logs sent by the web version. */
+function webContext(): Record<string, any> {
+    try {
+        const ua = navigator.userAgent
+        const os = /iPhone|iPad|iPod/.test(ua)
+            ? "iOS " +
+              ((ua.match(/OS (\d+[_\d]*)/) || [])[1] || "").replace(/_/g, ".")
+            : /Android/.test(ua)
+              ? "Android " + ((ua.match(/Android ([\d.]+)/) || [])[1] || "")
+              : /Windows/.test(ua)
+                ? "Windows"
+                : /Mac OS X/.test(ua)
+                  ? "macOS"
+                  : /Linux/.test(ua)
+                    ? "Linux"
+                    : "?"
+        const browser = /EdgA?\/([\d.]+)/.test(ua)
+            ? "Edge " + RegExp.$1
+            : /SamsungBrowser\/([\d.]+)/.test(ua)
+              ? "Samsung Internet " + RegExp.$1
+              : /CriOS\/([\d.]+)/.test(ua)
+                ? "Chrome iOS " + RegExp.$1
+                : /FxiOS\/([\d.]+)|Firefox\/([\d.]+)/.test(ua)
+                  ? "Firefox"
+                  : /Chrome\/([\d.]+)/.test(ua)
+                    ? "Chrome " + RegExp.$1
+                    : /Version\/([\d.]+).*Safari/.test(ua)
+                      ? "Safari " + RegExp.$1
+                      : "?"
+        return {
+            build:
+                document
+                    .querySelector('meta[name="app-build"]')
+                    ?.getAttribute("content") ?? null,
+            standalone:
+                window.matchMedia?.("(display-mode: standalone)")?.matches ||
+                (navigator as any).standalone === true,
+            os,
+            browser,
+            userAgent: ua,
+            url: location.origin + location.pathname,
+            serviceWorker: !!navigator.serviceWorker?.controller,
+        }
+    } catch {
+        return {}
+    }
 }
 
 /** Extra context providers (settings, cache, login state…) set by the app. */

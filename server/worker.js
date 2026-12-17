@@ -265,11 +265,19 @@ function logsHeaders(env) {
     }
 }
 
+/** "web" for the PWA, "android" for the APK (older logs: android). */
+function logPlatform(report) {
+    const e = report.environment || {}
+    return e.platform || (e.device && e.device.os === "web" ? "web" : "android")
+}
+
 function issueBody(report, filePath, env) {
     const e = report.environment || {}
     const app = e.app || {}
     const upd = e.update || {}
     const dev = e.device || {}
+    const web = e.web || {}
+    const isWeb = logPlatform(report) === "web"
     const fileUrl =
         "https://github.com/" +
         env.LOGS_OWNER +
@@ -301,19 +309,45 @@ function issueBody(report, filePath, env) {
         "| | |",
         "|---|---|",
         "| Quando | " + new Date(report.createdAt).toISOString() + " |",
-        "| App | " + (app.version || "?") + " (" + (app.build || "?") + ") |",
-        "| Update | " +
-            (upd.id || "embedded") +
-            " · " +
-            (upd.channel || "?") +
-            " · runtime " +
-            (upd.runtime || "?") +
-            " |",
-        "| Dispositivo | " +
-            [dev.manufacturer, dev.model].filter(Boolean).join(" ") +
-            " · Android " +
-            (dev.release || dev.osVersion || "?") +
-            " |",
+        ...(isWeb
+            ? [
+                  "| Piattaforma | **PWA (web)**" +
+                      (web.standalone ? " · installata" : " · nel browser") +
+                      " |",
+                  "| Versione | " +
+                      (app.version || "?") +
+                      " · build web " +
+                      (web.build || "?") +
+                      " |",
+                  "| Dispositivo | " +
+                      (web.os || "?") +
+                      " · " +
+                      (web.browser || "?") +
+                      " |",
+                  "| User agent | `" +
+                      String(web.userAgent || "?").replace(/`/g, "'") +
+                      "` |",
+              ]
+            : [
+                  "| Piattaforma | App Android |",
+                  "| App | " +
+                      (app.version || "?") +
+                      " (" +
+                      (app.build || "?") +
+                      ") |",
+                  "| Update | " +
+                      (upd.id || "embedded") +
+                      " · " +
+                      (upd.channel || "?") +
+                      " · runtime " +
+                      (upd.runtime || "?") +
+                      " |",
+                  "| Dispositivo | " +
+                      [dev.manufacturer, dev.model].filter(Boolean).join(" ") +
+                      " · Android " +
+                      (dev.release || dev.osVersion || "?") +
+                      " |",
+              ]),
         "| ID log | `" + report.id + "` |",
         "",
         "**Log completo:** [" + filePath + "](" + fileUrl + ")",
@@ -569,7 +603,7 @@ async function handleLogs(request, env) {
             return json({ ok: true, issue: existing, duplicate: true })
     }
     const title = (
-        "[errore] " +
+        (logPlatform(report) === "web" ? "[errore][web] " : "[errore] ") +
         (report.title && report.title !== report.message
             ? report.title + ": "
             : "") +
@@ -581,7 +615,7 @@ async function handleLogs(request, env) {
         body: JSON.stringify({
             title,
             body: issueBody(report, filePath, env).slice(0, 60000),
-            labels: ["log"],
+            labels: ["log", logPlatform(report) === "web" ? "web" : "android"],
         }),
     })
     if (!issue.ok) {

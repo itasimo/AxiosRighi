@@ -50,20 +50,26 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
         )
     }
 
-    const pickImage = async () => {
-        try {
-            const ImagePicker = await import("expo-image-picker")
-            const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ["images"],
-                quality: 1,
-            })
-            if (result.canceled || !result.assets?.[0]?.uri) return
-            setCustomUri(result.assets[0].uri)
+    // The browser's own file picker: expo-image-picker is a lazy chunk that
+    // crashed in the web build ("Requiring unknown module"). The image stays
+    // in memory as an object URL, nothing is saved.
+    const pickImage = () => {
+        const input = document.createElement("input")
+        input.type = "file"
+        input.accept = "image/*"
+        input.style.display = "none"
+        input.onchange = () => {
+            const file = input.files?.[0]
+            input.remove()
+            if (!file) return
+            if (customUri) URL.revokeObjectURL(customUri)
+            setCustomUri(URL.createObjectURL(file))
             setSelected("custom")
             setApplied(false)
-        } catch (e) {
-            console.warn("pick install icon:", e)
         }
+        // iOS Safari only opens inputs that are in the page.
+        document.body.appendChild(input)
+        input.click()
     }
 
     const apply = async () => {
