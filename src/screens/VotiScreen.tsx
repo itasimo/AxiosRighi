@@ -11,13 +11,22 @@ import {
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
+import { GradeSimulator } from "../components/GradeSimulator"
 import { getColors } from "../constants/colors"
+import {
+    formatAverage,
+    generalAverage,
+    gradeWeight,
+    isGradeEligibleForMedia,
+    parseGrade as parseGradeShared,
+    weightedAverage,
+} from "../utils/grades"
 
 export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
     const { width: windowWidth } = useWindowDimensions()
-    const [voti, setVoti] = useState<any[]>([])
+    const [voti, setVoti] = useState<any[]>(() => ApiService.peek("voti") ?? [])
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
@@ -45,55 +54,12 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const subjects = [
         "Tutti",
-        ...Array.from(new Set(voti.map((v) => v.materia))),
+        ...Array.from(new Set(voti.map((v) => v.materia))).sort((a, b) =>
+            String(a).localeCompare(String(b), "it"),
+        ),
     ]
 
-    const parseGrade = (
-        votoStr: string,
-    ): { score: number; isValid: boolean } => {
-        if (!votoStr) return { score: 0, isValid: false }
-        const clean = votoStr.trim().replace(",", ".")
-
-        const num = parseFloat(clean)
-        if (!isNaN(num) && /^[0-9]+(\.[0-9]+)?$/.test(clean)) {
-            return { score: num, isValid: true }
-        }
-
-        if (clean.endsWith("+")) {
-            const baseNum = parseFloat(clean.substring(0, clean.length - 1))
-            if (!isNaN(baseNum)) return { score: baseNum + 0.25, isValid: true }
-        }
-
-        if (clean.endsWith("-")) {
-            const baseNum = parseFloat(clean.substring(0, clean.length - 1))
-            if (!isNaN(baseNum)) return { score: baseNum - 0.75, isValid: true }
-        }
-
-        return { score: 0, isValid: false }
-    }
-
-    // Un voto "conta" nella media solo se è numerico (quindi "+"/"++" sono
-    // esclusi) e non è marcato come non incidente. peso può arrivare sia
-    // come stringa ("0") sia come numero (0): entrambi i casi vanno gestiti.
-    const isGradeEligibleForMedia = (v: any) => {
-        const rawPeso = v?.peso
-        const pesoIsZero =
-            rawPeso !== null &&
-            rawPeso !== undefined &&
-            String(rawPeso).trim() !== "" &&
-            Number(rawPeso) === 0
-        if (
-            v?.incide === "N" ||
-            v?.incide === false ||
-            v?.valido === "N" ||
-            v?.valido === false ||
-            v?.nonContribuisce === true ||
-            pesoIsZero
-        ) {
-            return false
-        }
-        return parseGrade(v?.voto).isValid
-    }
+    const parseGrade = (votoStr: string) => parseGradeShared(votoStr)
 
     const parseDay = (value?: string): number => {
         if (!value) return 0
@@ -124,28 +90,35 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         return isNaN(parsed) ? 0 : parsed
     }
 
-    const validVoti = voti.filter(isGradeEligibleForMedia)
     const displayedVoti = [
         ...(selectedSubject === "Tutti"
             ? voti
             : voti.filter((v) => v.materia === selectedSubject)),
     ].sort((a, b) => parseDay(b.data) - parseDay(a.data))
 
-    // Calculate weighted average strictly for the selected subject (or overall if 'Tutti')
-    const activeWeightedVoti =
-        selectedSubject === "Tutti"
-            ? validVoti
-            : validVoti.filter((v) => v.materia === selectedSubject)
-    let totalWeightedScore = 0
-    let totalWeight = 0
-    activeWeightedVoti.forEach((v) => {
-        const parsed = parseGrade(v.voto)
-        const weight = parseFloat(v.peso) || 100
-        totalWeightedScore += parsed.score * weight
-        totalWeight += weight
-    })
-    const weightedAverage =
-        totalWeight > 0 ? (totalWeightedScore / totalWeight).toFixed(2) : "N.D."
+    // Per materia: media pesata (Σ voto·peso / Σ peso).
+    // Generale: media delle medie di ogni materia, come in pagella, così una
+    // materia con tanti voti non pesa più delle altre.
+    const subjectStats = weightedAverage(displayedVoti)
+    const averageValue =
+        selectedSubject === "Tutti" ? generalAverage(voti) : subjectStats.value
+    const totalWeightedScore = subjectStats.weightedSum
+    const totalWeight = subjectStats.totalWeight
+
+    // Per-subject totals for the simulator on the general average.
+    const subjectTotals = Array.from(
+        new Set(voti.map((v) => String(v.materia ?? ""))),
+    )
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => {
+            const avg = weightedAverage(voti.filter((v) => v.materia === name))
+            return {
+                name,
+                weightedSum: avg.weightedSum,
+                totalWeight: avg.totalWeight,
+            }
+        })
 
     // Chart data based on selected subject.
     // Include anche i voti che non contano in media (puntini blu).
@@ -153,12 +126,21 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         .filter((v) => parseGrade(v.voto).isValid)
         .sort((a, b) => parseDay(a.data) - parseDay(b.data))
     const chartWidth = Math.max(200, Math.min(320, windowWidth - 72))
-    const chartHeight = 160
+    const chartHeight = 170
+    // Left gutter for the 2-4-6-8-10 axis labels.
+    const PAD_L = 30
+    const PAD_R = 14
+    const PAD_Y = 14
+    const yFor = (score: number) =>
+        chartHeight - PAD_Y - (score / 10) * (chartHeight - 2 * PAD_Y)
     const points = chartVoti.map((v, idx) => {
         const parsed = parseGrade(v.voto)
         const x =
-            (idx / Math.max(chartVoti.length - 1, 1)) * (chartWidth - 40) + 20
-        const y = chartHeight - ((parsed.score / 10) * (chartHeight - 40) + 20)
+            chartVoti.length === 1
+                ? (PAD_L + chartWidth - PAD_R) / 2
+                : PAD_L +
+                  (idx / (chartVoti.length - 1)) * (chartWidth - PAD_L - PAD_R)
+        const y = yFor(parsed.score)
         return {
             x,
             y,
@@ -168,6 +150,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             materia: v.materia,
             tipo: v.tipo,
             data: v.data,
+            commento: v.commento || v.argomento || v.descrizione || "",
         }
     })
     const eligiblePoints = points.filter((p) => p.eligible)
@@ -194,39 +177,9 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
                     Registro Voti
                 </Text>
-                <View
-                    style={[
-                        styles.avgCard,
-                        {
-                            backgroundColor: colors.card,
-                            borderColor: colors.border,
-                        },
-                    ]}
-                >
-                    <Text
-                        style={[
-                            styles.avgLabel,
-                            { color: colors.textSecondary },
-                        ]}
-                    >
-                        {selectedSubject === "Tutti"
-                            ? "MEDIA PESATA GENERALE"
-                            : `MEDIA PESATA (${selectedSubject.toUpperCase()})`}
-                    </Text>
-                    <Text
-                        style={[
-                            styles.avgValue,
-                            Number(weightedAverage) < 6
-                                ? styles.textRed
-                                : styles.textGreen,
-                        ]}
-                    >
-                        {weightedAverage}
-                    </Text>
-                </View>
             </View>
 
-            {/* Subject Selector Pills */}
+            {/* Materie in cima: media, simulatore e grafico seguono la scelta */}
             <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -266,6 +219,67 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     )
                 })}
             </ScrollView>
+
+            <View style={styles.headerBody}>
+                <View
+                    style={[
+                        styles.avgCard,
+                        {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                        },
+                    ]}
+                >
+                    <Text
+                        style={[
+                            styles.avgLabel,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {selectedSubject === "Tutti"
+                            ? "MEDIA GENERALE"
+                            : `MEDIA PESATA (${selectedSubject.toUpperCase()})`}
+                    </Text>
+                    <Text
+                        style={[
+                            styles.avgValue,
+                            averageValue === null
+                                ? { color: colors.textSecondary }
+                                : averageValue < 6
+                                  ? styles.textRed
+                                  : styles.textGreen,
+                        ]}
+                    >
+                        {formatAverage(averageValue)}
+                    </Text>
+                    <Text
+                        style={[
+                            styles.avgHint,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {selectedSubject === "Tutti"
+                            ? "Media delle medie di ogni materia"
+                            : subjectStats.count === 1
+                              ? "1 voto in media"
+                              : subjectStats.count + " voti in media"}
+                    </Text>
+                </View>
+                <GradeSimulator
+                    key={selectedSubject}
+                    weightedSum={totalWeightedScore}
+                    totalWeight={totalWeight}
+                    subjects={
+                        selectedSubject === "Tutti" ? subjectTotals : undefined
+                    }
+                    subjectLabel={
+                        selectedSubject === "Tutti"
+                            ? "Media generale · voti in una materia qualsiasi"
+                            : selectedSubject
+                    }
+                    theme={theme}
+                />
+            </View>
 
             {/* SVG Line Chart with Interactive Tooltip */}
             <View
@@ -321,6 +335,11 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             </Text>{" "}
                             ({selectedPoint.data})
                         </Text>
+                        {selectedPoint.commento ? (
+                            <Text style={styles.tooltipComment}>
+                                {selectedPoint.commento}
+                            </Text>
+                        ) : null}
                     </View>
                 )}
 
@@ -331,24 +350,23 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         style={styles.svg}
                     >
                         {[2, 4, 6, 8, 10].map((mark) => {
-                            const markY =
-                                chartHeight -
-                                ((mark / 10) * (chartHeight - 40) + 20)
+                            const markY = yFor(mark)
                             return (
                                 <React.Fragment key={"mark-" + mark}>
                                     <Line
-                                        x1="20"
+                                        x1={PAD_L - 6}
                                         y1={markY}
-                                        x2={chartWidth - 20}
+                                        x2={chartWidth - PAD_R + 6}
                                         y2={markY}
                                         stroke={colors.border}
                                         strokeDasharray="4 4"
                                     />
                                     <SvgText
-                                        x="2"
-                                        y={markY + 3}
-                                        fontSize="9"
-                                        textAnchor="start"
+                                        x={PAD_L - 10}
+                                        y={markY + 4}
+                                        fontSize="11"
+                                        fontWeight="bold"
+                                        textAnchor="end"
                                         fill={colors.textSecondary}
                                     >
                                         {String(mark)}
@@ -405,7 +423,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 const isEligible = isGradeEligibleForMedia(v)
                 const parsed = parseGrade(v.voto)
                 const badgeText = isEligible
-                    ? `Peso: ${v.peso || 100}%`
+                    ? `Peso: ${gradeWeight(v)}%`
                     : "Non incluso in media"
                 const badgeColor = isEligible
                     ? parsed.score < 6
@@ -423,7 +441,10 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         date={v.data}
                         title={v.tipo + ": " + v.voto}
                         content={
-                            v.commento || v.argomento || v.descrizione || ""
+                            v.commento ||
+                            v.argomento ||
+                            v.descrizione ||
+                            "Nessuna descrizione"
                         }
                         badgeText={badgeText}
                         badgeColor={badgeColor}
@@ -438,8 +459,9 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    header: { padding: 20 },
-    title: { fontSize: 22, fontWeight: "bold", marginBottom: 16 },
+    header: { paddingHorizontal: 20, paddingTop: 20 },
+    headerBody: { paddingHorizontal: 20, paddingBottom: 4 },
+    title: { fontSize: 22, fontWeight: "bold", marginBottom: 12 },
     avgCard: {
         padding: 16,
         borderRadius: 12,
@@ -448,9 +470,10 @@ const styles = StyleSheet.create({
     },
     avgLabel: { fontSize: 11, fontWeight: "bold", letterSpacing: 0.5 },
     avgValue: { fontSize: 32, fontWeight: "900", marginTop: 4 },
+    avgHint: { fontSize: 11, marginTop: 2 },
     textRed: { color: "#EF4444" },
     textGreen: { color: "#10B981" },
-    pillScroll: { paddingHorizontal: 20, marginBottom: 16 },
+    pillScroll: { paddingHorizontal: 20, marginBottom: 14, flexGrow: 0 },
     pill: {
         paddingHorizontal: 14,
         paddingVertical: 8,
@@ -492,4 +515,10 @@ const styles = StyleSheet.create({
         alignSelf: "stretch",
     },
     tooltipText: { color: "#FFFFFF", fontSize: 11, textAlign: "center" },
+    tooltipComment: {
+        color: "#CBD5E1",
+        fontSize: 11,
+        textAlign: "center",
+        marginTop: 4,
+    },
 })

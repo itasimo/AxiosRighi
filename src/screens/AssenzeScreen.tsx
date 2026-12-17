@@ -10,7 +10,7 @@ import {
     Modal,
     Alert,
 } from "react-native"
-import { SkeletonList } from "../components/ui"
+import { SkeletonList, toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
@@ -26,7 +26,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
     { key: "giustificate", label: "Giustificate" },
 ]
 
-// Motivi di giustificazione previsti dalla API (api/index.js giustficaAssenza).
+// Motivi di giustificazione previsti dalla API (api/index.js giustificaAssenza).
 const MOTIVI = [
     "Covid19",
     "Motivi familiari",
@@ -56,8 +56,10 @@ const parseDay = (value?: string): number => {
 export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
-    const [data, setData] = useState<any[]>([])
-    const [loading, setLoading] = useState(true)
+    const [data, setData] = useState<any[]>(
+        () => ApiService.peek("assenze") ?? [],
+    )
+    const [loading, setLoading] = useState(() => !ApiService.peek("assenze"))
     const [refreshing, setRefreshing] = useState(false)
     const [, setError] = useState<string | null>(null)
     const [filter, setFilter] = useState<FilterKey>("tutte")
@@ -157,7 +159,9 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
             setSelected(null)
             Alert.alert("Fatto", "Assenza giustificata correttamente.")
         } catch (e: any) {
-            Alert.alert("Errore", e?.message || "Impossibile giustificare.")
+            // The error dialog (with the log) opens from ApiService; the toast
+            // covers network errors, which don't produce a report.
+            toast.error(e?.message || "Impossibile giustificare.")
         } finally {
             setSubmitting(false)
         }

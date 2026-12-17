@@ -1,3 +1,4 @@
+import { AgendaEdits, effectiveAgenda } from "../services/agendaEdits"
 import { ALL_SECTIONS } from "../constants/sections"
 import { ApiService } from "../services/apiService"
 import { TabelloneService } from "../services/tabelloneService"
@@ -43,49 +44,10 @@ const CHIP_GREEN = "#10B981"
 const CHIP_RED = "#EF4444"
 const CHIP_BLUE = "#3B82F6"
 
-export function parseGrade(votoStr: string): {
-    score: number
-    isValid: boolean
-} {
-    if (!votoStr) return { score: 0, isValid: false }
-    const clean = String(votoStr).trim().replace(",", ".")
-    const num = parseFloat(clean)
-    if (!isNaN(num) && /^[0-9]+([.][0-9]+)?$/.test(clean)) {
-        return { score: num, isValid: true }
-    }
-    if (clean.endsWith("+")) {
-        const base = parseFloat(clean.substring(0, clean.length - 1))
-        if (!isNaN(base)) return { score: base + 0.25, isValid: true }
-    }
-    if (clean.endsWith("-")) {
-        const base = parseFloat(clean.substring(0, clean.length - 1))
-        if (!isNaN(base)) return { score: base - 0.75, isValid: true }
-    }
-    return { score: 0, isValid: false }
-}
+// Same parsing/eligibility as the Voti page.
+import { parseGrade, isGradeEligibleForMedia } from "../utils/grades"
+export { parseGrade, isGradeEligibleForMedia }
 
-// Determines whether a grade counts towards the average. Mirrors the
-// logic used by the Voti page (isGradeEligibleForMedia).
-// NB: peso puo arrivare come stringa ("0") o come numero (0).
-export function isGradeEligibleForMedia(v: Record<string, unknown>): boolean {
-    const rawPeso = v?.peso
-    const pesoIsZero =
-        rawPeso !== null &&
-        rawPeso !== undefined &&
-        String(rawPeso).trim() !== "" &&
-        Number(rawPeso) === 0
-    if (
-        v.incide === "N" ||
-        v.incide === false ||
-        v.valido === "N" ||
-        v.valido === false ||
-        v.nonContribuisce === true ||
-        pesoIsZero
-    ) {
-        return false
-    }
-    return parseGrade(String(v.voto ?? "")).isValid
-}
 export function itemToText(value: unknown): string {
     if (value === null || value === undefined) return ""
     if (typeof value !== "object") return String(value)
@@ -120,10 +82,19 @@ export function itemToText(value: unknown): string {
 
 export async function loadSectionItems(sectionKey: string): Promise<unknown> {
     switch (sectionKey) {
+        // Personal edits from the Compiti screen apply to widgets too.
         case "Compiti":
-            return ApiService.getCompiti()
+            return effectiveAgenda(
+                "compito",
+                await ApiService.getCompiti(),
+                await AgendaEdits.load(),
+            )
         case "Verifiche":
-            return ApiService.getVerifiche()
+            return effectiveAgenda(
+                "verifica",
+                await ApiService.getVerifiche(),
+                await AgendaEdits.load(),
+            )
         case "Voti":
             return ApiService.getVoti()
         case "Comunicazioni":
@@ -297,7 +268,7 @@ function mapSectionCard(
                     ? fieldText(record, "tipo") || "Voto"
                     : fieldText(record, "titolo", "title"),
                 content:
-                    fieldText(record, "argomento", "descrizione", "commento") ||
+                    fieldText(record, "commento", "argomento", "descrizione") ||
                     common.content,
                 ...(voto
                     ? {

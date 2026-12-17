@@ -46,8 +46,10 @@ const startYear = (item: any): number => {
 export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
-    const [data, setData] = useState<any[]>([])
-    const [loading, setLoading] = useState(true)
+    const [data, setData] = useState<any[]>(
+        () => ApiService.peek("curriculum") ?? [],
+    )
+    const [loading, setLoading] = useState(() => !ApiService.peek("curriculum"))
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const colors = getColors(theme)

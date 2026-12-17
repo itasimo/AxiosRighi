@@ -13,14 +13,18 @@ import {
 import { setStringAsync } from "expo-clipboard"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
+import { getColors } from "../constants/colors"
 
 export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
-    const [books, setBooks] = useState<any[]>([])
+    const [books, setBooks] = useState<any[]>(
+        () => ApiService.peek("libri") ?? [],
+    )
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const isDark = theme === "dark"
+    const colors = getColors(theme)
 
     const loadData = async () => {
         try {
@@ -129,7 +133,13 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                   : styles.textDark,
                                           ]}
                                       >
-                                          <AppIcon name="clipboard" size={14} />{" "}
+                                          <AppIcon
+                                              name="clipboard"
+                                              size={14}
+                                              color={
+                                                  isDark ? "#FFFFFF" : "#111827"
+                                              }
+                                          />{" "}
                                           Copia ISBN
                                       </Text>
                                   </TouchableOpacity>
@@ -152,14 +162,23 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                   : styles.textDark,
                                           ]}
                                       >
-                                          <AppIcon name="clipboard" size={14} />{" "}
+                                          <AppIcon
+                                              name="clipboard"
+                                              size={14}
+                                              color={
+                                                  isDark ? "#FFFFFF" : "#111827"
+                                              }
+                                          />{" "}
                                           Copia Titolo
                                       </Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
                                       style={[
                                           styles.smallBtn,
-                                          styles.primaryBtn,
+                                          {
+                                              backgroundColor: colors.accent,
+                                              borderColor: colors.accent,
+                                          },
                                       ]}
                                       onPress={() =>
                                           Linking.openURL(
@@ -171,7 +190,11 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                       }
                                   >
                                       <Text style={styles.primaryBtnText}>
-                                          <AppIcon name="globe" size={14} />{" "}
+                                          <AppIcon
+                                              name="globe"
+                                              size={14}
+                                              color="#FFFFFF"
+                                          />{" "}
                                           Cerca
                                       </Text>
                                   </TouchableOpacity>

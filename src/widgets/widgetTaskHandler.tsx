@@ -225,6 +225,7 @@ async function ensureWidgetLoggedIn(): Promise<boolean> {
 // Fetch fresh data for a widget section and update its stored model.
 async function refreshWidgetData(
     model: StoredAndroidWidgetModel,
+    manual = false,
 ): Promise<StoredAndroidWidgetModel> {
     try {
         // Always follow the globally persisted widget theme, so background
@@ -251,13 +252,18 @@ async function refreshWidgetData(
         if (!loggedIn) return model
         const data = await loadSectionItems(model.sectionKey)
         const cards = sectionCards(model.sectionKey, data, theme)
-        if (cards.length > 0) {
+        // An empty list is a valid result (e.g. all circolari read), so it
+        // replaces the old cards too; the widget shows "Nessun dato".
+        if (cards.length > 0 || Array.isArray(data)) {
             model.cards = cards
             model.updatedAt = Date.now()
         }
     } catch (error) {
         console.warn(
-            "Widget data refresh failed for " + model.sectionKey + ":",
+            "Widget data refresh failed for " +
+                model.sectionKey +
+                (manual ? " (manual)" : "") +
+                ":",
             error,
         )
     }
@@ -319,9 +325,19 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         )
     }
 
-    // Refresh contents from the network so the widget stays up to date even
-    // when the app is not opened (periodic update / manual refresh).
+    // Tap on "Aggiorna": show the busy state right away, then refresh.
     const action = props.widgetAction
+    if (action === "WIDGET_CLICK" && props.clickAction === "REFRESH") {
+        props.renderWidget(<AndroidContentWidget model={model} refreshing />)
+        model = await refreshWidgetData(model, true)
+        await writeWidgetModel(widgetId, model)
+        props.renderWidget(<AndroidContentWidget model={model} />)
+        return
+    }
+
+    // Refresh contents from the network so the widget stays up to date even
+    // when the app is not opened (periodic update every 30 min, the minimum
+    // Android allows for widgets).
     if (
         action === "WIDGET_ADDED" ||
         action === "WIDGET_UPDATE" ||

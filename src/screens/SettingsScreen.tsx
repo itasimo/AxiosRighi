@@ -23,6 +23,8 @@ import {
     UserSettings,
 } from "../services/storage"
 import { ApiService } from "../services/apiService"
+import { ErrorReporter, type ReportMeta } from "../services/diagnostics"
+import { LogContentsNotice } from "../components/ErrorReportDialog"
 import { getColors, ThemeMode, ACCENT_PALETTE } from "../constants/colors"
 import {
     APP_ICONS,
@@ -191,6 +193,31 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
+    const [logAutoSend, setLogAutoSend] = useState(false)
+    const [logReports, setLogReports] = useState<ReportMeta[]>([])
+    const [sendingLogs, setSendingLogs] = useState(false)
+    const [showLogInfo, setShowLogInfo] = useState(false)
+
+    const refreshLogs = async () => {
+        setLogAutoSend(await ErrorReporter.getAutoSend())
+        setLogReports(await ErrorReporter.list())
+    }
+    useEffect(() => {
+        refreshLogs()
+    }, [])
+
+    const sendLogsNow = async () => {
+        setSendingLogs(true)
+        try {
+            await ErrorReporter.queueAll()
+            const left = await ErrorReporter.list()
+            setLogReports(left)
+            if (left.length === 0) toast.success("Log inviati, grazie!")
+            else toast.info("Invio non riuscito: riprovo in automatico")
+        } finally {
+            setSendingLogs(false)
+        }
+    }
     const [syncingCalendar, setSyncingCalendar] = useState(false)
 
     const checkForUpdates = async () => {
@@ -1735,6 +1762,103 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             />
                         </>,
                     )}
+
+                {/* SEGNALAZIONE ERRORI */}
+                {renderCard(
+                    <>
+                        <AppIcon
+                            name="bug"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Segnalazione errori
+                    </>,
+                    <>
+                        <Text
+                            style={[
+                                styles.settingDesc,
+                                { color: colors.textSecondary },
+                            ]}
+                        >
+                            Quando qualcosa va storto l'app salva un log sul
+                            telefono e chiede se inviarlo allo sviluppatore. I
+                            log non inviati vengono eliminati dopo 7 giorni.
+                        </Text>
+                        {renderSwitchRow(
+                            "Invia i log in automatico",
+                            "Invia i log di errore senza chiedere. Se l'invio non riesce, riprova da solo.",
+                            logAutoSend,
+                            async (val) => {
+                                setLogAutoSend(val)
+                                await ErrorReporter.setAutoSend(val)
+                                setLogReports(await ErrorReporter.list())
+                            },
+                        )}
+                        <TouchableOpacity
+                            onPress={() => setShowLogInfo((v) => !v)}
+                            style={{ paddingVertical: 8 }}
+                        >
+                            <Text
+                                style={{
+                                    color: colors.accent,
+                                    fontWeight: "700",
+                                    fontSize: 13,
+                                }}
+                            >
+                                <AppIcon
+                                    name={
+                                        showLogInfo
+                                            ? "caret-down"
+                                            : "caret-right"
+                                    }
+                                    size={12}
+                                    color={colors.accent}
+                                />{" "}
+                                Quali dati contiene un log
+                            </Text>
+                        </TouchableOpacity>
+                        {showLogInfo && <LogContentsNotice theme={theme} />}
+                        <Text
+                            style={[
+                                styles.settingDesc,
+                                { color: colors.textSecondary, marginTop: 8 },
+                            ]}
+                        >
+                            {logReports.length === 0
+                                ? "Nessun log salvato."
+                                : logReports.length === 1
+                                  ? "1 log salvato"
+                                  : logReports.length + " log salvati"}
+                            {logReports.some((r) => r.status === "queued")
+                                ? " · in attesa di invio"
+                                : ""}
+                        </Text>
+                        {logReports.length > 0 && (
+                            <>
+                                <ActionButton
+                                    theme={theme}
+                                    icon="paper-plane"
+                                    label="Invia ora"
+                                    loadingLabel="Invio in corso..."
+                                    loading={sendingLogs}
+                                    onPress={sendLogsNow}
+                                />
+                                <ActionButton
+                                    theme={theme}
+                                    icon="trash"
+                                    variant="secondary"
+                                    label="Elimina log salvati"
+                                    onPress={async () => {
+                                        await ErrorReporter.deleteAll()
+                                        await refreshLogs()
+                                        toast.success("Log eliminati")
+                                    }}
+                                    style={{ marginTop: 8 }}
+                                />
+                            </>
+                        )}
+                    </>,
+                )}
 
                 {/* ACCOUNT & LOGOUT */}
                 {renderCard(

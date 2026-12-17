@@ -13,7 +13,9 @@ import { UniversalCard } from "../components/UniversalCard"
 export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
-    const [documents, setDocuments] = useState<any[]>([])
+    const [documents, setDocuments] = useState<any[]>(
+        () => ApiService.peek("documenti") ?? [],
+    )
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const isDark = theme === "dark"

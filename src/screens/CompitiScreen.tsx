@@ -12,10 +12,29 @@ import {
 } from "react-native"
 import { SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
-import { StorageService } from "../services/storage"
+import {
+    StorageService,
+    compitoKey,
+    isCompitoDoneIn,
+} from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
 import { getSchoolYearRange } from "../utils/schoolYear"
+import {
+    AgendaEditSheet,
+    toDdMmYyyy,
+    type AgendaSheetTarget,
+} from "../components/AgendaEditSheet"
+import {
+    AgendaEdits,
+    agendaDoneItem,
+    agendaKey,
+    agendaLabel,
+    applyAgendaEdits,
+    isAgendaActive,
+    type AgendaEdit,
+    type AgendaKind,
+} from "../services/agendaEdits"
 
 const { width } = Dimensions.get("window")
 
@@ -27,11 +46,18 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [viewMode, setViewMode] = useState<"calendario" | "lista">(
         "calendario",
     )
-    const [initialLoading, setInitialLoading] = useState(true)
-    const [compiti, setCompiti] = useState<any[]>([])
-    const [verifiche, setVerifiche] = useState<any[]>([])
+    const [initialLoading, setInitialLoading] = useState(
+        () => !ApiService.peek("compiti"),
+    )
+    const [compiti, setCompiti] = useState<any[]>(
+        () => ApiService.peek("compiti") ?? [],
+    )
+    const [verifiche, setVerifiche] = useState<any[]>(
+        () => ApiService.peek("verifiche") ?? [],
+    )
     const [doneIds, setDoneIds] = useState<string[]>([])
-    const [localDoneIds, setLocalDoneIds] = useState<string[]>([])
+    const [edits, setEdits] = useState<AgendaEdit[]>([])
+    const [sheet, setSheet] = useState<AgendaSheetTarget | null>(null)
     const [refreshing, setRefreshing] = useState(false)
     const [currentDate, setCurrentDate] = useState(new Date())
     const [selectedDay, setSelectedDay] = useState<number | null>(
@@ -60,7 +86,6 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setCompiti(cData)
             setVerifiche(vData)
             setDoneIds(dIds)
-            setLocalDoneIds(dIds)
             if (settings && settings.defaultCompitiView) {
                 setViewMode(settings.defaultCompitiView)
             }
@@ -73,11 +98,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     useEffect(() => {
         loadData()
+        AgendaEdits.load().then(setEdits)
+        return AgendaEdits.subscribe(setEdits)
     }, [])
-
-    useEffect(() => {
-        setLocalDoneIds(doneIds)
-    }, [doneIds])
 
     const onRefresh = async () => {
         setRefreshing(true)
@@ -85,17 +108,26 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         setRefreshing(false)
     }
 
-    const toggleDone = async (id: string) => {
-        const isCurrentlyDone = localDoneIds.includes(id)
-        const updatedLocal = isCurrentlyDone
-            ? localDoneIds.filter((item) => item !== id)
-            : [...localDoneIds, id]
-        setLocalDoneIds(updatedLocal)
+    // One source of truth for every list: a compito checked in any tier
+    // (mancati, urgenti, futuri) moves straight to "Completati".
+    const isDone = (c: any) => isCompitoDoneIn(doneIds, agendaDoneItem(c))
 
-        setTimeout(async () => {
-            await StorageService.toggleCompitoDone(id)
-            setDoneIds(await StorageService.getCompitiDone())
-        }, 500)
+    const toggleDone = async (item: any) => {
+        const c = agendaDoneItem(item)
+        const key = compitoKey(c)
+        const legacy = c?.id != null ? String(c.id) : null
+        setDoneIds((prev) =>
+            isCompitoDoneIn(prev, c)
+                ? prev.filter(
+                      (item) => String(item) !== key && String(item) !== legacy,
+                  )
+                : [...prev, key],
+        )
+        try {
+            setDoneIds(await StorageService.toggleCompitoDone(c))
+        } catch (e) {
+            console.warn("toggle compito:", e)
+        }
     }
 
     const parseDate = (dStr?: string) => {
@@ -116,54 +148,139 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const todayMs = new Date().setHours(0, 0, 0, 0)
 
-    const activeVerifiche = verifiche
-        .filter((v) => parseDate(v.perGiorno) >= todayMs)
-        .sort((a, b) => {
-            const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
-            if (diff !== 0) return diff
-            return (a.materia || "").localeCompare(b.materia || "")
-        })
+    // Registro data with the personal edits applied. Moved items appear
+    // twice (faded on the old date), cancelled ones stay faded: both are
+    // left out of counts and difficulty via isAgendaActive.
+    const allVerifiche = applyAgendaEdits("verifica", verifiche, edits)
+    const allCompiti = applyAgendaEdits("compito", compiti, edits)
 
-    const pastVerifiche = verifiche
+    const byDateThenSubject = (a: any, b: any) => {
+        const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
+        if (diff !== 0) return diff
+        return (a.materia || "").localeCompare(b.materia || "")
+    }
+    const daysFromToday = (c: any) =>
+        Math.round((parseDate(c.perGiorno) - todayMs) / 86400000)
+    const countActive = (list: any[]) => list.filter(isAgendaActive).length
+
+    const activeVerifiche = allVerifiche
+        .filter((v) => parseDate(v.perGiorno) >= todayMs)
+        .sort(byDateThenSubject)
+
+    const pastVerifiche = allVerifiche
         .filter((v) => parseDate(v.perGiorno) < todayMs)
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
 
-    const mancati = compiti
-        .filter(
-            (c) => parseDate(c.perGiorno) < todayMs && !doneIds.includes(c.id),
-        )
-        .sort((a, b) => {
-            const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
-            if (diff !== 0) return diff
-            return (a.materia || "").localeCompare(b.materia || "")
-        })
-
-    const domani = compiti
-        .filter((c) => {
-            const diff = Math.round(
-                (parseDate(c.perGiorno) - todayMs) / 86400000,
-            )
-            return diff >= 0 && diff <= 1 && !localDoneIds.includes(c.id)
-        })
-        .sort((a, b) => {
-            const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
-            if (diff !== 0) return diff
-            return (a.materia || "").localeCompare(b.materia || "")
-        })
-    const futuri = compiti
+    // A faded compito (moved away / cancelled) stays in its tier while the
+    // date is ahead, then goes to "Completati".
+    const pending = (c: any) => (isAgendaActive(c) ? !isDone(c) : true)
+    const mancati = allCompiti
         .filter(
             (c) =>
-                !localDoneIds.includes(c.id) &&
-                Math.round((parseDate(c.perGiorno) - todayMs) / 86400000) > 1,
+                isAgendaActive(c) &&
+                parseDate(c.perGiorno) < todayMs &&
+                !isDone(c),
         )
-        .sort((a, b) => {
-            const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
-            if (diff !== 0) return diff
-            return (a.materia || "").localeCompare(b.materia || "")
+        .sort(byDateThenSubject)
+
+    const domani = allCompiti
+        .filter((c) => {
+            const diff = daysFromToday(c)
+            return diff >= 0 && diff <= 1 && pending(c)
         })
-    const completatiCompiti = compiti
-        .filter((c) => localDoneIds.includes(c.id))
+        .sort(byDateThenSubject)
+    const futuri = allCompiti
+        .filter((c) => pending(c) && daysFromToday(c) > 1)
+        .sort(byDateThenSubject)
+    const completatiCompiti = allCompiti
+        .filter((c) =>
+            isAgendaActive(c) ? isDone(c) : parseDate(c.perGiorno) < todayMs,
+        )
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
+
+    const subjects = Array.from(
+        new Set(
+            [...compiti, ...verifiche]
+                .map((x) => String(x?.materia ?? "").trim())
+                .filter(Boolean),
+        ),
+    ).sort((a, b) => a.localeCompare(b))
+
+    const openItem = (kind: AgendaKind, item: any) =>
+        setSheet({ type: "item", kind, item })
+
+    // Indicator for edited cards: purple when it is "yours" (moved here or
+    // added), grey for the faded copies.
+    const editIndicator = (item: any) => {
+        const text = agendaLabel(item)
+        if (!text) return undefined
+        return {
+            text,
+            color: isAgendaActive(item) ? "#7C3AED" : "#6B7280",
+        }
+    }
+
+    const renderVerifica = (v: any, past = false) => (
+        <UniversalCard
+            key={agendaKey("verifica", v) + "|" + v._agenda?.status}
+            subject={v.materia}
+            date={v.perGiorno}
+            title={
+                past
+                    ? `Verifica Svolta: ${v.verifica || ""}`
+                    : `VERIFICA: ${v.verifica || "Verifica in programma"}`
+            }
+            content={v.descrizione || v.note || ""}
+            badgeText={past ? "PASSATA" : "VERIFICA"}
+            badgeColor={
+                past || !isAgendaActive(v) ? colors.cardAlt : colors.danger
+            }
+            badgeTextColor={
+                past || !isAgendaActive(v) ? colors.textSecondary : "#FFFFFF"
+            }
+            indicator={editIndicator(v)}
+            muted={!isAgendaActive(v)}
+            onPress={() => openItem("verifica", v)}
+            theme={theme}
+        />
+    )
+
+    const renderCompito = (item: any) => {
+        const active = isAgendaActive(item)
+        return (
+            <UniversalCard
+                key={compitoKey(item) + "|" + item._agenda?.status}
+                subject={item.materia}
+                date={item.perGiorno}
+                content={item.compito}
+                isCompleted={active && isDone(item)}
+                onToggleComplete={active ? () => toggleDone(item) : undefined}
+                indicator={editIndicator(item)}
+                muted={!active}
+                onPress={() => openItem("compito", item)}
+                theme={theme}
+            />
+        )
+    }
+
+    const addButton = (date: string, label: string) => (
+        <TouchableOpacity
+            style={[
+                styles.addBtn,
+                {
+                    borderColor: colors.accent,
+                    backgroundColor: colors.accent + "14",
+                },
+            ]}
+            onPress={() => setSheet({ type: "add", date })}
+            accessibilityLabel={label}
+        >
+            <AppIcon name="plus" size={12} color={colors.accent} />
+            <Text style={[styles.addBtnText, { color: colors.accent }]}>
+                {label}
+            </Text>
+        </TouchableOpacity>
+    )
 
     const handleMonthChange = (offset: number) => {
         // Giorno 1 a mezzogiorno: dal 31 non si salta il mese successivo.
@@ -217,8 +334,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const getItemsForDay = (dayNum: number) => {
         const dayStr = `${dayNum < 10 ? "0" + dayNum : dayNum}/${month + 1 < 10 ? "0" + (month + 1) : month + 1}/${year}`
-        const dayCompiti = compiti.filter((c) => c.perGiorno === dayStr)
-        const dayVerifiche = verifiche.filter((v) => v.perGiorno === dayStr)
+        const dayCompiti = allCompiti.filter((c) => c.perGiorno === dayStr)
+        const dayVerifiche = allVerifiche.filter((v) => v.perGiorno === dayStr)
         return { dayCompiti, dayVerifiche }
     }
 
@@ -288,8 +405,12 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
                             const { dayCompiti, dayVerifiche } =
                                 getItemsForDay(day)
-                            const hasCompiti = dayCompiti.length > 0
-                            const hasVerifiche = dayVerifiche.length > 0
+                            const hasCompiti = countActive(dayCompiti) > 0
+                            const hasVerifiche = countActive(dayVerifiche) > 0
+                            const hasFaded =
+                                dayCompiti.length + dayVerifiche.length >
+                                countActive(dayCompiti) +
+                                    countActive(dayVerifiche)
                             const isSelected = selectedDay === day
 
                             return (
@@ -348,6 +469,18 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 ]}
                                             />
                                         )}
+                                        {hasFaded && (
+                                            <View
+                                                style={[
+                                                    styles.blueDot,
+                                                    {
+                                                        borderWidth: 1,
+                                                        borderColor:
+                                                            colors.textSecondary,
+                                                    },
+                                                ]}
+                                            />
+                                        )}
                                     </View>
                                 </TouchableOpacity>
                             )
@@ -360,11 +493,13 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const { dayCompiti, dayVerifiche } = selectedDay
         ? getItemsForDay(selectedDay)
-        : { dayCompiti: [], dayVerifiche: [] }
+        : { dayCompiti: [] as any[], dayVerifiche: [] as any[] }
     const totalDayTasks = dayCompiti.length + dayVerifiche.length
 
-    const score = dayVerifiche.length * 10 + dayCompiti.length * 2
-    const isEasterEgg = dayVerifiche.length >= 3
+    // Difficulty counts only what is really on that day (no faded cards).
+    const activeDayVerifiche = countActive(dayVerifiche)
+    const score = activeDayVerifiche * 10 + countActive(dayCompiti) * 2
+    const isEasterEgg = activeDayVerifiche >= 3
 
     let dotsCount = 0
     if (score === 0) dotsCount = 0
@@ -522,8 +657,12 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 onPress={handleResetToCurrentMonth}
                             >
                                 <Text style={styles.todayBtnText}>
-                                    <AppIcon name="map-marker" size={14} /> Vai
-                                    a Oggi
+                                    <AppIcon
+                                        name="map-marker"
+                                        size={14}
+                                        color="#FFFFFF"
+                                    />{" "}
+                                    Vai a Oggi
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -577,31 +716,14 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 </View>
                             </View>
 
-                            {dayVerifiche.map((v, idx) => (
-                                <UniversalCard
-                                    key={`v-${idx}`}
-                                    subject={v.materia}
-                                    date={v.perGiorno}
-                                    title={`VERIFICA: ${v.verifica || "Verifica in programma"}`}
-                                    content={v.descrizione || v.note || ""}
-                                    badgeText="VERIFICA"
-                                    badgeColor={colors.danger}
-                                    badgeTextColor="#FFFFFF"
-                                    theme={theme}
-                                />
-                            ))}
+                            {dayVerifiche.map((v) =>
+                                renderVerifica(
+                                    v,
+                                    parseDate(v.perGiorno) < todayMs,
+                                ),
+                            )}
 
-                            {dayCompiti.map((item) => (
-                                <UniversalCard
-                                    key={item.id}
-                                    subject={item.materia}
-                                    date={item.perGiorno}
-                                    content={item.compito}
-                                    isCompleted={localDoneIds.includes(item.id)}
-                                    onToggleComplete={() => toggleDone(item.id)}
-                                    theme={theme}
-                                />
-                            ))}
+                            {dayCompiti.map((item) => renderCompito(item))}
 
                             {totalDayTasks === 0 && (
                                 <Text
@@ -614,10 +736,29 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     giorno.
                                 </Text>
                             )}
+                            {addButton(
+                                toDdMmYyyy(selectedDateObj),
+                                "Aggiungi verifica o compito",
+                            )}
+                            <Text
+                                style={[
+                                    styles.editHint,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                Tocca una verifica o un compito per spostarlo o
+                                annullarlo.
+                            </Text>
                         </View>
                     </View>
                 ) : (
                     <View style={styles.accordionContainer}>
+                        <View style={{ marginBottom: 10 }}>
+                            {addButton(
+                                toDdMmYyyy(new Date()),
+                                "Aggiungi verifica o compito",
+                            )}
+                        </View>
                         {/* 1. Verifiche */}
                         {activeVerifiche.length > 0 &&
                             (() => {
@@ -643,16 +784,16 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 ]}
                                             >
                                                 Verifiche Programmate (
-                                                {activeVerifiche.length}){" "}
+                                                {countActive(activeVerifiche)}){" "}
                                                 {expandedTiers.verifiche ? (
                                                     <AppIcon
-                                                        name="caret-up"
+                                                        name="caret-down"
                                                         size={12}
                                                         color={tc.text}
                                                     />
                                                 ) : (
                                                     <AppIcon
-                                                        name="caret-down"
+                                                        name="caret-right"
                                                         size={12}
                                                         color={tc.text}
                                                     />
@@ -660,23 +801,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.verifiche &&
-                                            activeVerifiche.map((v, idx) => (
-                                                <UniversalCard
-                                                    key={`av-${idx}`}
-                                                    subject={v.materia}
-                                                    date={v.perGiorno}
-                                                    title={`VERIFICA: ${v.verifica || "Verifica"}`}
-                                                    content={
-                                                        v.descrizione ||
-                                                        v.note ||
-                                                        ""
-                                                    }
-                                                    badgeText="VERIFICA"
-                                                    badgeColor={colors.danger}
-                                                    badgeTextColor="#FFFFFF"
-                                                    theme={theme}
-                                                />
-                                            ))}
+                                            activeVerifiche.map((v) =>
+                                                renderVerifica(v),
+                                            )}
                                     </View>
                                 )
                             })()}
@@ -706,16 +833,16 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 ]}
                                             >
                                                 Compiti Mancati (
-                                                {mancati.length}){" "}
+                                                {countActive(mancati)}){" "}
                                                 {expandedTiers.mancati ? (
                                                     <AppIcon
-                                                        name="caret-up"
+                                                        name="caret-down"
                                                         size={12}
                                                         color={tc.text}
                                                     />
                                                 ) : (
                                                     <AppIcon
-                                                        name="caret-down"
+                                                        name="caret-right"
                                                         size={12}
                                                         color={tc.text}
                                                     />
@@ -723,21 +850,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.mancati &&
-                                            mancati.map((item) => (
-                                                <UniversalCard
-                                                    key={item.id}
-                                                    subject={item.materia}
-                                                    date={item.perGiorno}
-                                                    content={item.compito}
-                                                    isCompleted={localDoneIds.includes(
-                                                        item.id,
-                                                    )}
-                                                    onToggleComplete={() =>
-                                                        toggleDone(item.id)
-                                                    }
-                                                    theme={theme}
-                                                />
-                                            ))}
+                                            mancati.map((item) =>
+                                                renderCompito(item),
+                                            )}
                                     </View>
                                 )
                             })()}
@@ -766,17 +881,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Urgenti ({domani.length}
-                                                ){" "}
+                                                Compiti Urgenti (
+                                                {countActive(domani)}){" "}
                                                 {expandedTiers.domani ? (
                                                     <AppIcon
-                                                        name="caret-up"
+                                                        name="caret-down"
                                                         size={12}
                                                         color={tc.text}
                                                     />
                                                 ) : (
                                                     <AppIcon
-                                                        name="caret-down"
+                                                        name="caret-right"
                                                         size={12}
                                                         color={tc.text}
                                                     />
@@ -784,21 +899,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.domani &&
-                                            domani.map((item) => (
-                                                <UniversalCard
-                                                    key={item.id}
-                                                    subject={item.materia}
-                                                    date={item.perGiorno}
-                                                    content={item.compito}
-                                                    isCompleted={localDoneIds.includes(
-                                                        item.id,
-                                                    )}
-                                                    onToggleComplete={() =>
-                                                        toggleDone(item.id)
-                                                    }
-                                                    theme={theme}
-                                                />
-                                            ))}
+                                            domani.map((item) =>
+                                                renderCompito(item),
+                                            )}
                                     </View>
                                 )
                             })()}
@@ -827,16 +930,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Futuri ({futuri.length}){" "}
+                                                Compiti Futuri (
+                                                {countActive(futuri)}){" "}
                                                 {expandedTiers.futuri ? (
                                                     <AppIcon
-                                                        name="caret-up"
+                                                        name="caret-down"
                                                         size={12}
                                                         color={tc.text}
                                                     />
                                                 ) : (
                                                     <AppIcon
-                                                        name="caret-down"
+                                                        name="caret-right"
                                                         size={12}
                                                         color={tc.text}
                                                     />
@@ -844,21 +948,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             </Text>
                                         </TouchableOpacity>
                                         {expandedTiers.futuri &&
-                                            futuri.map((item) => (
-                                                <UniversalCard
-                                                    key={item.id}
-                                                    subject={item.materia}
-                                                    date={item.perGiorno}
-                                                    content={item.compito}
-                                                    isCompleted={localDoneIds.includes(
-                                                        item.id,
-                                                    )}
-                                                    onToggleComplete={() =>
-                                                        toggleDone(item.id)
-                                                    }
-                                                    theme={theme}
-                                                />
-                                            ))}
+                                            futuri.map((item) =>
+                                                renderCompito(item),
+                                            )}
                                     </View>
                                 )
                             })()}
@@ -894,13 +986,13 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 ){" "}
                                                 {expandedTiers.completati ? (
                                                     <AppIcon
-                                                        name="caret-up"
+                                                        name="caret-down"
                                                         size={12}
                                                         color={tc.text}
                                                     />
                                                 ) : (
                                                     <AppIcon
-                                                        name="caret-down"
+                                                        name="caret-right"
                                                         size={12}
                                                         color={tc.text}
                                                     />
@@ -909,49 +1001,11 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         </TouchableOpacity>
                                         {expandedTiers.completati && (
                                             <>
-                                                {pastVerifiche.map((v, idx) => (
-                                                    <UniversalCard
-                                                        key={`pv-${idx}`}
-                                                        subject={v.materia}
-                                                        date={v.perGiorno}
-                                                        title={`Verifica Svolta: ${v.verifica || ""}`}
-                                                        content={
-                                                            v.descrizione || ""
-                                                        }
-                                                        badgeText="PASSATA"
-                                                        badgeColor={
-                                                            colors.cardAlt
-                                                        }
-                                                        badgeTextColor={
-                                                            colors.textSecondary
-                                                        }
-                                                        theme={theme}
-                                                    />
-                                                ))}
-                                                {completatiCompiti.map(
-                                                    (item) => (
-                                                        <UniversalCard
-                                                            key={item.id}
-                                                            subject={
-                                                                item.materia
-                                                            }
-                                                            date={
-                                                                item.perGiorno
-                                                            }
-                                                            content={
-                                                                item.compito
-                                                            }
-                                                            isCompleted={localDoneIds.includes(
-                                                                item.id,
-                                                            )}
-                                                            onToggleComplete={() =>
-                                                                toggleDone(
-                                                                    item.id,
-                                                                )
-                                                            }
-                                                            theme={theme}
-                                                        />
-                                                    ),
+                                                {pastVerifiche.map((v) =>
+                                                    renderVerifica(v, true),
+                                                )}
+                                                {completatiCompiti.map((item) =>
+                                                    renderCompito(item),
                                                 )}
                                             </>
                                         )}
@@ -961,6 +1015,12 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     </View>
                 )}
             </ScrollView>
+            <AgendaEditSheet
+                target={sheet}
+                onClose={() => setSheet(null)}
+                subjects={subjects}
+                theme={theme}
+            />
         </View>
     )
 }
@@ -1048,6 +1108,19 @@ const styles = StyleSheet.create({
     },
     difficultyRow: { flexDirection: "row" },
     emptyText: { fontStyle: "italic", paddingVertical: 10 },
+    addBtn: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        borderWidth: 1,
+        borderStyle: "dashed",
+        borderRadius: 12,
+        paddingVertical: 12,
+        marginTop: 10,
+    },
+    addBtnText: { fontWeight: "700", fontSize: 14 },
+    editHint: { fontSize: 11, textAlign: "center", marginTop: 8 },
     accordionContainer: { paddingHorizontal: 16 },
     tierHeader: {
         padding: 14,

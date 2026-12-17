@@ -6,8 +6,24 @@ workers_dev = true
 # Non-secret configuration. Secrets are set with:
 # wrangler secret put APP_SECRET
 # wrangler secret put GITHUB_PAT
+# Error logs (POST /logs):
+# wrangler secret put LOGS_GITHUB_PAT   (Contents + Issues read/write, logs repo only)
+# wrangler secret put LOG_KEY           (same as expo.extra.logReportKey in app.json)
 
 [vars]
 GITHUB_OWNER = "itasimo"
 GITHUB_REPO = "AxiosRighi"
 APK_ASSET_MATCHER = ".apk"
+# Private repo that receives the error logs.
+LOGS_OWNER = "itasimo"
+LOGS_REPO = "AxiosRighi-logs"
+# Origins of the PWA allowed to use /proxy and /logs (comma separated,
+# "https://*.example.dev" wildcards allowed). Add the domain here later.
+ALLOWED_ORIGINS = "https://axios-righi.ita-simo013.workers.dev"
+
+# Optional: max 10 logs per minute per IP. Needs a recent wrangler; uncomment
+# after `npm i -D wrangler@latest`.
+# [[ratelimits]]
+# name = "LOG_LIMITER"
+# namespace_id = "1001"
+# simple = { limit = 10, period = 60 }

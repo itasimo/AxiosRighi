@@ -190,7 +190,37 @@ function renderWidgetCard(
     )
 }
 
-export function AndroidContentWidget({ model }: AndroidContentWidgetProps) {
+/** "Aggiornato alle 14:32" (or "ieri alle…" / date when older). */
+function updatedLabel(updatedAt: number): string {
+    if (!updatedAt) return ""
+    const d = new Date(updatedAt)
+    const hm =
+        String(d.getHours()).padStart(2, "0") +
+        ":" +
+        String(d.getMinutes()).padStart(2, "0")
+    const now = new Date()
+    const sameDay = (a: Date, b: Date) =>
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate()
+    if (sameDay(d, now)) return "Aggiornato alle " + hm
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    if (sameDay(d, yesterday)) return "Aggiornato ieri alle " + hm
+    return (
+        "Aggiornato il " +
+        String(d.getDate()).padStart(2, "0") +
+        "/" +
+        String(d.getMonth() + 1).padStart(2, "0") +
+        " alle " +
+        hm
+    )
+}
+
+export function AndroidContentWidget({
+    model,
+    refreshing = false,
+}: AndroidContentWidgetProps & { refreshing?: boolean }) {
     const cards =
         model.cards.length > 0
             ? model.cards.slice(0, 30)
@@ -244,6 +274,26 @@ export function AndroidContentWidget({ model }: AndroidContentWidgetProps) {
                         }}
                     />
                 </FlexWidget>
+                <FlexWidget
+                    clickAction="REFRESH"
+                    accessibilityLabel="Aggiorna widget"
+                    style={{
+                        backgroundColor: model.accentColor,
+                        borderRadius: 10,
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                    }}
+                >
+                    <TextWidget
+                        text={refreshing ? "Aggiorno…" : "Aggiorna"}
+                        maxLines={1}
+                        style={{
+                            color: "#FFFFFF",
+                            fontSize: 10,
+                            fontWeight: "bold",
+                        }}
+                    />
+                </FlexWidget>
             </FlexWidget>
             <FlexWidget
                 style={{
@@ -271,7 +321,7 @@ export function AndroidContentWidget({ model }: AndroidContentWidgetProps) {
                 }}
             >
                 <TextWidget
-                    text="Axios Righi"
+                    text={updatedLabel(model.updatedAt) || "Axios Righi"}
                     style={{ color: model.secondaryTextColor, fontSize: 9 }}
                 />
             </FlexWidget>

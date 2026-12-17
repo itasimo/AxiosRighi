@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { getColors, type ThemeMode } from "../constants/colors"
 import { AppIcon } from "./AppIcon"
+import { Logger } from "../services/diagnostics"
 
 // The native driver does not exist on web (it would warn on every animation).
 const NATIVE = Platform.OS !== "web"
@@ -43,6 +44,7 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
     children,
     onPressIn,
     onPressOut,
+    onPress,
     ...rest
 }) => {
     const scale = useRef(new Animated.Value(1)).current
@@ -57,6 +59,20 @@ export const PressableScale: React.FC<PressableScaleProps> = ({
         <AnimatedPressable
             {...rest}
             disabled={disabled}
+            onPress={
+                onPress
+                    ? (e: any) => {
+                          // Taps on labelled buttons go into the error log.
+                          if (rest.accessibilityLabel) {
+                              Logger.log(
+                                  "action",
+                                  "tocco: " + rest.accessibilityLabel,
+                              )
+                          }
+                          onPress(e)
+                      }
+                    : undefined
+            }
             onPressIn={(e: any) => {
                 animate(pressedScale)
                 onPressIn?.(e)

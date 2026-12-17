@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import { Logger } from "./diagnostics"
 import {
     DEFAULT_SECTION_ORDER,
     ALL_SECTIONS,
@@ -6,6 +7,29 @@ import {
     DEFAULT_HOME_SECTIONS,
     ALWAYS_VISIBLE_SECTIONS,
 } from "../constants/sections"
+
+/**
+ * Stable key for a compito. The API id alone is not reliable (it can be
+ * missing or shared by more entries), so it is combined with subject and
+ * due date.
+ */
+export function compitoKey(c: any): string {
+    return [c?.id ?? "", c?.materia ?? "", c?.perGiorno ?? "", c?.compito ?? ""]
+        .map((v) => String(v))
+        .join("|")
+}
+
+/** True if the compito is in the saved list (new key or legacy bare id). */
+export function isCompitoDoneIn(done: string[], c: any): boolean {
+    const key = compitoKey(c)
+    // Legacy entries stored the bare id; only trust them when it exists.
+    const legacy = c?.id != null && c?.id !== "" ? String(c.id) : null
+    return done.some(
+        (item) =>
+            String(item) === key ||
+            (legacy !== null && String(item) === legacy),
+    )
+}
 
 export interface UserSettings {
     sectionOrder: string[]
@@ -20,7 +44,11 @@ export interface UserSettings {
     showQrFab: boolean
     accentColor: string | null
     homeAssenzeOnlyPending: boolean
+    /** Set once the "only pending" default was applied to old installs. */
+    homeAssenzePendingDefault: boolean
     homeOrarioNextDay: boolean
+    /** Set once "oggi" was added to the Home (so removing it sticks). */
+    homeOggiSeen: boolean
     /** Nome app personalizzato (null = nome predefinito). */
     appName: string | null
     /** Icona della scorciatoia: chiave del catalogo, "custom" o null. */
@@ -62,8 +90,10 @@ const DEFAULT_SETTINGS: UserSettings = {
     homeWidgetCount: 3,
     homeShowHeader: true,
     showQrFab: true,
-    homeAssenzeOnlyPending: false,
+    homeAssenzeOnlyPending: true,
+    homeAssenzePendingDefault: true,
     homeOrarioNextDay: false,
+    homeOggiSeen: true,
     accentColor: null,
     appName: null,
     appIconKey: null,
@@ -118,19 +148,22 @@ export const StorageService = {
         )
     },
 
-    async toggleCompitoDone(id: string): Promise<boolean> {
+    /**
+     * Toggles a compito by its compitoKey. Also drops a legacy entry saved
+     * under the bare API id, so un-checking an old compito works.
+     */
+    async toggleCompitoDone(compito: any): Promise<string[]> {
         const current = await this.getCompitiDone()
-        const exists = current.includes(id)
-        const updated = exists
-            ? current.filter((item) => item !== id)
-            : [...current, id]
+        const key = compitoKey(compito)
+        const legacy = compito?.id != null ? String(compito.id) : null
+        const done = isCompitoDoneIn(current, compito)
+        const updated = done
+            ? current.filter(
+                  (item) => String(item) !== key && String(item) !== legacy,
+              )
+            : [...current, key]
         await this.setCompitiDone(updated)
-        return !exists
-    },
-
-    async isCompitoDone(id: string): Promise<boolean> {
-        const current = await this.getCompitiDone()
-        return current.includes(id)
+        return updated
     },
 
     // --- User Settings ---
@@ -155,7 +188,14 @@ export const StorageService = {
                 visibleModules[parsed.defaultLandingTab] !== false
                     ? parsed.defaultLandingTab
                     : DEFAULT_SETTINGS.defaultLandingTab
-            const homeSections = normalizeHomeSections(parsed.homeSections)
+            let homeSections = normalizeHomeSections(parsed.homeSections)
+            // One-time: show the new "Oggi" summary to existing users too.
+            if (
+                parsed.homeOggiSeen !== true &&
+                !homeSections.includes("oggi")
+            ) {
+                homeSections = ["oggi", ...homeSections]
+            }
             const homeWidgetCount = VALID_WIDGET_COUNTS.includes(
                 parsed.homeWidgetCount,
             )
@@ -168,6 +208,7 @@ export const StorageService = {
                 visibleModules,
                 defaultLandingTab: landingTab,
                 homeSections,
+                homeOggiSeen: true,
                 homeWidgetCount,
                 homeShowHeader:
                     typeof parsed.homeShowHeader === "boolean"
@@ -177,10 +218,14 @@ export const StorageService = {
                     typeof parsed.showQrFab === "boolean"
                         ? parsed.showQrFab
                         : DEFAULT_SETTINGS.showQrFab,
+                // One-time: switch existing installs to the new default
+                // (only absences still to justify); later choices are kept.
                 homeAssenzeOnlyPending:
+                    parsed.homeAssenzePendingDefault === true &&
                     typeof parsed.homeAssenzeOnlyPending === "boolean"
                         ? parsed.homeAssenzeOnlyPending
                         : DEFAULT_SETTINGS.homeAssenzeOnlyPending,
+                homeAssenzePendingDefault: true,
                 homeOrarioNextDay:
                     typeof parsed.homeOrarioNextDay === "boolean"
                         ? parsed.homeOrarioNextDay
@@ -212,6 +257,11 @@ export const StorageService = {
     ): Promise<UserSettings> {
         const current = await this.getUserSettings()
         const updated = { ...current, ...settings }
+        Logger.log(
+            "settings",
+            "impostazioni: " + Object.keys(settings).join(", "),
+            settings,
+        )
         await AsyncStorage.setItem(
             STORAGE_KEYS.USER_SETTINGS,
             JSON.stringify(updated),

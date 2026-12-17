@@ -1,10 +1,106 @@
 // Import the compiled API wrapper directly as specified in the directive
-const { AxiosAPI } = require("../../api/index.js")
+const { AxiosAPI, AxiosClient } = require("../../api/index.js")
+import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
+import { DataCache } from "./cache"
+import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
+
+// Log every Axios request/response (decoded) for error reports.
+instrumentAxiosClient(AxiosClient)
 
 let apiInstance: any = null
 let webSessionInitialized = false
 let cachedIdAlunno: string | null = null
+
+// Credentials kept in memory so an expired session (or an app started
+// offline) can log in again on its own.
+let credentials: {
+    codiceFiscale: string
+    username: string
+    password: string
+} | null = null
+let loginInFlight: Promise<any> | null = null
+
+const TIMEOUT_MS = 20000
+
+function withTimeout<T>(promise: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(
+            () => reject(new Error("Timeout: il registro non risponde")),
+            ms,
+        )
+        promise.then(
+            (v) => {
+                clearTimeout(timer)
+                resolve(v)
+            },
+            (e) => {
+                clearTimeout(timer)
+                reject(e)
+            },
+        )
+    })
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Axios answered with an error (bad credentials, expired session...). */
+export function isAxiosError(e: unknown): boolean {
+    return /Axios ha risposto/i.test(String((e as any)?.message ?? e))
+}
+
+async function relogin() {
+    if (!credentials) throw new Error("Sessione non disponibile")
+    if (!loginInFlight) {
+        const { codiceFiscale, username, password } = credentials
+        loginInFlight = ApiService.login(
+            codiceFiscale,
+            username,
+            password,
+        ).finally(() => (loginInFlight = null))
+    }
+    await loginInFlight
+}
+
+/**
+ * Runs a request with a timeout. Logs in first if needed; on failure it
+ * retries once (after logging in again when Axios rejected the session).
+ */
+async function call<T>(fn: (api: any) => Promise<T>): Promise<T> {
+    const api = ApiService.getInstance()
+    if (!api.isLoggedIn) await relogin()
+    try {
+        return await withTimeout(fn(api))
+    } catch (e) {
+        if (isAxiosError(e) && credentials) await relogin()
+        else await delay(600)
+        return await withTimeout(fn(ApiService.getInstance()))
+    }
+}
+
+/**
+ * Logs the outcome and timing of an app-level operation and, if the error
+ * reaches the user, saves an error report and asks to send it.
+ */
+async function tracked<T>(label: string, run: () => Promise<T>): Promise<T> {
+    const t0 = Date.now()
+    try {
+        const result = await run()
+        Logger.log("api", label + " ok " + (Date.now() - t0) + "ms")
+        return result
+    } catch (e) {
+        Logger.log("api", label + " errore " + (Date.now() - t0) + "ms", {
+            error: String((e as any)?.message ?? e),
+        })
+        ErrorReporter.report(e, { context: label, title: label })
+        throw e
+    }
+}
+
+/** Cached, retried request: see DataCache.withCache. */
+function cached<T>(key: string, fn: (api: any) => Promise<T>): Promise<T> {
+    return tracked(key, () => DataCache.withCache(key, () => call(fn)))
+}
 
 async function ensureWebSession(api: any, forceRefresh = false) {
     const session = api?.web?.getSessionProps
@@ -26,6 +122,17 @@ async function ensureWebSession(api: any, forceRefresh = false) {
     }
 }
 
+/** Web-portal request: opens the web session, retries once with a new one. */
+async function webRequest<T>(api: any, fn: () => Promise<T>): Promise<T> {
+    try {
+        await ensureWebSession(api)
+        return await fn()
+    } catch (e) {
+        await ensureWebSession(api, true)
+        return await fn()
+    }
+}
+
 export const ApiService = {
     getInstance() {
         if (!apiInstance) {
@@ -36,17 +143,55 @@ export const ApiService = {
 
     async login(codiceFiscale: string, codiceUtente: string, password: string) {
         const api = this.getInstance()
-        const response = await api.login(codiceFiscale, codiceUtente, password)
-        if (response && response.studente && response.studente.QRCode) {
-            const qrData = JSON.parse(response.studente.QRCode)
-            apiInstance.qrCode = qrData.qr
+        const t0 = Date.now()
+        let response: any
+        try {
+            response = await withTimeout(
+                api.login(codiceFiscale, codiceUtente, password),
+            )
+            Logger.log("api", "login ok " + (Date.now() - t0) + "ms")
+        } catch (e) {
+            // Not reported: wrong credentials are not a bug.
+            Logger.log("api", "login errore " + (Date.now() - t0) + "ms", {
+                error: String((e as any)?.message ?? e),
+            })
+            throw e
         }
+        if (response && response.studente && response.studente.QRCode) {
+            try {
+                const qrData = JSON.parse(response.studente.QRCode)
+                api.qrCode = qrData.qr
+            } catch {}
+        }
+        credentials = { codiceFiscale, username: codiceUtente, password }
         webSessionInitialized = false
+        DataCache.set("profile", {
+            studentInfo: api.studentInfo,
+            qr: api.qrCode ?? null,
+        })
         return response
     },
 
+    /** Remembers credentials without logging in (app started offline). */
+    setCredentials(codiceFiscale: string, username: string, password: string) {
+        credentials = { codiceFiscale, username, password }
+    },
+
+    /** Forgets session, credentials and every cached value. */
+    async logout() {
+        apiInstance = null
+        credentials = null
+        webSessionInitialized = false
+        cachedIdAlunno = null
+        await DataCache.clear()
+        // Logs contain data of this account: don't keep them after logout.
+        await ErrorReporter.deleteAll().catch(() => {})
+        await AgendaEdits.clear().catch(() => {})
+    },
+
     getQRCode() {
-        return apiInstance?.qrCode ? `{"qr":"${apiInstance.qrCode}"}` : null
+        const qr = apiInstance?.qrCode ?? DataCache.peek("profile")?.qr ?? null
+        return qr ? `{"qr":"${qr}"}` : null
     },
 
     isLoggedIn(): boolean {
@@ -54,30 +199,41 @@ export const ApiService = {
     },
 
     getStudentInfo() {
-        return apiInstance ? apiInstance.studentInfo : null
+        return (
+            apiInstance?.studentInfo ??
+            DataCache.peek("profile")?.studentInfo ??
+            null
+        )
+    },
+
+    /** Last saved value of a cached getter (keys: voti, compiti, ...). */
+    peek<T = any>(key: string): T | undefined {
+        return DataCache.peek<T>(key)
     },
 
     async getCompiti() {
-        const api = this.getInstance()
-        const data = await api.get("compiti")
-        return Array.isArray(data) ? data : []
+        return cached("compiti", async (api) => {
+            const data = await api.get("compiti")
+            return Array.isArray(data) ? data : []
+        })
     },
 
     async getVerifiche() {
-        const api = this.getInstance()
-        const data = await api.get("verifiche")
-        return Array.isArray(data) ? data : []
+        return cached("verifiche", async (api) => {
+            const data = await api.get("verifiche")
+            return Array.isArray(data) ? data : []
+        })
     },
 
     async getVoti() {
-        const api = this.getInstance()
-        const data = await api.get("voti")
-        return Array.isArray(data) ? data : []
+        return cached("voti", async (api) => {
+            const data = await api.get("voti")
+            return Array.isArray(data) ? data : []
+        })
     },
 
     async getNote() {
-        const api = this.getInstance()
-        const raw = await api.get("note")
+        const raw: any = await cached("note", (api) => api.get("note"))
         const allNotes: any[] = []
         if (Array.isArray(raw)) {
             for (const q of raw) {
@@ -103,8 +259,7 @@ export const ApiService = {
     },
 
     async getAnnotazioni() {
-        const api = this.getInstance()
-        const raw = await api.get("note")
+        const raw: any = await cached("note", (api) => api.get("note"))
         const allNotes: any[] = []
         if (Array.isArray(raw)) {
             for (const q of raw) {
@@ -128,8 +283,9 @@ export const ApiService = {
     },
 
     async getComunicazioniMobile() {
-        const api = this.getInstance()
-        const data = await api.get("comunicazioni")
+        const data = await cached("comunicazioni", (api) =>
+            api.get("comunicazioni"),
+        )
         const list = Array.isArray(data) ? data : []
         const withAlunno = list.find((item: any) => item?.idAlunno)
         if (withAlunno) cachedIdAlunno = String(withAlunno.idAlunno)
@@ -137,115 +293,107 @@ export const ApiService = {
     },
 
     async markComunicazioneLetta(item: any): Promise<void> {
-        const api = this.getInstance()
         const id = item?.intId ?? item?.id
         const idAlunno = item?.idAlunno ?? cachedIdAlunno
         if (id == null || id === "" || !idAlunno) {
             throw new Error("Missing ids to confirm comunicazione as read")
         }
-        await api.segnaComunicazioneLetta({ id, idAlunno })
+        await tracked("segna circolare letta", () =>
+            call((api) => api.segnaComunicazioneLetta({ id, idAlunno })),
+        )
     },
 
     async getComunicazioniWebArchive() {
-        const api = this.getInstance()
-        try {
-            await ensureWebSession(api)
-            const data = await api.web.get("comunicazioni")
-            return Array.isArray(data) ? data : []
-        } catch (e) {
-            await ensureWebSession(api, true)
-            const data = await api.web.get("comunicazioni")
-            return Array.isArray(data) ? data : []
-        }
+        return cached("comunicazioniArchivio", (api) =>
+            webRequest(api, async () => {
+                const data = await api.web.get("comunicazioni")
+                return Array.isArray(data) ? data : []
+            }),
+        )
     },
 
     async getDocumenti() {
-        const api = this.getInstance()
-        try {
-            await ensureWebSession(api)
-            const data = await api.web.get("documenti")
-            return Array.isArray(data) ? data : []
-        } catch (e) {
-            await ensureWebSession(api, true)
-            const data = await api.web.get("documenti")
-            return Array.isArray(data) ? data : []
-        }
+        return cached("documenti", (api) =>
+            webRequest(api, async () => {
+                const data = await api.web.get("documenti")
+                return Array.isArray(data) ? data : []
+            }),
+        )
     },
 
     async getPagoscuola() {
-        const api = this.getInstance()
-        try {
-            await ensureWebSession(api)
-            return await api.web.get("pagoscuola")
-        } catch (e) {
-            await ensureWebSession(api, true)
-            return await api.web.get("pagoscuola")
-        }
+        return cached("pagoscuola", (api) =>
+            webRequest(api, async () => {
+                const data = await api.web.get("pagoscuola")
+                return data
+            }),
+        )
     },
 
     async getLibri() {
-        const api = this.getInstance()
-        try {
-            await ensureWebSession(api)
-            const data = await api.web.get("libri")
-            return Array.isArray(data) ? data : []
-        } catch (e) {
-            await ensureWebSession(api, true)
-            const data = await api.web.get("libri")
-            return Array.isArray(data) ? data : []
-        }
+        return cached("libri", (api) =>
+            webRequest(api, async () => {
+                const data = await api.web.get("libri")
+                return Array.isArray(data) ? data : []
+            }),
+        )
     },
 
     async getTimelineForDates(dates: Date[]): Promise<any[]> {
-        const api = this.getInstance()
-        const fetchOne = async (date: Date): Promise<any[]> => {
-            const attempt = async () => {
-                await ensureWebSession(api)
+        const day = (d: Date) =>
+            d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
+        const key = "timeline:" + dates.map(day).join(",")
+        const events = await DataCache.withCache(key, () =>
+            call((api) => this.fetchTimeline(api, dates)),
+        )
+        DataCache.prune("timeline:", 14)
+        return events
+    },
+
+    async fetchTimeline(api: any, dates: Date[]): Promise<any[]> {
+        const fetchOne = (date: Date): Promise<any[]> =>
+            webRequest(api, async () => {
                 const res = await api.web.getTimeline(date)
                 return res && Array.isArray(res.eventi) ? res.eventi : []
-            }
-            try {
-                return await attempt()
-            } catch (e) {
-                try {
-                    await ensureWebSession(api, true)
-                    return await attempt()
-                } catch (e2) {
-                    console.warn("Error loading timeline:", e2)
-                    return []
-                }
-            }
+            })
+        const results = await Promise.allSettled(dates.map(fetchOne))
+        const ok = results.filter(
+            (r): r is PromiseFulfilledResult<any[]> => r.status === "fulfilled",
+        )
+        // All failed: throw so the cache serves the last saved copy.
+        if (ok.length === 0 && results.length > 0) {
+            throw (results[0] as PromiseRejectedResult).reason
         }
-        const results = await Promise.all(dates.map(fetchOne))
-        return results.flat()
+        return ok.flatMap((r) => r.value)
     },
 
     async getOrario() {
-        const api = this.getInstance()
-        const data = await api.get("orario")
-        return Array.isArray(data) ? data : []
+        return cached("orario", async (api) => {
+            const data = await api.get("orario")
+            return Array.isArray(data) ? data : []
+        })
     },
 
-    async getAssenze() {
-        const api = this.getInstance()
-        const data = await api.get("assenze")
-        if (!Array.isArray(data)) return []
-        const flat: any[] = []
-        for (const q of data) {
-            if (Array.isArray(q?.assenze)) {
-                for (const a of q.assenze) {
-                    flat.push({ ...a, quadrimestre: q.quadrimestre })
+    async getAssenze(): Promise<any[]> {
+        return cached("assenze", async (api) => {
+            const data = await api.get("assenze")
+            if (!Array.isArray(data)) return []
+            const flat: any[] = []
+            for (const q of data) {
+                if (Array.isArray(q?.assenze)) {
+                    for (const a of q.assenze) {
+                        flat.push({ ...a, quadrimestre: q.quadrimestre })
+                    }
+                } else if (q?.data) {
+                    flat.push(q)
                 }
-            } else if (q?.data) {
-                flat.push(q)
             }
-        }
-        return flat
+            return flat
+        })
     },
 
     async getPermessi() {
-        const api = this.getInstance()
-        const data = await api.get("permessi")
+        const data: any = await cached("permessi", (api) => api.get("permessi"))
         const empty = {
             richiesteDaAutorizzare: [],
             richiesteNonAutorizzate: [],
@@ -270,16 +418,17 @@ export const ApiService = {
     },
 
     async getCurriculum() {
-        const api = this.getInstance()
-        try {
-            await ensureWebSession(api)
-            const data = await api.web.get("curriculum")
-            if (Array.isArray(data) && data.length > 0) return data
-        } catch (e) {
-            console.warn("curriculum web fallback:", e)
-        }
-        const data = await api.get("curriculum")
-        return Array.isArray(data) ? data : []
+        return cached("curriculum", async (api) => {
+            try {
+                await ensureWebSession(api)
+                const data = await api.web.get("curriculum")
+                if (Array.isArray(data) && data.length > 0) return data
+            } catch (e) {
+                console.warn("curriculum web fallback:", e)
+            }
+            const data = await api.get("curriculum")
+            return Array.isArray(data) ? data : []
+        })
     },
 
     async inserisciPermesso(request: {
@@ -289,14 +438,17 @@ export const ApiService = {
         ora?: string
         motivo?: string
     }) {
-        const api = this.getInstance()
-        return await api.inserisciPermesso(request)
+        Logger.log("action", "inserisci permesso", request)
+        return await tracked("inserisci permesso", () =>
+            call((api) => api.inserisciPermesso(request)),
+        )
     },
 
     // --- Classe frequentante dal curriculum (endpoint MOBILE, piu veloce) ---
     async getCurriculumMobile() {
-        const api = this.getInstance()
-        const data = await api.get("curriculum")
+        const data: any = await tracked("curriculum", () =>
+            call((api) => api.get("curriculum")),
+        )
         return Array.isArray(data) ? data : []
     },
 
@@ -343,6 +495,12 @@ export const ApiService = {
     async getOrarioFromSchool() {
         const key = await StorageService.getStudentClass()
         if (!key) return []
+        return DataCache.withCache("orarioScuola", () =>
+            withTimeout(this.fetchSchoolTimetable(key)),
+        )
+    },
+
+    async fetchSchoolTimetable(key: string) {
         const res = await fetch(
             "https://www.iisfalcone-righi.edu.it/portale/orario/orarioStudenti.json",
             { cache: "no-store" } as any,
@@ -390,7 +548,16 @@ export const ApiService = {
 
     // Profilo studente: dati MOBILE + WEB anagrafico uniti.
     async getStudenteProfile() {
+        return DataCache.withCache("studente", async () => {
+            const profile = await this.fetchStudenteProfile()
+            if (!profile) throw new Error("Profilo non disponibile")
+            return profile
+        }).catch(() => null)
+    },
+
+    async fetchStudenteProfile() {
         const api = this.getInstance()
+        if (!api.isLoggedIn) await relogin()
         let mobile: any = null
         try {
             mobile = await api.get("studente")
@@ -416,20 +583,23 @@ export const ApiService = {
 
     // Giustifica un assenza con uno dei motivi previsti.
     async giustificaAssenza(id: string | number, motivo: string): Promise<any> {
-        const api = this.getInstance()
-        return await api.giustficaAssenza(id, motivo)
+        Logger.log("action", "giustifica assenza", { id, motivo })
+        return await tracked("giustifica assenza", () =>
+            call((api) => api.giustificaAssenza(id, motivo)),
+        )
     },
 
-    async getArgomenti() {
-        const api = this.getInstance()
-        const data = await api.get("argomenti")
-        const flat: any[] = []
-        if (Array.isArray(data)) {
-            for (const day of data) {
-                if (Array.isArray(day)) flat.push(...day)
-                else if (day) flat.push(day)
+    async getArgomenti(): Promise<any[]> {
+        return cached("argomenti", async (api) => {
+            const data = await api.get("argomenti")
+            const flat: any[] = []
+            if (Array.isArray(data)) {
+                for (const day of data) {
+                    if (Array.isArray(day)) flat.push(...day)
+                    else if (day) flat.push(day)
+                }
             }
-        }
-        return flat
+            return flat
+        })
     },
 }

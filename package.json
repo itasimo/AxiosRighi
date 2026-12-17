@@ -19,8 +19,10 @@
         "ota": "npx eas-cli update --channel production --platform android --auto",
         "ota:preview": "npx eas-cli update --channel preview --platform android --auto",
         "ota:to": "node scripts/ota-to-runtime.js",
+        "release": "node scripts/release.js",
         "web:build": "expo export -p web --clear && node scripts/pwa-postbuild.js",
-        "web:deploy": "npm run web:build && npx wrangler pages deploy dist"
+        "web:deploy": "npm run web:build && npx wrangler deploy -c wrangler.web.toml",
+        "worker:deploy": "npx wrangler deploy"
     },
     "dependencies": {
         "@expo/vector-icons": "^15.1.1",

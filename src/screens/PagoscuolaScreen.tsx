@@ -303,7 +303,11 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     onPress={() => Linking.openURL(payUrl)}
                                 >
                                     <Text style={styles.payButtonText}>
-                                        <AppIcon name="credit-card" size={14} />{" "}
+                                        <AppIcon
+                                            name="credit-card"
+                                            size={14}
+                                            color="#FFFFFF"
+                                        />{" "}
                                         Paga ora
                                     </Text>
                                 </TouchableOpacity>

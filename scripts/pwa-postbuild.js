@@ -26,7 +26,11 @@ function link(rel, href, sizes) {
     return s + ">"
 }
 
+// Build id: the app compares it with /version.json to update itself.
+const BUILD = new Date().toISOString().replace(/[-:.TZ]/g, "")
+
 const tags = [
+    meta("app-build", BUILD),
     meta("mobile-web-app-capable", "yes"),
     meta("apple-mobile-web-app-capable", "yes"),
     meta("apple-mobile-web-app-status-bar-style", "black-translucent"),
@@ -73,4 +77,8 @@ if (fs.existsSync(publicDir)) {
         if (fs.statSync(src).isFile()) fs.copyFileSync(src, path.join(dist, f))
     })
 }
-console.log("pwa-postbuild: PWA meta tags injected into dist/index.html")
+fs.writeFileSync(
+    path.join(dist, "version.json"),
+    JSON.stringify({ build: BUILD }) + NL,
+)
+console.log("pwa-postbuild: PWA meta tags injected, build " + BUILD)

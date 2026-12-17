@@ -71,7 +71,9 @@
             "eas": {
                 "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
             },
-            "updateManifestUrl": ""
+            "updateManifestUrl": "",
+            "logReportUrl": "https://axios-righi-update-worker.ita-simo013.workers.dev",
+            "logReportKey": "gSzQ-g2raG1NVaFXUXDnql6y"
         },
         "owner": "itasimo"
     }

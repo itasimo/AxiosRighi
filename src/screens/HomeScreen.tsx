@@ -1,3 +1,10 @@
+import {
+    AgendaEdits,
+    agendaDoneItem,
+    agendaLabel,
+    effectiveAgenda,
+    type AgendaEdit,
+} from "../services/agendaEdits"
 import { AppIcon } from "../components/AppIcon"
 import React, { useEffect, useState } from "react"
 import {
@@ -9,15 +16,21 @@ import {
     TouchableOpacity,
     ActivityIndicator,
 } from "react-native"
-import { SkeletonList } from "../components/ui"
+import { PressableScale, SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
-import { StorageService, UserSettings } from "../services/storage"
+import {
+    StorageService,
+    UserSettings,
+    compitoKey,
+    isCompitoDoneIn,
+} from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
 import { WidgetSyncService } from "../services/widgetSync"
 import { getColors } from "../constants/colors"
 import { getSchoolYearRange, clampToSchoolYear } from "../utils/schoolYear"
 import { calcoloIndicator } from "../utils/flags"
 import { getSubjectColor } from "../utils/colorHasher"
+import { formatAverage, generalAverage } from "../utils/grades"
 import {
     HOME_WIDGET_META,
     WIDGET_LINKED_SECTION,
@@ -77,57 +90,34 @@ const parseDateMs = (value?: string): number => {
     return isNaN(parsed) ? 0 : parsed
 }
 
-const parseScore = (value: string): { score: number; valid: boolean } => {
-    if (!value) return { score: 0, valid: false }
-    const clean = value.trim().replace(",", ".")
-    const num = parseFloat(clean)
-    if (!isNaN(num) && /^[0-9]+(\.[0-9]+)?$/.test(clean)) {
-        return { score: num, valid: true }
-    }
-    if (clean.endsWith("+")) {
-        const base = parseFloat(clean.substring(0, clean.length - 1))
-        if (!isNaN(base)) return { score: base + 0.25, valid: true }
-    }
-    if (clean.endsWith("-")) {
-        const base = parseFloat(clean.substring(0, clean.length - 1))
-        if (!isNaN(base)) return { score: base - 0.75, valid: true }
-    }
-    return { score: 0, valid: false }
-}
-
-const isMediaEligible = (v: any): boolean => {
-    // peso può arrivare come stringa ("0") o come numero (0).
-    const rawPeso = v?.peso
-    const pesoIsZero =
-        rawPeso !== null &&
-        rawPeso !== undefined &&
-        String(rawPeso).trim() !== "" &&
-        Number(rawPeso) === 0
-    if (
-        v?.incide === "N" ||
-        v?.incide === false ||
-        v?.valido === "N" ||
-        v?.valido === false ||
-        v?.nonContribuisce === true ||
-        pesoIsZero
-    ) {
-        return false
-    }
-    return parseScore(v?.voto || "").valid
-}
-
 export const HomeScreen: React.FC<{
     theme?: "dark" | "light"
     onNavigate?: (tab: string) => void
 }> = ({ theme = "dark", onNavigate }) => {
     const [settings, setSettings] = useState<UserSettings | null>(null)
-    const [verifiche, setVerifiche] = useState<any[]>([])
-    const [compiti, setCompiti] = useState<any[]>([])
+    const seed = (key: string): any[] => ApiService.peek(key) ?? []
+    const [verificheRaw, setVerifiche] = useState<any[]>(() =>
+        seed("verifiche"),
+    )
+    const [compitiRaw, setCompiti] = useState<any[]>(() => seed("compiti"))
+    const [agendaEdits, setAgendaEdits] = useState<AgendaEdit[]>([])
+    // Personal edits from Compiti (moved, cancelled, added) apply here too.
+    const verifiche = effectiveAgenda("verifica", verificheRaw, agendaEdits)
+    const compiti = effectiveAgenda("compito", compitiRaw, agendaEdits)
+    useEffect(() => {
+        AgendaEdits.load().then(setAgendaEdits)
+        return AgendaEdits.subscribe(setAgendaEdits)
+    }, [])
     const [doneIds, setDoneIds] = useState<string[]>([])
-    const [voti, setVoti] = useState<any[]>([])
-    const [comunicazioni, setComunicazioni] = useState<any[]>([])
-    const [assenze, setAssenze] = useState<any[]>([])
-    const [orario, setOrario] = useState<any[]>([])
+    const [voti, setVoti] = useState<any[]>(() => seed("voti"))
+    const [comunicazioni, setComunicazioni] = useState<any[]>(() =>
+        seed("comunicazioni"),
+    )
+    const [assenze, setAssenze] = useState<any[]>(() => seed("assenze"))
+    const [orario, setOrario] = useState<any[]>(() => {
+        const school = seed("orarioScuola")
+        return school.length > 0 ? school : seed("orario")
+    })
     const [selectedDay, setSelectedDay] = useState<Date>(() =>
         clampToSchoolYear(new Date()),
     )
@@ -176,14 +166,14 @@ export const HomeScreen: React.FC<{
                         .catch((e: any) => console.warn("comunicazioni:", e)),
                 )
             }
-            if (active.has("assenze")) {
+            if (active.has("assenze") || active.has("oggi")) {
                 extras.push(
                     ApiService.getAssenze()
                         .then((data: any[]) => setAssenze(data))
                         .catch((e: any) => console.warn("assenze:", e)),
                 )
             }
-            if (active.has("orario")) {
+            if (active.has("orario") || active.has("oggi")) {
                 extras.push(
                     (async () => {
                         try {
@@ -224,7 +214,12 @@ export const HomeScreen: React.FC<{
         let cancelled = false
         ;(async () => {
             setTimelineLoading(true)
-            const events = await ApiService.getTimelineForDates([selectedDay])
+            let events: any[] = []
+            try {
+                events = await ApiService.getTimelineForDates([selectedDay])
+            } catch (e) {
+                console.warn("timeline:", e)
+            }
             if (cancelled) return
             setTimeline(events)
             setTimelineLoading(false)
@@ -393,7 +388,12 @@ export const HomeScreen: React.FC<{
                         activeOpacity={0.8}
                     >
                         <Text style={styles.todayBtnText}>
-                            <AppIcon name="map-marker" size={14} /> Vai a oggi
+                            <AppIcon
+                                name="map-marker"
+                                size={14}
+                                color="#FFFFFF"
+                            />{" "}
+                            Vai a oggi
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -457,6 +457,11 @@ export const HomeScreen: React.FC<{
                         content={v.verifica || v.descrizione || ""}
                         badgeText="VERIFICA"
                         badgeColor="#EF4444"
+                        indicator={
+                            agendaLabel(v)
+                                ? { text: agendaLabel(v)!, color: "#7C3AED" }
+                                : undefined
+                        }
                         theme={theme}
                     />
                 ))}
@@ -468,7 +473,7 @@ export const HomeScreen: React.FC<{
 
     const renderCompiti = () => {
         const todo = compiti
-            .filter((c: any) => !doneIds.includes(c.id))
+            .filter((c: any) => !isCompitoDoneIn(doneIds, agendaDoneItem(c)))
             .sort(
                 (a: any, b: any) =>
                     parseDateMs(a.perGiorno) - parseDateMs(b.perGiorno),
@@ -478,7 +483,7 @@ export const HomeScreen: React.FC<{
                 {header("compiti")}
                 {todo.slice(0, widgetCount).map((c: any, idx: number) => (
                     <UniversalCard
-                        key={c.id || idx}
+                        key={compitoKey(c) + idx}
                         subject={c.materia}
                         date={c.perGiorno}
                         title={c.compito}
@@ -493,14 +498,8 @@ export const HomeScreen: React.FC<{
     }
 
     const renderVoti = () => {
-        const valid = voti.filter(isMediaEligible)
-        const media =
-            valid.length > 0
-                ? valid.reduce(
-                      (sum: number, v: any) => sum + parseScore(v.voto).score,
-                      0,
-                  ) / valid.length
-                : null
+        // Stessa media generale della pagina Voti.
+        const media = generalAverage(voti)
         // Dal voto piu' recente al piu' vecchio.
         const orderedVoti = [...voti].sort(
             (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
@@ -513,7 +512,7 @@ export const HomeScreen: React.FC<{
                         <Text
                             style={[styles.headerAside, { color: colors.tint }]}
                         >
-                            {"Media " + media.toFixed(1).replace(".", ",")}
+                            {"Media " + formatAverage(media)}
                         </Text>
                     ) : undefined,
                 )}
@@ -525,7 +524,9 @@ export const HomeScreen: React.FC<{
                             subject={v.materia}
                             date={v.data}
                             title={(v.tipo || "Voto") + ": " + v.voto}
-                            content={v.argomento || v.descrizione || ""}
+                            content={
+                                v.commento || v.argomento || v.descrizione || ""
+                            }
                             theme={theme}
                         />
                     ))}
@@ -667,22 +668,206 @@ export const HomeScreen: React.FC<{
         return String(ora) + "-" + fmt(end)
     }
 
+    const lessonsFor = (date: Date): any[] => {
+        const dayName = normDay(
+            date.toLocaleDateString("it-IT", { weekday: "long" }),
+        )
+        const dayEntry = orario.find((o: any) => normDay(o?.giorno) === dayName)
+        if (dayEntry && Array.isArray(dayEntry.orario)) return dayEntry.orario
+        return orario.filter((o: any) => normDay(o?.giorno) === dayName)
+    }
+
+    const lessonEnd = (ora: any, nextOra: any): number => {
+        const start = toMin(ora)
+        return nextOra ? Math.min(toMin(nextOra), start + 60) : start + 55
+    }
+
+    const fmtMin = (mins: number) =>
+        String(Math.floor(mins / 60)).padStart(2, "0") +
+        ":" +
+        String(mins % 60).padStart(2, "0")
+
+    const renderOggi = () => {
+        const now = new Date()
+        const nowMin = now.getHours() * 60 + now.getMinutes()
+
+        // Lezione in corso o prossima.
+        const lessons = lessonsFor(now)
+        let lesson = { value: "Nessuna lezione", sub: "oggi" }
+        if (lessons.length > 0) {
+            lesson = { value: "Lezioni finite", sub: "per oggi" }
+            for (let i = 0; i < lessons.length; i++) {
+                const start = toMin(lessons[i]?.ora)
+                const end = lessonEnd(lessons[i]?.ora, lessons[i + 1]?.ora)
+                if (end <= nowMin) continue
+                const materia = String(lessons[i]?.materia || "Lezione")
+                lesson =
+                    start <= nowMin
+                        ? {
+                              value: materia,
+                              sub: "adesso, fino alle " + fmtMin(end),
+                          }
+                        : {
+                              value: materia,
+                              sub: "prossima, alle " + fmtMin(start),
+                          }
+                break
+            }
+        }
+
+        // Scadenze di domani.
+        const tomorrow = new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate() + 1,
+        ).getTime()
+        const dueTomorrow = (value: any) => parseDateMs(value) === tomorrow
+        const compitiDomani = compiti.filter(
+            (c: any) =>
+                !isCompitoDoneIn(doneIds, agendaDoneItem(c)) &&
+                dueTomorrow(c?.perGiorno),
+        ).length
+        const verificheDomani = verifiche.filter((v: any) =>
+            dueTomorrow(v?.perGiorno),
+        ).length
+        const parts: string[] = []
+        if (verificheDomani > 0) {
+            parts.push(
+                verificheDomani +
+                    (verificheDomani === 1 ? " verifica" : " verifiche"),
+            )
+        }
+        if (compitiDomani > 0) {
+            parts.push(
+                compitiDomani + (compitiDomani === 1 ? " compito" : " compiti"),
+            )
+        }
+
+        // Ultimo voto.
+        const latest = [...voti].sort(
+            (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
+        )[0]
+
+        // Assenze.
+        const daGiustificare = assenze.filter(
+            (a: any) => a?.giustificata !== true,
+        ).length
+        const totaleAssenze = assenze.filter(
+            (a: any) => (a?.tipo || "Assenza") === "Assenza",
+        ).length
+
+        const tiles = [
+            {
+                key: "lezione",
+                icon: "clock-o",
+                label: "Lezione",
+                value: lesson.value,
+                sub: lesson.sub,
+                tab: "Orario",
+                tint: colors.tint,
+            },
+            {
+                key: "domani",
+                icon: "calendar-check-o",
+                label: "Domani",
+                value:
+                    parts.length > 0 ? parts.join(", ") : "Niente in scadenza",
+                sub: parts.length > 0 ? "da preparare" : "goditi la serata",
+                tab: "Compiti",
+                tint: verificheDomani > 0 ? colors.danger : colors.success,
+            },
+            {
+                key: "voto",
+                icon: "star",
+                label: "Ultimo voto",
+                value: latest ? String(latest.voto) : "Nessun voto",
+                sub: latest ? String(latest.materia || "") : "ancora",
+                tab: "Voti",
+                tint: colors.warning,
+            },
+            {
+                key: "assenze",
+                icon: "user-times",
+                label: "Assenze",
+                value:
+                    totaleAssenze === 1
+                        ? "1 assenza"
+                        : totaleAssenze + " assenze",
+                sub:
+                    daGiustificare > 0
+                        ? daGiustificare + " da giustificare"
+                        : "tutto giustificato",
+                tab: "Assenze",
+                tint: daGiustificare > 0 ? colors.danger : colors.success,
+            },
+        ]
+
+        return (
+            <React.Fragment key="oggi">
+                {header("oggi")}
+                <View style={styles.oggiGrid}>
+                    {tiles.map((tile) => (
+                        <PressableScale
+                            key={tile.key}
+                            onPress={() => onNavigate?.(tile.tab)}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                                tile.label + ": " + tile.value + ", " + tile.sub
+                            }
+                            style={[
+                                styles.oggiTile,
+                                {
+                                    backgroundColor: colors.card,
+                                    borderColor: colors.border,
+                                },
+                            ]}
+                        >
+                            <View style={styles.oggiLabelRow}>
+                                <AppIcon
+                                    name={tile.icon}
+                                    size={13}
+                                    color={tile.tint}
+                                />
+                                <Text
+                                    style={[
+                                        styles.oggiLabel,
+                                        { color: colors.textSecondary },
+                                    ]}
+                                >
+                                    {tile.label}
+                                </Text>
+                            </View>
+                            <Text
+                                style={[
+                                    styles.oggiValue,
+                                    { color: colors.textPrimary },
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {tile.value}
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.oggiSub,
+                                    { color: colors.textSecondary },
+                                ]}
+                                numberOfLines={1}
+                            >
+                                {tile.sub}
+                            </Text>
+                        </PressableScale>
+                    ))}
+                </View>
+            </React.Fragment>
+        )
+    }
+
     const renderOrario = () => {
         const nextDay = settings?.homeOrarioNextDay === true
         const target = new Date()
         if (nextDay) target.setDate(target.getDate() + 1)
-        const dayName = normDay(
-            target.toLocaleDateString("it-IT", { weekday: "long" }),
-        )
         const label = nextDay ? "domani" : "oggi"
-
-        let lessons: any[] = []
-        const dayEntry = orario.find((o: any) => normDay(o?.giorno) === dayName)
-        if (dayEntry && Array.isArray(dayEntry.orario)) {
-            lessons = dayEntry.orario
-        } else {
-            lessons = orario.filter((o: any) => normDay(o?.giorno) === dayName)
-        }
+        const lessons = lessonsFor(target)
 
         return (
             <React.Fragment key="orario">
@@ -749,6 +934,7 @@ export const HomeScreen: React.FC<{
     }
 
     const renderers: { [key: string]: () => React.ReactNode } = {
+        oggi: renderOggi,
         timeline: renderTimeline,
         verifiche: renderVerifiche,
         compiti: renderCompiti,
@@ -824,6 +1010,34 @@ export const HomeScreen: React.FC<{
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
+    oggiGrid: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "space-between",
+        paddingHorizontal: 16,
+        marginBottom: 8,
+    },
+    oggiTile: {
+        width: "48.5%",
+        borderRadius: 14,
+        borderWidth: 1,
+        padding: 12,
+        marginBottom: 10,
+    },
+    oggiLabelRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        marginBottom: 6,
+    },
+    oggiLabel: {
+        fontSize: 11,
+        fontWeight: "700",
+        textTransform: "uppercase",
+        letterSpacing: 0.5,
+    },
+    oggiValue: { fontSize: 16, fontWeight: "800" },
+    oggiSub: { fontSize: 12, marginTop: 2 },
     header: {
         flexDirection: "row",
         justifyContent: "space-between",

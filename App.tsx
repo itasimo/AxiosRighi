@@ -10,6 +10,7 @@ import {
     Platform,
     ScrollView,
     TurboModuleRegistry,
+    AppState,
 } from "react-native"
 import * as Updates from "expo-updates"
 import { AuthScreen } from "./src/screens/AuthScreen"
@@ -30,8 +31,11 @@ import { PermessiScreen } from "./src/screens/PermessiScreen"
 import { CurriculumScreen } from "./src/screens/CurriculumScreen"
 import { StudenteScreen } from "./src/screens/StudenteScreen"
 import { ArgomentiScreen } from "./src/screens/ArgomentiScreen"
+import { SearchScreen } from "./src/screens/SearchScreen"
 import { PagellaScreen } from "./src/screens/Stubs"
-import { ApiService } from "./src/services/apiService"
+import { ApiService, isAxiosError } from "./src/services/apiService"
+import { DataCache } from "./src/services/cache"
+import { OfflineBanner } from "./src/components/OfflineBanner"
 import {
     SecureAuthService,
     DEFAULT_CODICE_FISCALE,
@@ -42,11 +46,17 @@ import { WidgetSyncService } from "./src/services/widgetSync"
 import { VisualQRCode } from "./src/components/VisualQRCode"
 import { AppIcon } from "./src/components/AppIcon"
 import { FadeInView, PressableScale, ToastHost } from "./src/components/ui"
+import { ErrorReportDialog } from "./src/components/ErrorReportDialog"
+import {
+    ErrorReporter,
+    Logger,
+    startDiagnostics,
+} from "./src/services/diagnostics"
 
 import { SECTION_META, DEFAULT_SECTION_ORDER } from "./src/constants/sections"
 import { getColors, setAccentColor } from "./src/constants/colors"
 import { isAndroidNative, isExpoGo, isIOSWeb } from "./src/utils/platformEnv"
-import { IOSInstallPrompt } from "./src/components/IOSInstallPrompt"
+import { WebAppBanner } from "./src/components/WebAppBanner"
 import { BuildUpdateModal } from "./src/components/BuildUpdateModal"
 import {
     BuildUpdateService,
@@ -59,6 +69,28 @@ import {
 } from "react-native-safe-area-context"
 
 type Tab = string
+
+// Extra data attached to every error report (see LOG_CONTENTS).
+ErrorReporter.setContextProvider("settings", () =>
+    StorageService.getUserSettings(),
+)
+ErrorReporter.setContextProvider("cache", () => {
+    const all = DataCache.all()
+    const summary: Record<string, any> = {}
+    for (const key of Object.keys(all)) {
+        const value = all[key]
+        const savedAt = DataCache.savedAt(key)
+        summary[key] = {
+            items: Array.isArray(value) ? value.length : typeof value,
+            savedAt: savedAt ? new Date(savedAt).toISOString() : null,
+        }
+    }
+    return { status: DataCache.getStatus(), entries: summary }
+})
+ErrorReporter.setContextProvider("account", () => ({
+    loggedIn: ApiService.isLoggedIn(),
+    classe: ApiService.getStudentInfo()?.classe ?? null,
+}))
 
 function AppInner() {
     // Legge gli inset dal provider se presente, altrimenti fallback a 0
@@ -122,13 +154,33 @@ function AppInner() {
                 if (settings.defaultLandingTab)
                     setCurrentTab(settings.defaultLandingTab as Tab)
 
+                await DataCache.warm()
+                startDiagnostics().catch(() => {})
                 const creds = await SecureAuthService.getCredentials()
                 if (creds.username && creds.password) {
-                    await ApiService.login(
-                        DEFAULT_CODICE_FISCALE,
-                        creds.username,
-                        creds.password,
-                    )
+                    try {
+                        await ApiService.login(
+                            DEFAULT_CODICE_FISCALE,
+                            creds.username,
+                            creds.password,
+                        )
+                    } catch (e) {
+                        // Senza rete: entra comunque con i dati salvati;
+                        // il login verra ripetuto alla prima richiesta.
+                        // Credenziali rifiutate: torna alla schermata login.
+                        if (isAxiosError(e) || !ApiService.peek("profile")) {
+                            throw e
+                        }
+                        ApiService.setCredentials(
+                            DEFAULT_CODICE_FISCALE,
+                            creds.username,
+                            creds.password,
+                        )
+                        setIsAuthenticated(true)
+                        const cachedQr = ApiService.getQRCode()
+                        if (cachedQr) setQrValue(cachedQr)
+                        return
+                    }
                     if (ApiService.isLoggedIn()) {
                         setIsAuthenticated(true)
                         const realQr = ApiService.getQRCode()
@@ -147,27 +199,43 @@ function AppInner() {
     }, [])
 
     // EAS OTA updates run only in native standalone builds, never in Expo Go.
+    // Checked at launch and every time the app comes back to the
+    // foreground: Android often keeps the app alive in the background, so
+    // "opening" it is a resume and a launch-only check would never run.
     useEffect(() => {
         if (!isAndroidNative || isExpoGo || __DEV__ || !Updates.isEnabled) {
             return
         }
-        let cancelled = false
-        ;(async () => {
+        let running = false
+        let lastCheck = 0
+        const check = async (reason: string) => {
+            // One check at a time, at most once a minute.
+            if (running || Date.now() - lastCheck < 60_000) return
+            running = true
+            lastCheck = Date.now()
             try {
                 const update = await Updates.checkForUpdateAsync()
-                if (cancelled) return
+                Logger.log("app", "ota: controllo (" + reason + ")", {
+                    available: update.isAvailable,
+                    current: Updates.updateId,
+                })
                 if (update.isAvailable) {
                     await Updates.fetchUpdateAsync()
-                    if (cancelled) return
+                    Logger.log("app", "ota: scaricato, riavvio")
                     await Updates.reloadAsync()
                 }
-            } catch (e) {
+            } catch (e: any) {
+                Logger.log("app", "ota: errore", String(e?.message ?? e))
                 console.warn("EAS OTA update check failed:", e)
+            } finally {
+                running = false
             }
-        })()
-        return () => {
-            cancelled = true
         }
+        check("avvio")
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state === "active") check("ritorno in app")
+        })
+        return () => sub.remove()
     }, [])
 
     // Controllo nuove build (APK) tramite il worker: mostra il modal
@@ -227,6 +295,10 @@ function AppInner() {
         }
     }
 
+    useEffect(() => {
+        Logger.log("nav", "schermata: " + currentTab)
+    }, [currentTab])
+
     if (isCheckingAuth) return null
 
     if (!isAuthenticated) {
@@ -243,6 +315,7 @@ function AppInner() {
                     }
                     backgroundColor={theme === "light" ? "#FFFFFF" : "#000000"}
                 />
+                <ErrorReportDialog theme={theme} />
                 <AuthScreen
                     onLoginSuccess={async () => {
                         setIsAuthenticated(true)
@@ -298,6 +371,7 @@ function AppInner() {
                         onToggleTheme={toggleTheme}
                         onLogout={async () => {
                             await SecureAuthService.clearCredentials()
+                            await ApiService.logout()
                             setCurrentTab("Home")
                             setIsAuthenticated(false)
                         }}
@@ -322,6 +396,8 @@ function AppInner() {
                 return <PermessiScreen theme={theme} />
             case "Studente":
                 return <StudenteScreen theme={theme} />
+            case "Cerca":
+                return <SearchScreen theme={theme} onNavigate={navigateTo} />
             default:
                 return <HomeScreen theme={theme} onNavigate={navigateTo} />
         }
@@ -398,6 +474,7 @@ function AppInner() {
                 backgroundColor={isDark ? "#000000" : "#FFFFFF"}
             />
 
+            <OfflineBanner theme={theme} />
             <View style={styles.contentView}>
                 {/* key: each tab change replays the entrance animation */}
                 <FadeInView
@@ -467,6 +544,7 @@ function AppInner() {
             </View>
 
             <ToastHost theme={theme} bottomOffset={84} />
+            <ErrorReportDialog theme={theme} />
 
             {/* More Menu Modal with Reordered Altro Categories */}
             <Modal
@@ -496,6 +574,36 @@ function AppInner() {
                         >
                             Menu Altro & Sezioni
                         </Text>
+
+                        <PressableScale
+                            pressedScale={0.98}
+                            onPress={() => {
+                                setCurrentTab("Cerca")
+                                setShowMoreMenu(false)
+                            }}
+                            accessibilityRole="search"
+                            style={[
+                                styles.menuSearch,
+                                {
+                                    backgroundColor: colors.cardAlt,
+                                    borderColor: colors.border,
+                                },
+                            ]}
+                        >
+                            <AppIcon
+                                name="search"
+                                size={15}
+                                color={colors.textSecondary}
+                            />
+                            <Text
+                                style={[
+                                    styles.menuSearchText,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                Cerca nel registro…
+                            </Text>
+                        </PressableScale>
 
                         <ScrollView style={{ maxHeight: 420 }}>
                             {altroTabs.map((tabKey: string) => {
@@ -585,7 +693,7 @@ function AppInner() {
             </Modal>
 
             {/* iOS Safari "Add to Home Screen" hint (renders only on iOS Web) */}
-            {isIOSWeb && <IOSInstallPrompt />}
+            {isIOSWeb && <WebAppBanner />}
 
             <BuildUpdateModal
                 visible={!!buildUpdate}
@@ -650,11 +758,23 @@ const styles = StyleSheet.create({
         paddingTop: 8,
         alignItems: "center",
     },
-    tabItem: { flex: 1, alignItems: "center" },
+    // Fixed height = QR button (52 + 8 margin), so the bar keeps the same
+    // size with or without it and with or without labels.
+    tabItem: {
+        flex: 1,
+        height: 60,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    // Explicit size and radius: a radius larger than the view renders
+    // square on some Android versions.
     tabPill: {
-        paddingHorizontal: 14,
-        paddingVertical: 4,
-        borderRadius: 999,
+        width: 56,
+        height: 30,
+        borderRadius: 15,
+        overflow: "hidden",
+        alignItems: "center",
+        justifyContent: "center",
     },
     tabLabel: { fontSize: 10, color: "#888888", marginTop: 3 },
     qrFabButton: {
@@ -692,6 +812,17 @@ const styles = StyleSheet.create({
         marginBottom: 16,
         textAlign: "center",
     },
+    menuSearch: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        marginBottom: 8,
+    },
+    menuSearchText: { fontSize: 15 },
     menuItem: {
         flexDirection: "row",
         alignItems: "center",
@@ -721,8 +852,10 @@ const styles = StyleSheet.create({
 // Wrapper radice: fornisce gli inset di safe-area (barra di navigazione di
 // sistema / notch) a tutta l'app. Così la bottom bar lascia il margine
 // corretto sia con le gestures che con i tasti di navigazione.
+// On web there is no TurboModuleRegistry: the web SafeAreaProvider works.
 const HAS_SAFE_AREA_NATIVE =
-    TurboModuleRegistry.get("RNCSafeAreaContext") != null
+    Platform.OS === "web" ||
+    TurboModuleRegistry?.get?.("RNCSafeAreaContext") != null
 
 export default function App() {
     if (!HAS_SAFE_AREA_NATIVE) {

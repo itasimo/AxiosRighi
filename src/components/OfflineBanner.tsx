@@ -1,0 +1,78 @@
+// Thin bar shown while the app is showing saved data because the registro
+// could not be reached. It disappears on the next successful request.
+import React, { useEffect, useRef, useState } from "react"
+import { Animated, StyleSheet, Text } from "react-native"
+import { DataCache, type ConnectionStatus } from "../services/cache"
+import { getColors, type ThemeMode } from "../constants/colors"
+import { AppIcon } from "./AppIcon"
+
+export function formatSavedAt(savedAt: number | null): string {
+    if (!savedAt) return ""
+    const d = new Date(savedAt)
+    const time = d.toLocaleTimeString("it-IT", {
+        hour: "2-digit",
+        minute: "2-digit",
+    })
+    if (d.toDateString() === new Date().toDateString()) return "alle " + time
+    const day = d.toLocaleDateString("it-IT", {
+        day: "numeric",
+        month: "short",
+    })
+    return "del " + day + " alle " + time
+}
+
+export const OfflineBanner: React.FC<{ theme?: ThemeMode }> = ({
+    theme = "dark",
+}) => {
+    const colors = getColors(theme)
+    const [status, setStatus] = useState<ConnectionStatus>(
+        DataCache.getStatus(),
+    )
+    const height = useRef(new Animated.Value(status.offline ? 1 : 0)).current
+
+    useEffect(() => DataCache.subscribe(setStatus), [])
+    useEffect(() => {
+        Animated.timing(height, {
+            toValue: status.offline ? 1 : 0,
+            duration: 200,
+            useNativeDriver: false,
+        }).start()
+    }, [status.offline, height])
+
+    return (
+        <Animated.View
+            pointerEvents="none"
+            accessibilityLiveRegion="polite"
+            style={[
+                styles.bar,
+                {
+                    backgroundColor: colors.warning + "26",
+                    borderColor: colors.warning,
+                    maxHeight: height.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, 40],
+                    }),
+                    opacity: height,
+                },
+            ]}
+        >
+            <AppIcon name="wifi" size={13} color={colors.warning} />
+            <Text style={[styles.text, { color: colors.textPrimary }]}>
+                Offline · dati salvati {formatSavedAt(status.savedAt)}
+            </Text>
+        </Animated.View>
+    )
+}
+
+const styles = StyleSheet.create({
+    bar: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        overflow: "hidden",
+        borderBottomWidth: 1,
+        paddingVertical: 6,
+    },
+    text: { fontSize: 12, fontWeight: "600" },
+})

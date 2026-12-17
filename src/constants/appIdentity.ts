@@ -19,54 +19,24 @@ export interface AppIconOption {
 
 export const APP_ICONS: AppIconOption[] = [
     {
-        key: "school",
-        label: "Scuola",
-        image: require("../../assets/icons/school.png"),
+        key: "righi_1",
+        label: "Righi chiaro",
+        image: require("../../assets/icons/righi_1.png"),
     },
     {
-        key: "book",
-        label: "Libro",
-        image: require("../../assets/icons/book.png"),
+        key: "righi_2",
+        label: "Righi speciale",
+        image: require("../../assets/icons/righi_2.png"),
     },
     {
-        key: "pencil",
-        label: "Matita",
-        image: require("../../assets/icons/pencil.png"),
+        key: "righi_3",
+        label: "Righi scuro",
+        image: require("../../assets/icons/righi_3.png"),
     },
     {
-        key: "chart",
-        label: "Grafici",
-        image: require("../../assets/icons/chart.png"),
-    },
-    {
-        key: "calendar",
-        label: "Calendario",
-        image: require("../../assets/icons/calendar.png"),
-    },
-    {
-        key: "graduation",
-        label: "Laurea",
-        image: require("../../assets/icons/graduation.png"),
-    },
-    {
-        key: "star",
-        label: "Stella",
-        image: require("../../assets/icons/star.png"),
-    },
-    {
-        key: "rocket",
-        label: "Razzo",
-        image: require("../../assets/icons/rocket.png"),
-    },
-    {
-        key: "laptop",
-        label: "Computer",
-        image: require("../../assets/icons/laptop.png"),
-    },
-    {
-        key: "bulb",
-        label: "Idea",
-        image: require("../../assets/icons/bulb.png"),
+        key: "righi_4",
+        label: "Righi blu",
+        image: require("../../assets/icons/righi_4.png"),
     },
 ]
 
