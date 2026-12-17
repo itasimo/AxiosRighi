@@ -7,6 +7,101 @@ const KEYS = {
     PASSWORD: "axios_secure_password",
 }
 
+// ------------------------------------------------------------------ web
+// The PWA keeps the password so it opens straight on the Home, like the
+// Android app. It is stored encrypted (AES-GCM) with a key the browser
+// generates once and keeps in IndexedDB as non-extractable: scripts can
+// use it but cannot read it, and the localStorage value alone is useless.
+const WEB_DB = "axios-secure"
+const WEB_STORE = "keys"
+const WEB_PASSWORD = "axios_secure_password_enc"
+
+function openKeyDb(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(WEB_DB, 1)
+        req.onupgradeneeded = () => req.result.createObjectStore(WEB_STORE)
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+    })
+}
+
+async function webKey(create: boolean): Promise<CryptoKey | null> {
+    const db = await openKeyDb()
+    const get = (): Promise<CryptoKey | undefined> =>
+        new Promise((resolve, reject) => {
+            const r = db.transaction(WEB_STORE).objectStore(WEB_STORE).get("k")
+            r.onsuccess = () => resolve(r.result)
+            r.onerror = () => reject(r.error)
+        })
+    let key = await get()
+    if (!key && create) {
+        key = await crypto.subtle.generateKey(
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt", "decrypt"],
+        )
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(WEB_STORE, "readwrite")
+            tx.objectStore(WEB_STORE).put(key, "k")
+            tx.oncomplete = () => resolve()
+            tx.onerror = () => reject(tx.error)
+        })
+    }
+    db.close()
+    return key ?? null
+}
+
+const toB64 = (bytes: Uint8Array) => {
+    let bin = ""
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+    return btoa(bin)
+}
+const fromB64 = (b64: string) =>
+    Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+
+async function saveWebPassword(password: string) {
+    const key = await webKey(true)
+    if (!key) return
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const data = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(password),
+    )
+    localStorage.setItem(
+        WEB_PASSWORD,
+        toB64(iv) + "." + toB64(new Uint8Array(data)),
+    )
+}
+
+async function readWebPassword(): Promise<string | null> {
+    const stored = localStorage.getItem(WEB_PASSWORD)
+    if (!stored) return null
+    const [iv, data] = stored.split(".")
+    const key = await webKey(false)
+    if (!key || !iv || !data) return null
+    const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromB64(iv) },
+        key,
+        fromB64(data),
+    )
+    return new TextDecoder().decode(plain)
+}
+
+async function clearWebPassword() {
+    localStorage.removeItem(WEB_PASSWORD)
+    try {
+        const db = await openKeyDb()
+        await new Promise<void>((resolve) => {
+            const tx = db.transaction(WEB_STORE, "readwrite")
+            tx.objectStore(WEB_STORE).delete("k")
+            tx.oncomplete = () => resolve()
+            tx.onerror = () => resolve()
+        })
+        db.close()
+    } catch {}
+}
+
 // Default school code (constant across student accounts)
 export const DEFAULT_CODICE_FISCALE = "80127350157"
 
@@ -26,7 +121,15 @@ export const SecureAuthService = {
             if (Platform.OS === "web") {
                 localStorage.setItem(KEYS.CODICE_FISCALE, codiceFiscale)
                 localStorage.setItem(KEYS.USERNAME, username)
-                sessionStorage.setItem(KEYS.PASSWORD, password)
+                // Old versions kept it only for the open tab.
+                sessionStorage.removeItem(KEYS.PASSWORD)
+                try {
+                    await saveWebPassword(password)
+                } catch (e) {
+                    // No WebCrypto/IndexedDB: login needed at every opening.
+                    console.warn("web password:", e)
+                    sessionStorage.setItem(KEYS.PASSWORD, password)
+                }
                 return
             }
             await SecureStore.setItemAsync(KEYS.CODICE_FISCALE, codiceFiscale)
@@ -49,7 +152,10 @@ export const SecureAuthService = {
                         localStorage.getItem(KEYS.CODICE_FISCALE) ||
                         DEFAULT_CODICE_FISCALE,
                     username: localStorage.getItem(KEYS.USERNAME) || "",
-                    password: sessionStorage.getItem(KEYS.PASSWORD) || null,
+                    password:
+                        (await readWebPassword().catch(() => null)) ||
+                        sessionStorage.getItem(KEYS.PASSWORD) ||
+                        null,
                 }
             }
             const cf = await SecureStore.getItemAsync(KEYS.CODICE_FISCALE)
@@ -75,6 +181,7 @@ export const SecureAuthService = {
                 localStorage.removeItem(KEYS.CODICE_FISCALE)
                 localStorage.removeItem(KEYS.USERNAME)
                 sessionStorage.removeItem(KEYS.PASSWORD)
+                await clearWebPassword()
                 return
             }
             await SecureStore.deleteItemAsync(KEYS.CODICE_FISCALE)
