@@ -1,5 +1,6 @@
 import { AppIcon } from "../components/AppIcon"
 import { ActionButton, PressableScale, toast } from "../components/ui"
+import { WebInstallIconPicker } from "../components/WebInstallIconPicker"
 import React, { useEffect, useState } from "react"
 import {
     View,
@@ -936,6 +937,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         />
                     </>,
                 )}
+
+                {/* ICONA E NOME PER L'INSTALLAZIONE (solo PWA) */}
+                {Platform.OS === "web" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="download"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Icona e nome dell'app installata
+                        </>,
+                        <WebInstallIconPicker theme={theme} />,
+                    )}
 
                 {/* HOME PAGE */}
                 {renderCard(

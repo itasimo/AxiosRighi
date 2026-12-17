@@ -113,7 +113,10 @@ export function startWebApp() {
         installListeners.forEach((l) => l(false))
     })
 
-    if ("serviceWorker" in navigator && location.protocol === "https:") {
+    if (
+        "serviceWorker" in navigator &&
+        (location.protocol === "https:" || location.hostname === "localhost")
+    ) {
         navigator.serviceWorker.register("/sw.js").catch((e) => {
             console.warn("service worker:", e)
         })

@@ -5,7 +5,7 @@
 // - other files of the site (icons, fonts, manifest): cache, refreshed in
 //   the background.
 // Requests to other hosts (the worker proxy, Axios...) are never cached.
-const CACHE = "axios-righi-web-v1"
+const CACHE = "axios-righi-web-v2"
 
 self.addEventListener("install", () => self.skipWaiting())
 
@@ -55,12 +55,72 @@ async function staleWhileRevalidate(request) {
     return cached || network
 }
 
+// Icon and name chosen for the install (src/services/webInstallIcon.ts):
+// kept only in the page's memory, so they are asked to the open page.
+async function askPage(what) {
+    const clients = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+    })
+    for (const client of clients) {
+        const reply = await new Promise((resolve) => {
+            const channel = new MessageChannel()
+            channel.port1.onmessage = (e) => resolve(e.data)
+            client.postMessage({ type: "install-appearance", what }, [
+                channel.port2,
+            ])
+            setTimeout(() => resolve(null), 1500)
+        })
+        if (reply) return reply
+    }
+    return null
+}
+
+const DEFAULT_ICON = {
+    512: "/icon-512.png",
+    192: "/icon-192.png",
+    180: "/apple-touch-icon.png",
+}
+
+async function installManifest(request) {
+    const custom = await askPage("manifest")
+    if (custom) {
+        return new Response(JSON.stringify(custom), {
+            headers: {
+                "content-type": "application/manifest+json",
+                "cache-control": "no-store",
+            },
+        })
+    }
+    return fetch(request, { cache: "no-store" })
+}
+
+async function installIcon(size) {
+    const blob = await askPage("icon-" + size)
+    if (blob) {
+        return new Response(blob, {
+            headers: { "content-type": "image/png", "cache-control": "no-store" },
+        })
+    }
+    return fetch(DEFAULT_ICON[size] || "/icon-512.png")
+}
+
 self.addEventListener("fetch", (event) => {
     const request = event.request
     if (request.method !== "GET") return
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
     if (url.pathname === "/version.json" || url.pathname === "/sw.js") return
+
+    if (url.pathname === "/manifest.json" && !url.searchParams.has("base")) {
+        event.respondWith(installManifest(request))
+        return
+    }
+    const icon = url.pathname.match(/^\/install-icon-(\d+)\.png$/)
+    if (icon) {
+        event.respondWith(installIcon(icon[1]))
+        return
+    }
 
     if (request.mode === "navigate") {
         event.respondWith(networkFirst(request))
