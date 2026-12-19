@@ -1,11 +1,6 @@
 import React, { useEffect, useState } from "react"
-import {
-    View,
-    Text,
-    StyleSheet,
-    ScrollView,
-    RefreshControl,
-} from "react-native"
+import { View, Text, StyleSheet, ScrollView } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 

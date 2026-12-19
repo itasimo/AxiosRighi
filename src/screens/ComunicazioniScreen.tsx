@@ -6,11 +6,11 @@ import {
     ScrollView,
     TouchableOpacity,
     Modal,
-    RefreshControl,
     Linking,
     ActivityIndicator,
     Platform,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import * as IntentLauncher from "expo-intent-launcher"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"

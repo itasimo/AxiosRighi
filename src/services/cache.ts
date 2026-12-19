@@ -23,7 +23,15 @@ export interface ConnectionStatus {
 }
 
 const memory = new Map<string, Entry>()
+// Same key requested twice at the same time (e.g. two screens mounting):
+// one network request, shared.
+const inflight = new Map<string, Promise<any>>()
 let warmed: Promise<void> | null = null
+// While the user is pulling to refresh, `maxAgeMs` is lowered to this, so
+// an explicit refresh always goes to the network (but not in a burst).
+const USER_REFRESH_MIN_AGE_MS = 30 * 1000
+const USER_REFRESH_WINDOW_MS = 15 * 1000
+let userRefreshUntil = 0
 let status: ConnectionStatus = { offline: false, savedAt: null }
 const listeners = new Set<(s: ConnectionStatus) => void>()
 
@@ -120,23 +128,55 @@ export const DataCache = {
         setStatus({ offline: false, savedAt: null })
     },
 
+    /** Called by pull-to-refresh: the next loads skip `maxAgeMs`. */
+    userRefresh() {
+        userRefreshUntil = Date.now() + USER_REFRESH_WINDOW_MS
+    },
+
     /**
      * Network first; on failure falls back to the saved copy (and flags the
      * app as offline). Throws only when there is nothing saved.
+     * maxAgeMs: if the saved copy is younger than this, it is returned
+     * without any network request (used on the web, where some requests go
+     * through the worker and must be kept to a minimum).
      */
-    async withCache<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+    async withCache<T>(
+        key: string,
+        fetcher: () => Promise<T>,
+        options?: { maxAgeMs?: number },
+    ): Promise<T> {
         await this.warm()
-        try {
-            const data = await fetcher()
-            this.set(key, data)
-            this.markOnline()
-            return data
-        } catch (e) {
+        let maxAge = options?.maxAgeMs ?? 0
+        if (maxAge > 0 && Date.now() < userRefreshUntil) {
+            maxAge = Math.min(maxAge, USER_REFRESH_MIN_AGE_MS)
+        }
+        if (maxAge > 0) {
             const entry = memory.get(key)
-            if (entry === undefined) throw e
-            console.warn("offline, using cache for " + key + ":", e)
-            setStatus({ offline: true, savedAt: entry.savedAt })
-            return entry.data as T
+            if (entry && Date.now() - entry.savedAt < maxAge) {
+                return entry.data as T
+            }
+        }
+        const running = inflight.get(key)
+        if (running) return running as Promise<T>
+        const request = (async () => {
+            try {
+                const data = await fetcher()
+                this.set(key, data)
+                this.markOnline()
+                return data
+            } catch (e) {
+                const entry = memory.get(key)
+                if (entry === undefined) throw e
+                console.warn("offline, using cache for " + key + ":", e)
+                setStatus({ offline: true, savedAt: entry.savedAt })
+                return entry.data as T
+            }
+        })()
+        inflight.set(key, request)
+        try {
+            return await request
+        } finally {
+            inflight.delete(key)
         }
     },
 }

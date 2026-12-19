@@ -1,5 +1,6 @@
 // Import the compiled API wrapper directly as specified in the directive
 const { AxiosAPI, AxiosClient } = require("../../api/index.js")
+import { Platform } from "react-native"
 import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
 import { DataCache } from "./cache"
@@ -98,9 +99,125 @@ async function tracked<T>(label: string, run: () => Promise<T>): Promise<T> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Web (PWA) only. The Axios mobile services are called directly, but the web
+// portal, the school timetable and the tabellone go through the worker,
+// whose free plan has a daily request limit shared by every student. Data
+// that comes through the worker is therefore reused for a while instead of
+// being downloaded again at every screen (pull-to-refresh still reloads it,
+// see DataCache.userRefresh). The native app is not affected.
+const IS_WEB = Platform.OS === "web"
+const MINUTE = 60 * 1000
+const WEB_MAX_AGE_MS: Record<string, number> = {
+    orarioScuola: 6 * 60 * MINUTE, // published by the school, rarely changes
+    comunicazioniArchivio: 5 * MINUTE,
+    documenti: 5 * MINUTE,
+    pagoscuola: 10 * MINUTE,
+    libri: 60 * MINUTE,
+    curriculum: 60 * MINUTE,
+    studente: 60 * MINUTE,
+}
+const WEB_TIMELINE_MAX_AGE_MS = 10 * MINUTE
+
+function webMaxAge(key: string): { maxAgeMs: number } | undefined {
+    if (!IS_WEB) return undefined
+    if (key.startsWith("timeline:"))
+        return { maxAgeMs: WEB_TIMELINE_MAX_AGE_MS }
+    const ms = WEB_MAX_AGE_MS[key]
+    return ms ? { maxAgeMs: ms } : undefined
+}
+
 /** Cached, retried request: see DataCache.withCache. */
 function cached<T>(key: string, fn: (api: any) => Promise<T>): Promise<T> {
-    return tracked(key, () => DataCache.withCache(key, () => call(fn)))
+    return tracked(key, () =>
+        DataCache.withCache(key, () => call(fn), webMaxAge(key)),
+    )
+}
+
+// The web-portal login (toWEBSession) costs several requests through the
+// worker. On the PWA the session is kept across page reloads and reused
+// while it is still alive; if Axios has expired it, webRequest() notices the
+// failure and opens a new one. Stored per account, removed on logout.
+const WEB_SESSION_KEY = "axios_web_session"
+const WEB_SESSION_MAX_IDLE_MS = 10 * MINUTE
+
+function webSessionStore(): Storage | null {
+    try {
+        return IS_WEB && typeof localStorage !== "undefined"
+            ? localStorage
+            : null
+    } catch {
+        return null
+    }
+}
+
+function webSessionOwner(): string {
+    if (!credentials) return ""
+    const text = credentials.codiceFiscale + "|" + credentials.username
+    let h = 0
+    for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0
+    return (h >>> 0).toString(36)
+}
+
+function saveWebSession(api: any) {
+    const store = webSessionStore()
+    const props = api?.web?.getSessionProps
+    const owner = webSessionOwner()
+    if (!store || !owner || !props?.sessionID) return
+    try {
+        store.setItem(
+            WEB_SESSION_KEY,
+            JSON.stringify({
+                owner,
+                at: Date.now(),
+                sessionID: props.sessionID,
+                axToken: props.axToken,
+                redirectUrl: props.redirectUrl,
+            }),
+        )
+    } catch {}
+}
+
+function touchWebSession() {
+    const store = webSessionStore()
+    if (!store) return
+    try {
+        const saved = JSON.parse(store.getItem(WEB_SESSION_KEY) || "null")
+        if (!saved) return
+        saved.at = Date.now()
+        store.setItem(WEB_SESSION_KEY, JSON.stringify(saved))
+    } catch {}
+}
+
+function forgetWebSession() {
+    try {
+        webSessionStore()?.removeItem(WEB_SESSION_KEY)
+    } catch {}
+}
+
+/** Puts a saved, still recent session of this account back into the library. */
+function restoreWebSession(api: any): boolean {
+    const store = webSessionStore()
+    if (!store || !api?.web) return false
+    try {
+        const saved = JSON.parse(store.getItem(WEB_SESSION_KEY) || "null")
+        if (
+            !saved ||
+            saved.owner !== webSessionOwner() ||
+            Date.now() - Number(saved.at || 0) > WEB_SESSION_MAX_IDLE_MS ||
+            !saved.sessionID ||
+            !saved.axToken ||
+            !saved.redirectUrl
+        ) {
+            return false
+        }
+        api.web.sessionID = saved.sessionID
+        api.web.axToken = saved.axToken
+        api.web.redirectUrl = saved.redirectUrl
+        return true
+    } catch {
+        return false
+    }
 }
 
 async function ensureWebSession(api: any, forceRefresh = false) {
@@ -111,13 +228,19 @@ async function ensureWebSession(api: any, forceRefresh = false) {
         session.axToken &&
         session.redirectUrl
     )
+    if (!webSessionInitialized && !forceRefresh && restoreWebSession(api)) {
+        webSessionInitialized = true
+        return
+    }
     if (!webSessionInitialized || !healthy || forceRefresh) {
         try {
             await api.web.toWEBSession(api.codiceFiscale, api.usersession)
             webSessionInitialized = true
+            saveWebSession(api)
         } catch (e) {
             console.warn("Error initializing web session:", e)
             webSessionInitialized = false
+            forgetWebSession()
             throw e
         }
     }
@@ -127,7 +250,9 @@ async function ensureWebSession(api: any, forceRefresh = false) {
 async function webRequest<T>(api: any, fn: () => Promise<T>): Promise<T> {
     try {
         await ensureWebSession(api)
-        return await fn()
+        const result = await fn()
+        touchWebSession()
+        return result
     } catch (e) {
         await ensureWebSession(api, true)
         return await fn()
@@ -183,6 +308,7 @@ export const ApiService = {
         apiInstance = null
         credentials = null
         webSessionInitialized = false
+        forgetWebSession()
         cachedIdAlunno = null
         await DataCache.clear()
         // Logs contain data of this account: don't keep them after logout.
@@ -384,8 +510,10 @@ export const ApiService = {
         const day = (d: Date) =>
             d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
         const key = "timeline:" + dates.map(day).join(",")
-        const events = await DataCache.withCache(key, () =>
-            call((api) => this.fetchTimeline(api, dates)),
+        const events = await DataCache.withCache(
+            key,
+            () => call((api) => this.fetchTimeline(api, dates)),
+            webMaxAge(key),
         )
         DataCache.prune("timeline:", 14)
         return events
@@ -536,8 +664,10 @@ export const ApiService = {
     async getOrarioFromSchool() {
         const key = await StorageService.getStudentClass()
         if (!key) return []
-        return DataCache.withCache("orarioScuola", () =>
-            withTimeout(this.fetchSchoolTimetable(key)),
+        return DataCache.withCache(
+            "orarioScuola",
+            () => withTimeout(this.fetchSchoolTimetable(key)),
+            webMaxAge("orarioScuola"),
         )
     },
 
@@ -589,11 +719,15 @@ export const ApiService = {
 
     // Profilo studente: dati MOBILE + WEB anagrafico uniti.
     async getStudenteProfile() {
-        return DataCache.withCache("studente", async () => {
-            const profile = await this.fetchStudenteProfile()
-            if (!profile) throw new Error("Profilo non disponibile")
-            return profile
-        }).catch(() => null)
+        return DataCache.withCache(
+            "studente",
+            async () => {
+                const profile = await this.fetchStudenteProfile()
+                if (!profile) throw new Error("Profilo non disponibile")
+                return profile
+            },
+            webMaxAge("studente"),
+        ).catch(() => null)
     },
 
     async fetchStudenteProfile() {

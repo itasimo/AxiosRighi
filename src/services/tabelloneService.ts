@@ -4,6 +4,8 @@
 // first loads the /exec page, reads the token that goog.script.init receives
 // (it is empty for anonymous visitors, and the web-app is public), then calls
 // the /callback endpoint like google.script.run does. No cookies are needed.
+import { Platform } from "react-native"
+import { webApiBase } from "./webProxy"
 
 const DEPLOYMENT_BASE =
     "https://script.google.com/macros/s/AKfycbyOOHcTuJ1W5BmGXx3P4g2kBXulVFALwMehEC_TxGUdlNWXh0SD1Lck10Pwz5p4Ke0XDA"
@@ -209,19 +211,48 @@ async function callGetInformazioni(token: string): Promise<any> {
     return parseCallbackResponse(await response.text())
 }
 
+async function loadRawDataNative(): Promise<any> {
+    // Fresh token every time; if the exec page cannot be read we still
+    // try the callback without a token (the web-app is public).
+    let token = ""
+    try {
+        token = await fetchSessionToken()
+    } catch (error) {
+        console.warn("Tabellone: token non disponibile:", error)
+    }
+    return callGetInformazioni(token)
+}
+
+// PWA: the worker loads the tabellone (token + callback) and shares it
+// between every student, so it costs 1 worker request instead of 4. The
+// copy is also kept here for a couple of minutes: switching screens does
+// not ask again.
+const WEB_TTL_MS = 2 * 60 * 1000
+let webMemo: { data: any; at: number } | null = null
+
+async function loadRawDataWeb(): Promise<any> {
+    if (webMemo && Date.now() - webMemo.at < WEB_TTL_MS) return webMemo.data
+    const response = await fetchWithTimeout(webApiBase() + "/api/tabellone", {
+        method: "GET",
+        cache: "no-store",
+    } as RequestInit)
+    if (!response.ok)
+        throw new Error(
+            "Tabellone non disponibile (HTTP " + response.status + ")",
+        )
+    const data = parseCallbackResponse(await response.text())
+    webMemo = { data, at: Date.now() }
+    return data
+}
+
 const asArray = (value: any): any[] => (Array.isArray(value) ? value : [])
 
 export const TabelloneService = {
     async fetchTabellone(): Promise<TabelloneResult> {
-        // Fresh token every time; if the exec page cannot be read we still
-        // try the callback without a token (the web-app is public).
-        let token = ""
-        try {
-            token = await fetchSessionToken()
-        } catch (error) {
-            console.warn("Tabellone: token non disponibile:", error)
-        }
-        const rawData = await callGetInformazioni(token)
+        const rawData =
+            Platform.OS === "web"
+                ? await loadRawDataWeb()
+                : await loadRawDataNative()
 
         const sostituzioni: Sostituzione[] = asArray(rawData.sostituzioni).map(
             formattaSostituzione,

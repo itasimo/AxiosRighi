@@ -4,9 +4,9 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     ActivityIndicator,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList } from "../components/ui"
 
 const NL = String.fromCharCode(10)

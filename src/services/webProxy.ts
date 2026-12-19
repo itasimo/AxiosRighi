@@ -19,12 +19,33 @@ const PROXY_HOSTS = [
 // direct call fails (e.g. if Axios ever drops CORS). This keeps the worker
 // well inside the free plan.
 const DIRECT_FIRST = /^ws[a-z0-9-]*\.axioscloud\.it$/i
-let directBroken = false
+// Direct calls are given up only after several failures in a row while the
+// device is online, and only for a while: a single network blip must not
+// send every Axios call through the worker for the rest of the session.
+const DIRECT_FAILURES_BEFORE_PROXY = 3
+const DIRECT_RETRY_AFTER_MS = 10 * 60 * 1000
+let directFailures = 0
+let directBrokenUntil = 0
 
 const extra: any = Constants.expoConfig?.extra ?? {}
 const WORKER_URL: string = String(
     extra.webProxyUrl || extra.logReportUrl || "",
 ).replace(/\/+$/, "")
+
+/**
+ * Base URL of /proxy and /api/tabellone. The published PWA is served by its
+ * own worker (server/web.js), so they are same-origin: no CORS preflight,
+ * half the worker requests. In local development (localhost) there is no
+ * such worker and the update worker is used instead.
+ */
+export function webApiBase(): string {
+    if (typeof location === "undefined") return WORKER_URL
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)
+    return location.protocol === "https:" && !local ? "" : WORKER_URL
+}
+
+const isOffline = () =>
+    typeof navigator !== "undefined" && navigator.onLine === false
 
 const needsProxy = (url: string) => {
     try {
@@ -93,7 +114,8 @@ function responseHeaders(map: Record<string, string | string[]>) {
 let installed = false
 
 export function installWebProxy() {
-    if (installed || Platform.OS !== "web" || !WORKER_URL) return
+    if (installed || Platform.OS !== "web") return
+    if (!WORKER_URL && webApiBase() !== "") return
     if (typeof globalThis.fetch !== "function") return
     installed = true
     const original = globalThis.fetch.bind(globalThis)
@@ -101,15 +123,25 @@ export function installWebProxy() {
     globalThis.fetch = (async (input: any, init?: any) => {
         const url = typeof input === "string" ? input : String(input?.url ?? "")
         if (!needsProxy(url)) return original(input, init)
-        if (!directBroken && DIRECT_FIRST.test(new URL(url).hostname)) {
+        if (
+            Date.now() >= directBrokenUntil &&
+            DIRECT_FIRST.test(new URL(url).hostname)
+        ) {
             try {
-                return await original(input, init)
+                const direct = await original(input, init)
+                directFailures = 0
+                return direct
             } catch (e: any) {
-                // Aborted by the caller: not a CORS problem.
-                if (e?.name === "AbortError") throw e
-                directBroken = true
+                // Aborted by the caller or no network at all: the proxy
+                // would not help, don't spend a worker request on it.
+                if (e?.name === "AbortError" || isOffline()) throw e
+                directFailures++
+                if (directFailures >= DIRECT_FAILURES_BEFORE_PROXY) {
+                    directFailures = 0
+                    directBrokenUntil = Date.now() + DIRECT_RETRY_AFTER_MS
+                }
                 console.warn(
-                    "Axios diretto non raggiungibile, uso il proxy:",
+                    "Axios diretto non raggiungibile, provo il proxy:",
                     e,
                 )
             }
@@ -123,7 +155,7 @@ export function installWebProxy() {
             ...headersToObject(init?.headers),
         }
         const res = await original(
-            WORKER_URL + "/proxy?u=" + encodeURIComponent(url),
+            webApiBase() + "/proxy?u=" + encodeURIComponent(url),
             {
                 method,
                 body: init?.body,

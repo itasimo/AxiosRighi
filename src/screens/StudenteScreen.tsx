@@ -4,11 +4,11 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     ActivityIndicator,
     TouchableOpacity,
     Linking,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { getColors, ThemeMode } from "../constants/colors"

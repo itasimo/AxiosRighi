@@ -5,11 +5,11 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     Linking,
     TouchableOpacity,
     Alert,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { setStringAsync } from "expo-clipboard"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"

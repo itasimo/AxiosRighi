@@ -4,12 +4,12 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     TouchableOpacity,
     ActivityIndicator,
     Modal,
     Alert,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList, toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"

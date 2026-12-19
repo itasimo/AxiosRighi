@@ -34,6 +34,8 @@
 // ALLOWED_ORIGINS (var) - comma separated origins of the PWA; "*.pages.dev"
 //                         style wildcards allowed
 
+import { handleTabellone, proxyUpstream } from "./proxyCore.js"
+
 const JSON_HEADERS = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -457,13 +459,6 @@ async function findIssueForLog(env, id) {
 }
 
 // Hosts the PWA may reach through /proxy (suffix match).
-const PROXY_HOSTS = [
-    "axioscloud.it",
-    "script.google.com",
-    "script.googleusercontent.com",
-    "iisfalcone-righi.edu.it",
-]
-
 const DEFAULT_ORIGINS =
     "http://localhost:8081,http://localhost:8765,http://localhost:19006"
 
@@ -508,98 +503,12 @@ function withCors(response, request, env) {
     return new Response(response.body, { status: response.status, headers })
 }
 
-const b64encode = (text) => {
-    const bytes = new TextEncoder().encode(text)
-    let bin = ""
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
-    return btoa(bin)
-}
-const b64decode = (b64) => {
-    const bin = atob(b64)
-    const bytes = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-    return new TextDecoder().decode(bytes)
-}
-
 async function handleProxy(request, env, url) {
     const origin = request.headers.get("Origin") || ""
     if (!originAllowed(origin, env)) {
         return json({ error: "origin_not_allowed" }, 403)
     }
-    let target
-    try {
-        target = new URL(url.searchParams.get("u") || "")
-    } catch {
-        return json({ error: "bad_target" }, 400)
-    }
-    const host = target.hostname.toLowerCase()
-    const hostOk = PROXY_HOSTS.some((h) => host === h || host.endsWith("." + h))
-    if (target.protocol !== "https:" || !hostOk) {
-        return json({ error: "host_not_allowed" }, 403)
-    }
-
-    const headers = new Headers()
-    const packed = request.headers.get("X-Proxy-Headers")
-    if (packed) {
-        try {
-            const original = JSON.parse(b64decode(packed))
-            for (const [k, v] of Object.entries(original)) {
-                const name = k.toLowerCase()
-                if (name === "host" || name === "content-length") continue
-                headers.set(k, String(v))
-            }
-        } catch {
-            return json({ error: "bad_headers" }, 400)
-        }
-    }
-    if (!headers.has("content-type") && request.headers.get("content-type")) {
-        headers.set("content-type", request.headers.get("content-type"))
-    }
-
-    const method = request.method
-    const hasBody = method !== "GET" && method !== "HEAD"
-    let upstream
-    try {
-        upstream = await fetch(target.toString(), {
-            method,
-            headers,
-            body: hasBody ? await request.arrayBuffer() : undefined,
-            redirect:
-                request.headers.get("X-Proxy-Redirect") === "manual"
-                    ? "manual"
-                    : "follow",
-        })
-    } catch (e) {
-        return withCors(
-            json({ error: "upstream_failed", detail: String(e) }, 502),
-            request,
-            env,
-        )
-    }
-
-    const responseHeaders = {}
-    for (const [k, v] of upstream.headers) {
-        if (k.toLowerCase() !== "set-cookie") responseHeaders[k] = v
-    }
-    const setCookie =
-        typeof upstream.headers.getSetCookie === "function"
-            ? upstream.headers.getSetCookie()
-            : typeof upstream.headers.getAll === "function"
-              ? upstream.headers.getAll("set-cookie")
-              : []
-    if (setCookie.length) responseHeaders["set-cookie"] = setCookie
-
-    const out = new Headers(corsHeaders(request, env))
-    out.set("x-proxy-status", String(upstream.status))
-    out.set("x-proxy-url", upstream.url || target.toString())
-    out.set(
-        "x-proxy-response-headers",
-        b64encode(JSON.stringify(responseHeaders)),
-    )
-    const type = upstream.headers.get("content-type")
-    if (type) out.set("content-type", type)
-    out.set("cache-control", "no-store")
-    return new Response(upstream.body, { status: 200, headers: out })
+    return proxyUpstream(request, url, corsHeaders(request, env))
 }
 
 async function handleLogs(request, env) {
@@ -721,6 +630,14 @@ export default {
         }
         if (request.method !== "GET") {
             return json({ error: "method_not_allowed" }, 405)
+        }
+        if (url.pathname === "/api/tabellone") {
+            // Normally served same-origin by the PWA's worker (server/web.js);
+            // here for local development.
+            if (!originAllowed(request.headers.get("Origin") || "", env)) {
+                return json({ error: "origin_not_allowed" }, 403)
+            }
+            return handleTabellone(corsHeaders(request, env))
         }
         if (url.pathname === "/api/latest-apk") {
             return handleLatestApk(request, env, url)

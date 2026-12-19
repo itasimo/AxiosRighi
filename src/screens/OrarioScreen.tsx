@@ -4,9 +4,9 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     useWindowDimensions,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { getColors, ThemeMode } from "../constants/colors"

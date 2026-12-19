@@ -1,4 +1,5 @@
 import { Linking, NativeModules, Platform } from "react-native"
+import AsyncStorage from "@react-native-async-storage/async-storage"
 import Constants from "expo-constants"
 import * as Application from "expo-application"
 import * as Updates from "expo-updates"
@@ -47,6 +48,9 @@ const CAN_INSTALL_IN_APP = !!NativeModules.AxiosAppIcon
 
 const skippedKey = (channel: string, version: string) =>
     "buildSkipped_" + channel + "_" + version
+
+const LAUNCH_CHECK_KEY = "@build_update_last_check"
+const LAUNCH_CHECK_EVERY_MS = 12 * 60 * 60 * 1000
 
 const cleanVersion = (v: any) =>
     String(v || "")
@@ -171,8 +175,24 @@ export const BuildUpdateService = {
         return info
     },
 
+    /**
+     * Automatic check at startup: at most once every LAUNCH_CHECK_EVERY_MS,
+     * because every check is a request to the worker (free plan, daily
+     * limit shared by all users). The manual check in Settings is not
+     * limited.
+     */
     async checkOnLaunch(): Promise<BuildUpdateInfo | null> {
-        return this.check()
+        try {
+            const last = Number(
+                (await AsyncStorage.getItem(LAUNCH_CHECK_KEY)) || 0,
+            )
+            if (Date.now() - last < LAUNCH_CHECK_EVERY_MS) return null
+        } catch {}
+        const info = await this.check()
+        AsyncStorage.setItem(LAUNCH_CHECK_KEY, String(Date.now())).catch(
+            () => {},
+        )
+        return info
     },
 
     /**

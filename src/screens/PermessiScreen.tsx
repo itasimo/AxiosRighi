@@ -6,7 +6,6 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     TouchableOpacity,
     ActivityIndicator,
     Modal,
@@ -16,6 +15,7 @@ import {
     Platform,
     Dimensions,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"

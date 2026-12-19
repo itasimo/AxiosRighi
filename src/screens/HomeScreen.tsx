@@ -12,10 +12,10 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     TouchableOpacity,
     ActivityIndicator,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { PressableScale, SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import {

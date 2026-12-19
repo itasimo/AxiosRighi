@@ -4,10 +4,10 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     ActivityIndicator,
     TouchableOpacity,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList } from "../components/ui"
 import { TabelloneService, Sostituzione } from "../services/tabelloneService"
 import { ApiService } from "../services/apiService"

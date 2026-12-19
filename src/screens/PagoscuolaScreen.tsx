@@ -5,11 +5,11 @@ import {
     Text,
     StyleSheet,
     ScrollView,
-    RefreshControl,
     Linking,
     TouchableOpacity,
     Modal,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 

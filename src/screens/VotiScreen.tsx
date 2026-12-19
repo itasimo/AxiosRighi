@@ -5,9 +5,9 @@ import {
     StyleSheet,
     ScrollView,
     TouchableOpacity,
-    RefreshControl,
     useWindowDimensions,
 } from "react-native"
+import { RefreshControl } from "../components/RefreshControl"
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
