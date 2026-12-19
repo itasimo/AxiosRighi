@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -64,10 +66,48 @@ object AppShortcuts {
         return IconCompat.createWithAdaptiveBitmap(out)
     }
 
+    // MainActivity lives in the source namespace whatever the applicationId
+    // (com.axios.righi or com.axiositalia.re.family for the FCM flavour).
+    private const val MAIN_ACTIVITY = "com.axios.righi.MainActivity"
+
+    /** Intent that opens the app; the system one always resolves correctly. */
+    fun launchIntent(context: Context): Intent =
+        context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            ?: Intent(Intent.ACTION_MAIN).apply {
+                setClassName(context.packageName, MAIN_ACTIVITY)
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
+    /**
+     * Pinned shortcuts keep the intent they were created with. Older builds
+     * stored packageName + ".MainActivity", which does not exist in the FCM
+     * flavour ("Unable to launch shortcut"), and re-pinning the same id
+     * reuses the stored shortcut. Rewrite the intent of every pinned
+     * shortcut (label and icon are left untouched) and make sure they are
+     * enabled.
+     */
+    fun healPinnedShortcuts(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        try {
+            val manager = context.getSystemService(ShortcutManager::class.java) ?: return
+            val pinned = manager.pinnedShortcuts
+            if (pinned.isEmpty()) return
+            val launch = launchIntent(context)
+            manager.enableShortcuts(pinned.map { it.id })
+            manager.updateShortcuts(
+                pinned.map { ShortcutInfo.Builder(context, it.id).setIntent(launch).build() },
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     /** Re-enables MainActivity if an old build (expo-dynamic-icons) disabled it. */
     fun repair(context: Context) {
+        healPinnedShortcuts(context)
         try {
-            val main = ComponentName(context.packageName, context.packageName + ".MainActivity")
+            val main = ComponentName(context.packageName, MAIN_ACTIVITY)
             val pm = context.packageManager
             if (pm.getComponentEnabledSetting(main) != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT) {
                 pm.setComponentEnabledSetting(
@@ -107,26 +147,19 @@ class AppIconModule(
                 promise.reject("PIN_UNSUPPORTED", "Il launcher non supporta le scorciatoie.")
                 return
             }
-            // The MainActivity class lives in the source namespace
-            // (com.axios.righi.MainActivity) regardless of the build's
-            // applicationId, so packageName + ".MainActivity" is wrong for
-            // the FCM flavour (com.axiositalia.re.family) and the launcher
-            // reports "Unable to launch shortcut". Use the system-provided
-            // launch intent, which always resolves to the right component.
-            val launch = reactContext.packageManager
-                .getLaunchIntentForPackage(reactContext.packageName)
-                ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                ?: Intent(Intent.ACTION_MAIN).apply {
-                    setClassName(reactContext.packageName, "com.axios.righi.MainActivity")
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
+            val launch = AppShortcuts.launchIntent(reactContext)
             val shortcut = ShortcutInfoCompat.Builder(reactContext, id)
                 .setShortLabel(label.take(24).ifBlank { "Axios" })
                 .setLongLabel(label.ifBlank { "Axios" })
                 .setIcon(AppShortcuts.buildIcon(imagePath, fullBleed))
                 .setIntent(launch)
                 .build()
+            // Same id as an existing pinned shortcut (same name + image): the
+            // launcher re-pins the stored one, so refresh its intent/icon first.
+            try {
+                ShortcutManagerCompat.updateShortcuts(reactContext, listOf(shortcut))
+            } catch (_: Exception) {
+            }
             promise.resolve(ShortcutManagerCompat.requestPinShortcut(reactContext, shortcut, null))
         } catch (error: Exception) {
             promise.reject("PIN_FAILED", error.message, error)

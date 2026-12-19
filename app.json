@@ -2,7 +2,7 @@
     "expo": {
         "name": "Registro Axios Righi",
         "slug": "axios-righi",
-        "version": "1.0.9",
+        "version": "1.0.10",
         "runtimeVersion": "1.0.7",
         "updates": {
             "enabled": true,
@@ -13,10 +13,7 @@
                 "expo-channel-name": "production"
             }
         },
-        "platforms": [
-            "android",
-            "web"
-        ],
+        "platforms": ["android", "web"],
         "orientation": "default",
         "icon": "./assets/icon.png",
         "userInterfaceStyle": "dark",
