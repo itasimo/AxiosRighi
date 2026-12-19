@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 // Local Android release build (no EAS account needed).
 //
-//   npm run apk          -> builds the release APK
+//   npm run apk          -> builds the release APK (MCS, channel production)
 //   npm run apk:check    -> only checks that JDK 17 and the Android SDK exist
+//
+// Gradle properties are passed through, e.g.:
+//   npm run apk -- -PpushTransport=fcm                       (build FCM)
+//   npm run apk -- -PupdatesChannel=preview                  (test build)
+//   npm run apk -- -PpushTransport=fcm -PupdatesChannel=preview
 //
 // JAVA_HOME / ANDROID_HOME do not need to be set: common install folders
 // are searched automatically. Output:
@@ -102,7 +107,12 @@ if (CHECK_ONLY) {
 
 console.log("\nBuild release (qualche minuto)...")
 const gradlew = path.join(ANDROID, IS_WIN ? "gradlew.bat" : "gradlew")
-const gradleArgs = [":app:assembleRelease", "--console=plain"]
+const gradleArgs = [
+    ":app:assembleRelease",
+    "--console=plain",
+    // -PpushTransport=mcs|fcm, -PupdatesChannel=production|preview
+    ...process.argv.slice(2).filter((a) => /^-P[A-Za-z]+=[\w.-]+$/.test(a)),
+]
 // .bat files need cmd.exe on Windows.
 const result = spawnSync(
     IS_WIN ? "cmd.exe" : gradlew,
