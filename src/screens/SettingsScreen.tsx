@@ -32,6 +32,7 @@ import {
     DEFAULT_APP_NAME,
     MAX_APP_NAME_LENGTH,
 } from "../constants/appIdentity"
+import { ICON_DATA_URIS } from "../constants/iconData"
 import { AppShortcutService, CUSTOM_ICON_KEY } from "../services/appShortcut"
 import {
     CURRENT_BUILD_CODE,
@@ -191,31 +192,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         },
         ...APP_ICONS,
     ]
+    // In release l'Image non rende source da require()/expo-asset: uso i
+    // data URI base64 (ICON_DATA_URIS) che vengono resi sempre.
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
-    // In release l'Image non rende la source diretta da require: come per le
-    // scorciatoie (appShortcut.ts) si risolve l'asset in un localUri.
-    const [iconUris, setIconUris] = useState<Record<string, string>>({})
-    useEffect(() => {
-        if (Platform.OS !== "android") return
-        let alive = true
-        ;(async () => {
-            const { Asset } = await import("expo-asset")
-            const out: Record<string, string> = {}
-            for (const ic of iconChoices) {
-                try {
-                    const a = Asset.fromModule(ic.image)
-                    await a.downloadAsync()
-                    const u = a.localUri || a.uri
-                    if (u) out[ic.key ?? "default"] = u
-                } catch {}
-            }
-            if (alive) setIconUris(out)
-        })()
-        return () => {
-            alive = false
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
     const [logAutoSend, setLogAutoSend] = useState(false)
@@ -862,12 +841,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                             >
                                                 <Image
                                                     source={
-                                                        iconUris[
+                                                        ICON_DATA_URIS[
                                                             icon.key ??
                                                                 "default"
                                                         ]
                                                             ? {
-                                                                  uri: iconUris[
+                                                                  uri: ICON_DATA_URIS[
                                                                       icon.key ??
                                                                           "default"
                                                                   ],

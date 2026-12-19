@@ -107,11 +107,20 @@ class AppIconModule(
                 promise.reject("PIN_UNSUPPORTED", "Il launcher non supporta le scorciatoie.")
                 return
             }
-            val launch = Intent(Intent.ACTION_MAIN).apply {
-                setClassName(reactContext.packageName, reactContext.packageName + ".MainActivity")
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            // The MainActivity class lives in the source namespace
+            // (com.axios.righi.MainActivity) regardless of the build's
+            // applicationId, so packageName + ".MainActivity" is wrong for
+            // the FCM flavour (com.axiositalia.re.family) and the launcher
+            // reports "Unable to launch shortcut". Use the system-provided
+            // launch intent, which always resolves to the right component.
+            val launch = reactContext.packageManager
+                .getLaunchIntentForPackage(reactContext.packageName)
+                ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                ?: Intent(Intent.ACTION_MAIN).apply {
+                    setClassName(reactContext.packageName, "com.axios.righi.MainActivity")
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             val shortcut = ShortcutInfoCompat.Builder(reactContext, id)
                 .setShortLabel(label.take(24).ifBlank { "Axios" })
                 .setLongLabel(label.ifBlank { "Axios" })
