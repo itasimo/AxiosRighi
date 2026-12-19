@@ -128,9 +128,20 @@ async function fetchLatestRelease(env, channel) {
     return release
 }
 
-function pickApkAsset(release, env) {
+function pickApkAsset(release, env, pkg) {
     const assets = Array.isArray(release.assets) ? release.assets : []
     if (assets.length === 0) return null
+    // Con piu' build (package diversi) nella stessa release, scegli l'APK
+    // il cui nome contiene il package dell'app che chiede l'aggiornamento.
+    if (pkg) {
+        const p = String(pkg).toLowerCase()
+        const byPkg = assets.find(
+            (a) =>
+                String(a.name).toLowerCase().endsWith(".apk") &&
+                String(a.name).toLowerCase().includes(p),
+        )
+        if (byPkg) return byPkg
+    }
     const matcher = (env.APK_ASSET_MATCHER || ".apk").toLowerCase()
     return (
         assets.find((a) => String(a.name).toLowerCase().endsWith(matcher)) ||
@@ -139,6 +150,58 @@ function pickApkAsset(release, env) {
         ) ||
         assets[0]
     )
+}
+
+// Manifest che l'app (buildUpdate.ts) sa leggere: { version, versionCode,
+// apkUrl, releaseNotes, mandatory }. Package-aware: ogni build riceve
+// l'APK del proprio package. Protetto con la chiave dei log (X-Log-Key),
+// cosi' l'app non deve conoscere APP_SECRET e nessun secret finisce in URL.
+async function handleLatestApk(request, env, url) {
+    // Stessa chiave dei log (spedita dall'app): nessun secret nelle risposte.
+    const key = request.headers.get("X-Log-Key") || url.searchParams.get("key")
+    if (env.LOG_KEY && !safeEqual(key || "", env.LOG_KEY)) {
+        return json({ error: "unauthorized" }, 401)
+    }
+    const pkg = url.searchParams.get("package") || ""
+    const rawChannel = (url.searchParams.get("channel") || "").toLowerCase()
+    const channel = rawChannel === "preview" ? "preview" : "production"
+    let release
+    try {
+        release = await fetchLatestRelease(env, channel)
+    } catch (e) {
+        return json(
+            { error: "upstream_failure", detail: String(e.message || e) },
+            502,
+        )
+    }
+    const version = cleanVersion(release.tag_name || release.name || "0.0.0")
+    const asset = pickApkAsset(release, env, pkg)
+    if (!asset) {
+        return json({
+            version,
+            versionCode: 0,
+            apkUrl: "",
+            releaseNotes: release.body || "",
+            mandatory: false,
+            error: "no_apk_asset",
+        })
+    }
+    // Nessun secret in URL: l'app scarica mandando X-Log-Key (vedi download-apk).
+    const apkUrl =
+        url.origin +
+        "/api/download-apk?v=" +
+        encodeURIComponent(version) +
+        "&assetId=" +
+        encodeURIComponent(asset.id)
+    // versionCode opzionale dal nome asset (es. "...-vc9.apk"), altrimenti 0.
+    const vc = String(asset.name).match(/(?:vc|code)[-_]?(\d+)/i)
+    return json({
+        version,
+        versionCode: vc ? parseInt(vc[1], 10) : 0,
+        apkUrl,
+        releaseNotes: release.body || "",
+        mandatory: false,
+    })
 }
 
 async function handleCheckUpdate(request, env, url) {
@@ -162,7 +225,7 @@ async function handleCheckUpdate(request, env, url) {
         release.tag_name || release.name || "0.0.0",
     )
     const hasUpdate = isOlder(currentVersion, latestVersion)
-    const asset = pickApkAsset(release, env)
+    const asset = pickApkAsset(release, env, url.searchParams.get("package"))
     if (!asset) {
         return json({
             hasUpdate: false,
@@ -191,7 +254,11 @@ async function handleCheckUpdate(request, env, url) {
 
 async function handleDownloadApk(request, env, url) {
     const provided = extractSecret(request, url)
-    if (!env.APP_SECRET || !safeEqual(provided, env.APP_SECRET)) {
+    const logKey =
+        request.headers.get("X-Log-Key") || url.searchParams.get("key")
+    const okSecret = env.APP_SECRET && safeEqual(provided, env.APP_SECRET)
+    const okLogKey = env.LOG_KEY && safeEqual(logKey || "", env.LOG_KEY)
+    if (!okSecret && !okLogKey) {
         return json({ error: "unauthorized" }, 401)
     }
     const assetId = url.searchParams.get("assetId")
@@ -654,6 +721,9 @@ export default {
         }
         if (request.method !== "GET") {
             return json({ error: "method_not_allowed" }, 405)
+        }
+        if (url.pathname === "/api/latest-apk") {
+            return handleLatestApk(request, env, url)
         }
         if (url.pathname === "/api/check-update") {
             return handleCheckUpdate(request, env, url)

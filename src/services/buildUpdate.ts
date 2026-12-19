@@ -29,6 +29,12 @@ export const CURRENT_BUILD_VERSION = String(
 export const CURRENT_BUILD_CODE =
     parseInt(String(Application.nativeBuildVersion || "0"), 10) || 0
 
+// Chiave gia' usata per i log: autentica manifest e download APK
+// (header X-Log-Key), cosi' nessun secret viaggia negli URL.
+const LOG_REPORT_KEY = String(
+    ((Constants.expoConfig || {}).extra || ({} as any)).logReportKey || "",
+).trim()
+
 /** Canale EAS della build installata ("preview", "production" o ""). */
 export const BUILD_CHANNEL: string = String(
     (Updates as any).channel || "",
@@ -66,10 +72,24 @@ function isVersionOlder(a: string, b: string): boolean {
 async function loadLatest(): Promise<any> {
     if (!UPDATE_MANIFEST_URL) return BUNDLED_LATEST_APK
     const sep = UPDATE_MANIFEST_URL.indexOf("?") >= 0 ? "&" : "?"
+    // Il package distingue la build (es. com.axios.righi vs
+    // com.axiositalia.re.family): il worker restituisce l'APK giusto.
+    const pkg = encodeURIComponent(String(Application.applicationId || ""))
+    const channel = encodeURIComponent(BUILD_CHANNEL || "production")
     const response = await fetch(
-        UPDATE_MANIFEST_URL + sep + "t=" + Date.now(),
+        UPDATE_MANIFEST_URL +
+            sep +
+            "t=" +
+            Date.now() +
+            "&package=" +
+            pkg +
+            "&channel=" +
+            channel,
         {
-            headers: { "cache-control": "no-cache" },
+            headers: {
+                "cache-control": "no-cache",
+                ...(LOG_REPORT_KEY ? { "X-Log-Key": LOG_REPORT_KEY } : {}),
+            },
         },
     )
     if (!response.ok) throw new Error("HTTP " + response.status)
@@ -188,7 +208,9 @@ export const BuildUpdateService = {
             const download = FileSystem.createDownloadResumable(
                 info.apkUrl,
                 partial,
-                {},
+                LOG_REPORT_KEY
+                    ? { headers: { "X-Log-Key": LOG_REPORT_KEY } }
+                    : {},
                 (p) => {
                     if (onProgress && p.totalBytesExpectedToWrite > 0)
                         onProgress(

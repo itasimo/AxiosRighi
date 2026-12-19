@@ -2,15 +2,21 @@
     "expo": {
         "name": "Registro Axios Righi",
         "slug": "axios-righi",
-        "version": "1.0.7",
+        "version": "1.0.8",
         "runtimeVersion": "1.0.7",
         "updates": {
             "enabled": true,
             "checkAutomatically": "NEVER",
             "fallbackToCacheTimeout": 0,
-            "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6"
+            "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6",
+            "requestHeaders": {
+                "expo-channel-name": "production"
+            }
         },
-        "platforms": ["android", "web"],
+        "platforms": [
+            "android",
+            "web"
+        ],
         "orientation": "default",
         "icon": "./assets/icon.png",
         "userInterfaceStyle": "dark",
@@ -71,7 +77,7 @@
             "eas": {
                 "projectId": "981339ce-cc4f-4691-a829-b2ae1a49d1a6"
             },
-            "updateManifestUrl": "",
+            "updateManifestUrl": "https://axios-righi-update-worker.ita-simo013.workers.dev/api/latest-apk",
             "logReportUrl": "https://axios-righi-update-worker.ita-simo013.workers.dev",
             "logReportKey": "gSzQ-g2raG1NVaFXUXDnql6y"
         },
