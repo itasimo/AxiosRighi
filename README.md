@@ -4,6 +4,14 @@ App **non ufficiale** per consultare il registro elettronico Axios, pensata per 
 
 > Progetto indipendente: non è affiliato, approvato o supportato da Axios Italia né dall'istituto. Usa gli stessi servizi del registro a cui accedi con le tue credenziali. I marchi appartengono ai rispettivi proprietari.
 
+## Come funziona e da dove vengono le informazioni
+
+Axios non pubblica una documentazione delle sue API. Il funzionamento del registro (servizi usati, formato delle richieste, configurazione delle notifiche push) è stato ricavato **analizzando l'APK pubblico dell'app ufficiale**, scaricabile da chiunque, allo scopo di realizzare un'app compatibile (interoperabilità).
+
+- Non è stato usato nessun accesso non autorizzato, nessun dato riservato e nessuna credenziale di altri.
+- L'app accede solo ai dati dello studente che fa l'accesso, con le sue credenziali, come l'app ufficiale.
+- La libreria per le API è open source: [RegistroElettronicoAxiosAPI](https://github.com/itasimo/RegistroElettronicoAxiosAPI).
+
 ## Cosa fa
 
 - **Home** con la giornata di oggi, timeline delle lezioni e verifiche in arrivo
@@ -114,6 +122,24 @@ npm run apk -- -PupdatesChannel=preview       # build di test (default: producti
 
 L'APK finisce in `android/app/build/outputs/apk/release/app-release.apk`.
 
+### Firma delle release
+
+Gli APK di release sono firmati con una chiave privata che **non è nel repo**. La build release si ferma se la chiave manca (niente firma con la debug keystore di React Native, che è pubblica: chiunque potrebbe "aggiornare" l'app degli utenti).
+
+1. Crea la chiave **una volta**, fuori dal repo, e salvala con la password nel password manager: se la perdi, nessuno potrà più aggiornare l'app senza reinstallarla.
+    ```
+    keytool -genkeypair -v -keystore <cartella fuori dal repo>/axiosrighi-release.jks -alias axiosrighi -keyalg RSA -keysize 4096 -validity 36500
+    ```
+2. Crea `android/keystore.properties` (ignorato da git):
+    ```
+    storeFile=<percorso>/axiosrighi-release.jks
+    storePassword=...
+    keyAlias=axiosrighi
+    keyPassword=...
+    ```
+
+Per una prova locale usa e getta si può firmare con la chiave debug: `-PallowDebugSigning=true` (APK da non distribuire). Le build su EAS (`apk:eas`) userebbero le credenziali di EAS e andrebbero adattate.
+
 ### Test e rilasci
 
 **Ogni test va sul canale `preview`, mai su `production`**: production è l'app che usano tutti gli studenti.
@@ -139,3 +165,7 @@ Il worker "update" (`wrangler.toml`) usa questi secret (`npx wrangler secret put
 | `APP_SECRET`      | Autenticazione delle build vecchie per il download degli APK            |
 
 Il worker della PWA (`wrangler.web.toml`) esegue lo script solo per `/proxy` e `/api/tabellone`: i file statici sono serviti gratis e non contano nel limite giornaliero del piano Free.
+
+## Licenza
+
+[GNU Affero General Public License v3.0](LICENSE), come la libreria [RegistroElettronicoAxiosAPI](https://github.com/itasimo/RegistroElettronicoAxiosAPI). Puoi usare, modificare e ridistribuire il codice, ma le versioni modificate (anche se offerte solo online, come una PWA) devono restare open source con la stessa licenza.

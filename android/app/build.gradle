@@ -100,6 +100,24 @@ if (!(updatesChannel ==~ /[A-Za-z0-9_-]+/)) {
 }
 println "Updates channel: $updatesChannel"
 
+// Firma delle release. La chiave e la password NON vanno su git: stanno in
+// android/keystore.properties (ignorato), oppure nel file indicato da
+// -PkeystoreProperties=<percorso>. Formato:
+//   storeFile=C:/percorso/axiosrighi-release.jks
+//   storePassword=...
+//   keyAlias=axiosrighi
+//   keyPassword=...
+// Senza questo file la build release si ferma: un APK firmato con la debug
+// keystore di React Native (pubblica) potrebbe essere "aggiornato" da chiunque.
+// Solo per prove locali usa e getta: -PallowDebugSigning=true.
+def keystorePropsFile = file((findProperty('keystoreProperties') ?: "${rootDir}/keystore.properties").toString())
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def hasReleaseKey = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every { keystoreProps[it] }
+def allowDebugSigning = (findProperty('allowDebugSigning') ?: 'false').toString().toBoolean()
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
@@ -122,6 +140,14 @@ android {
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
     signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -136,7 +162,7 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
@@ -209,5 +235,17 @@ dependencies {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
+    }
+}
+
+// Nessuna release firmata con la debug keystore pubblica (vedi sopra).
+gradle.taskGraph.whenReady { graph ->
+    def releaseTask = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|bundle|package)Release/ }
+    if (releaseTask && !hasReleaseKey && !allowDebugSigning) {
+        throw new GradleException(
+            "Manca la chiave di firma delle release: crea android/keystore.properties " +
+            "(vedi il commento in android/app/build.gradle e il README). " +
+            "Per una prova locale usa e getta: -PallowDebugSigning=true"
+        )
     }
 }

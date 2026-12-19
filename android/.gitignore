@@ -17,3 +17,8 @@ app/src/main/java/inline/
 
 # Bundle artifacts
 *.jsbundle
+
+# Chiave di firma delle release: MAI su git
+keystore.properties
+*.jks
+release.keystore
