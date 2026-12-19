@@ -311,7 +311,8 @@ function issueBody(report, filePath, env) {
         "| Quando | " + new Date(report.createdAt).toISOString() + " |",
         ...(isWeb
             ? [
-                  "| Piattaforma | **PWA (web)**" +
+                  "| Piattaforma | **PWA (web)** su " +
+                      (web.os || "?") +
                       (web.standalone ? " · installata" : " · nel browser") +
                       " |",
                   "| Versione | " +
@@ -319,6 +320,7 @@ function issueBody(report, filePath, env) {
                       " · build web " +
                       (web.build || "?") +
                       " |",
+                  "| Origine | " + (web.url || "?") + " |",
                   "| Dispositivo | " +
                       (web.os || "?") +
                       " · " +
@@ -329,7 +331,8 @@ function issueBody(report, filePath, env) {
                       "` |",
               ]
             : [
-                  "| Piattaforma | App Android |",
+                  "| Piattaforma | **App Android** |",
+                  "| Package | `" + (app.id || "?") + "` |",
                   "| App | " +
                       (app.version || "?") +
                       " (" +

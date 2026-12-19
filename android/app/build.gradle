@@ -81,6 +81,16 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Trasporto push scelto a build time: -PpushTransport=mcs (default) | fcm.
+//  mcs: connessione MCS diretta, package com.axios.righi (convive con l'app Axios).
+//  fcm: Play Services + Firebase Messaging, package dell'app Axios ufficiale
+//       (non convive con l'app Axios sullo stesso device/profilo).
+def pushTransport = (findProperty('pushTransport') ?: 'mcs').toString().toLowerCase()
+if (!(pushTransport in ['mcs', 'fcm'])) {
+    throw new GradleException("pushTransport deve essere mcs o fcm, non '$pushTransport'")
+}
+println "Push transport: $pushTransport"
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
@@ -89,7 +99,11 @@ android {
 
     namespace 'com.axios.righi'
     defaultConfig {
-        applicationId 'com.axios.righi'
+        applicationId pushTransport == 'fcm' ? 'com.axiositalia.re.family' : 'com.axios.righi'
+        manifestPlaceholders = [
+            pushMcsEnabled: (pushTransport == 'mcs').toString(),
+            pushFcmEnabled: (pushTransport == 'fcm').toString(),
+        ]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 8
@@ -127,6 +141,9 @@ android {
             useLegacyPackaging enableLegacyPackaging.toBoolean()
         }
     }
+    sourceSets {
+        main.java.srcDirs += "src/push-${pushTransport}/java"
+    }
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
@@ -156,6 +173,9 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    if (pushTransport == 'fcm') {
+        implementation("com.google.firebase:firebase-messaging:25.0.1")
+    }
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
     def isWebpEnabled = (findProperty('expo.webp.enabled') ?: "") == "true";

@@ -51,3 +51,17 @@ Per aggiungere icone al catalogo basta un aggiornamento OTA (`npm run ota`):
 
 1. metti `assets/icons/<chiave>.png` (quadrata, almeno 432×432, a tutto campo con il simbolo nel 66% centrale);
 2. aggiungi la voce in `APP_ICONS` (`src/constants/appIdentity.ts`).
+
+## Notifiche push (FCM / MCS)
+
+Modulo nativo `AxiosPush` con due trasporti scelti a build time
+(`android/app/build.gradle`, proprieta' `pushTransport`):
+
+- `-PpushTransport=mcs` (default): connessione MCS diretta (`mtalk.google.com:5228`),
+  foreground service, package `com.axios.righi`, nessun Play Services.
+- `-PpushTransport=fcm`: Firebase Messaging via Play Services, package
+  `com.axiositalia.re.family` (non convive con l'app Axios ufficiale).
+
+Dopo il login `src/push/pushService.ts` ottiene il token, si iscrive al topic
+`<codiceFiscale>_SCUOLA` e invia `PUSH_REGID_INSERT`; al logout invia
+`PUSH_REGID_DELETE`. Per la build FCM: `./gradlew :app:assembleRelease -PpushTransport=fcm`.

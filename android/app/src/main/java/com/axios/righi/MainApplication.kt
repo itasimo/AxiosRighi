@@ -15,6 +15,7 @@ import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
 import com.axios.righi.widgets.AxiosWidgetPackage
 import com.axios.righi.appicon.AppIconPackage
+import com.axios.righi.push.AxiosPushPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -27,12 +28,14 @@ class MainApplication : Application(), ReactApplication {
           // add(MyReactNativePackage())
           add(AxiosWidgetPackage())
           add(AppIconPackage())
+          add(AxiosPushPackage())
         }
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    com.axios.righi.push.PushTransportFactory.ensureInitialized(this)
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {

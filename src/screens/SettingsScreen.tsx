@@ -192,6 +192,30 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         ...APP_ICONS,
     ]
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
+    // In release l'Image non rende la source diretta da require: come per le
+    // scorciatoie (appShortcut.ts) si risolve l'asset in un localUri.
+    const [iconUris, setIconUris] = useState<Record<string, string>>({})
+    useEffect(() => {
+        if (Platform.OS !== "android") return
+        let alive = true
+        ;(async () => {
+            const { Asset } = await import("expo-asset")
+            const out: Record<string, string> = {}
+            for (const ic of iconChoices) {
+                try {
+                    const a = Asset.fromModule(ic.image)
+                    await a.downloadAsync()
+                    const u = a.localUri || a.uri
+                    if (u) out[ic.key ?? "default"] = u
+                } catch {}
+            }
+            if (alive) setIconUris(out)
+        })()
+        return () => {
+            alive = false
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
     const [logAutoSend, setLogAutoSend] = useState(false)
@@ -828,14 +852,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                 style={[
                                                     styles.iconTile,
                                                     {
+                                                        backgroundColor:
+                                                            colors.cardAlt,
                                                         borderColor: active
                                                             ? colors.accent
-                                                            : "transparent",
+                                                            : colors.border,
                                                     },
                                                 ]}
                                             >
                                                 <Image
-                                                    source={icon.image}
+                                                    source={
+                                                        iconUris[
+                                                            icon.key ??
+                                                                "default"
+                                                        ]
+                                                            ? {
+                                                                  uri: iconUris[
+                                                                      icon.key ??
+                                                                          "default"
+                                                                  ],
+                                                              }
+                                                            : icon.image
+                                                    }
                                                     style={styles.iconTileImage}
                                                     resizeMode="cover"
                                                 />

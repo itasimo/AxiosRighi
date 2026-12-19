@@ -37,3 +37,6 @@ Thumbs.db
 # Local build output
 build.log
 build.pid
+
+# Patch di lavoro locale, non versionata
+changes.patch

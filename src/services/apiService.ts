@@ -4,6 +4,7 @@ import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
 import { DataCache } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
+import { axiosEncode } from "../push/axiosEncode"
 
 // Log every Axios request/response (decoded) for error reports.
 instrumentAxiosClient(AxiosClient)
@@ -187,6 +188,46 @@ export const ApiService = {
         // Logs contain data of this account: don't keep them after logout.
         await ErrorReporter.deleteAll().catch(() => {})
         await AgendaEdits.clear().catch(() => {})
+    },
+
+    /** Codice fiscale della scuola della sessione attiva. */
+    getCodiceFiscale(): string | null {
+        return apiInstance?.codiceFiscale ?? null
+    },
+
+    /**
+     * ExecuteCommand generico (POST cifrato). Usato dalle notifiche push
+     * (PUSH_REGID_INSERT / PUSH_REGID_DELETE). Restituisce la risposta
+     * decodificata; errorcode -1 lancia.
+     */
+    async executeCommand(
+        application: string,
+        service: string,
+        module: string,
+        data: Record<string, unknown>,
+    ): Promise<any> {
+        const api = this.getInstance()
+        if (!api.isLoggedIn) await relogin()
+        const request = {
+            sCodiceFiscale: api.codiceFiscale,
+            sSessionGuid: api.usersession,
+            sCommandJSON: {
+                sApplication: application,
+                sService: service,
+                sModule: module,
+                data,
+            },
+            sVendorToken: api.client.vendorToken,
+        }
+        const res: any = await withTimeout(
+            api.client.post(axiosEncode(request, 0)),
+        )
+        if (res?.errorcode == -1) {
+            throw new Error(
+                `Axios ha risposto con un errore: "${res.errormessage}"`,
+            )
+        }
+        return res
     },
 
     getQRCode() {

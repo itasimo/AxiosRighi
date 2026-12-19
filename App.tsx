@@ -1,3 +1,4 @@
+import { PushService } from "./src/push/pushService"
 import React, { useEffect, useState } from "react"
 import {
     View,
@@ -183,6 +184,7 @@ function AppInner() {
                     }
                     if (ApiService.isLoggedIn()) {
                         setIsAuthenticated(true)
+                        PushService.start()
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)
                         ApiService.resolveAndStoreStudentClass().catch((e) =>
@@ -319,6 +321,7 @@ function AppInner() {
                 <AuthScreen
                     onLoginSuccess={async () => {
                         setIsAuthenticated(true)
+                        PushService.start()
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)
                         try {
@@ -370,6 +373,7 @@ function AppInner() {
                         theme={theme}
                         onToggleTheme={toggleTheme}
                         onLogout={async () => {
+                            await PushService.stop().catch(() => {})
                             await SecureAuthService.clearCredentials()
                             await ApiService.logout()
                             setCurrentTab("Home")
