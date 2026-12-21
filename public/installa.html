@@ -124,6 +124,32 @@
             [hidden] {
                 display: none !important;
             }
+            .url {
+                display: flex;
+                gap: 8px;
+                align-items: center;
+                background: #0f172a;
+                border: 1px solid #334155;
+                border-radius: 10px;
+                padding: 8px 8px 8px 12px;
+                margin: 10px 0 4px;
+            }
+            .url code {
+                flex: 1;
+                font-size: 14px;
+                color: #f8fafc;
+                word-break: break-all;
+            }
+            .url button {
+                background: #f8fafc;
+                color: #0f172a;
+                border: 0;
+                border-radius: 8px;
+                padding: 8px 12px;
+                font-weight: 700;
+                font-size: 14px;
+                cursor: pointer;
+            }
             footer {
                 font-size: 13px;
                 color: #94a3b8;
@@ -158,20 +184,36 @@
             <!-- iPhone -->
             <section data-for="ios" hidden>
                 <div class="card warn" id="not-safari" hidden>
-                    <b>Apri questa pagina con Safari.</b> Dagli altri browser e
-                    da Instagram/WhatsApp non si può aggiungere l'app alla Home.
-                    Copia il link e incollalo in Safari.
+                    <b>Devi usare Safari.</b> Da Chrome, Instagram, WhatsApp o
+                    altre app non si può aggiungere l'app alla Home. Copia
+                    l'indirizzo qui sotto e incollalo nella barra di Safari.
                 </div>
                 <div class="card">
                     <h2>Su iPhone</h2>
+                    <p class="note" style="margin: 0">
+                        L'app si usa da Safari e si aggiunge alla Home come
+                        un'app normale. L'indirizzo dell'app è:
+                    </p>
+                    <div class="url">
+                        <code class="app-url"></code>
+                        <button type="button" class="copy">Copia</button>
+                    </div>
                     <ol>
                         <li>
-                            Tocca il pulsante <b>Condividi</b> (il quadrato con
-                            la freccia verso l'alto) in basso o in alto a destra.
+                            Apri l'app con <b>Safari</b>:
+                            <a class="btn" href="/">Apri l'app</a>
                         </li>
                         <li>
-                            Scorri e tocca <b>Aggiungi alla schermata Home</b>,
-                            poi <b>Aggiungi</b>.
+                            Nella pagina dell'app (non in questa) tocca
+                            <b>Condividi</b>: il quadrato con la freccia verso
+                            l'alto. Se non lo vedi, tocca prima i
+                            <b>•••</b> accanto alla barra dell'indirizzo.
+                        </li>
+                        <li>
+                            Tocca <b>Aggiungi alla schermata Home</b> (se non
+                            c'è, scorri l'elenco o tocca <b>Mostra altro</b>).
+                            Lascia attivo <b>Apri come app web</b>, se compare,
+                            e tocca <b>Aggiungi</b>.
                         </li>
                         <li>
                             Apri <b>Axios Righi</b> dalla Home e accedi con le
@@ -179,8 +221,8 @@
                         </li>
                     </ol>
                     <p class="note">
-                        Non serve scaricare niente dall'App Store e non devi
-                        scaricare file .apk: quelli sono solo per Android.
+                        Non serve l'App Store e non servono file .apk: quelli
+                        sono solo per Android.
                     </p>
                 </div>
             </section>
@@ -265,6 +307,10 @@
                         Da Chrome: menu ⋮ → <b>Installa app</b> (o
                         <b>Aggiungi a schermata Home</b>).
                     </p>
+                    <div class="url">
+                        <code class="app-url"></code>
+                        <button type="button" class="copy">Copia</button>
+                    </div>
                     <a class="btn secondary" href="/">Apri la versione web</a>
                 </div>
             </section>
@@ -278,6 +324,10 @@
                         anche installarla: icona di installazione nella barra
                         degli indirizzi.
                     </p>
+                    <div class="url">
+                        <code class="app-url"></code>
+                        <button type="button" class="copy">Copia</button>
+                    </div>
                     <a class="btn" href="/">Apri l'app</a>
                 </div>
             </section>
@@ -356,6 +406,39 @@
                 })
             })
             show(device)
+
+            // Indirizzo dell'app (la home di questo sito), da copiare.
+            var APP_URL = location.origin + "/"
+            document.querySelectorAll(".app-url").forEach(function (el) {
+                el.textContent = APP_URL
+            })
+            document.querySelectorAll(".copy").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    function done() {
+                        btn.textContent = "Copiato!"
+                        setTimeout(function () {
+                            btn.textContent = "Copia"
+                        }, 2000)
+                    }
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(APP_URL).then(done, fallback)
+                    } else {
+                        fallback()
+                    }
+                    function fallback() {
+                        var r = document.createRange()
+                        var code = btn.parentNode.querySelector("code")
+                        r.selectNodeContents(code)
+                        var sel = getSelection()
+                        sel.removeAllRanges()
+                        sel.addRange(r)
+                        try {
+                            document.execCommand("copy")
+                            done()
+                        } catch (e) {}
+                    }
+                })
+            })
 
             // Safari "vero": niente Chrome/Firefox/Edge per iOS ne' browser
             // interni di Instagram, Facebook, WhatsApp, TikTok...
