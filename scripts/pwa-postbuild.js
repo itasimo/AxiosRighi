@@ -31,7 +31,7 @@ const BUILD = new Date().toISOString().replace(/[-:.TZ]/g, "")
 
 // Codici di verifica di Google Search Console (proprieta "Prefisso URL",
 // metodo "Tag HTML"): solo il valore di content="...". Non sono segreti.
-const SITE_VERIFICATION = []
+const SITE_VERIFICATION = ["mwpCYs3nZjez8fKnBbACdZ23oDJyVNQsNeBcZEwsimE"]
 
 const tags = [
     ...SITE_VERIFICATION.map(function (code) {
