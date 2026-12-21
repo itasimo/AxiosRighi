@@ -8,6 +8,7 @@ import {
     ActivityIndicator,
     Alert,
     KeyboardAvoidingView,
+    Linking,
     Platform,
 } from "react-native"
 import {
@@ -16,6 +17,8 @@ import {
 } from "../services/secureAuth"
 import { ApiService } from "../services/apiService"
 import { getColors, ThemeMode } from "../constants/colors"
+
+const SOURCE_URL = "https://github.com/itasimo/AxiosRighi"
 
 interface AuthScreenProps {
     onLoginSuccess: () => void
@@ -175,6 +178,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         </Text>
                     )}
                 </TouchableOpacity>
+
+                <Text style={[styles.notice, { color: colors.textSecondary }]}>
+                    App non ufficiale e open source, non affiliata ad Axios
+                    Italia né alla scuola. Le credenziali restano salvate solo
+                    su questo dispositivo e servono solo per accedere al
+                    registro Axios.{" "}
+                    <Text
+                        style={styles.noticeLink}
+                        onPress={() => Linking.openURL(SOURCE_URL)}
+                    >
+                        Codice sorgente
+                    </Text>
+                </Text>
             </View>
         </KeyboardAvoidingView>
     )
@@ -228,5 +244,14 @@ const styles = StyleSheet.create({
     buttonText: {
         fontSize: 16,
         fontWeight: "bold",
+    },
+    notice: {
+        fontSize: 12,
+        lineHeight: 17,
+        marginTop: 18,
+        textAlign: "center",
+    },
+    noticeLink: {
+        textDecorationLine: "underline",
     },
 })

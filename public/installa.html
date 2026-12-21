@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="it">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Installa Registro Axios Righi</title>
+        <meta
+            name="description"
+            content="Come installare l'app non ufficiale e open source per il registro elettronico dell'IIS Falcone-Righi, su iPhone, Android e computer."
+        />
+        <meta name="theme-color" content="#0F172A" />
+        <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+        <style>
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font-family:
+                    system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+                background: #0f172a;
+                color: #e2e8f0;
+                line-height: 1.5;
+            }
+            main {
+                max-width: 560px;
+                margin: 0 auto;
+                padding: 28px 20px 48px;
+            }
+            header {
+                text-align: center;
+                margin-bottom: 24px;
+            }
+            header img {
+                width: 84px;
+                height: 84px;
+                border-radius: 20px;
+            }
+            h1 {
+                font-size: 26px;
+                margin: 12px 0 4px;
+            }
+            h2 {
+                font-size: 19px;
+                margin: 0 0 12px;
+            }
+            .sub {
+                color: #94a3b8;
+                margin: 0;
+            }
+            .card {
+                background: #1e293b;
+                border: 1px solid #334155;
+                border-radius: 16px;
+                padding: 20px;
+                margin-bottom: 16px;
+            }
+            .btn {
+                display: block;
+                text-align: center;
+                background: #f8fafc;
+                color: #0f172a;
+                font-weight: 700;
+                font-size: 17px;
+                text-decoration: none;
+                border-radius: 12px;
+                padding: 15px;
+                margin: 14px 0 6px;
+            }
+            .btn.secondary {
+                background: transparent;
+                color: #e2e8f0;
+                border: 1px solid #475569;
+                font-size: 15px;
+                padding: 12px;
+            }
+            ol {
+                padding-left: 22px;
+                margin: 8px 0 0;
+            }
+            li {
+                margin-bottom: 8px;
+            }
+            .note {
+                font-size: 14px;
+                color: #94a3b8;
+            }
+            .warn {
+                background: #422006;
+                border-color: #a16207;
+                color: #fde68a;
+            }
+            details {
+                margin-top: 10px;
+            }
+            summary {
+                cursor: pointer;
+                font-weight: 600;
+            }
+            nav {
+                display: flex;
+                gap: 8px;
+                justify-content: center;
+                flex-wrap: wrap;
+                margin-bottom: 18px;
+            }
+            nav button {
+                background: #1e293b;
+                color: #cbd5e1;
+                border: 1px solid #334155;
+                border-radius: 999px;
+                padding: 7px 14px;
+                font-size: 14px;
+                cursor: pointer;
+            }
+            nav button[aria-pressed="true"] {
+                background: #f8fafc;
+                color: #0f172a;
+            }
+            [hidden] {
+                display: none !important;
+            }
+            footer {
+                font-size: 13px;
+                color: #94a3b8;
+                text-align: center;
+                margin-top: 28px;
+            }
+            a {
+                color: #93c5fd;
+            }
+            b {
+                color: #f8fafc;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <header>
+                <img src="/icon-192.png" alt="" />
+                <h1>Registro Axios Righi</h1>
+                <p class="sub">
+                    Voti, compiti, orario, comunicazioni e tabellone in un'app
+                    sola.
+                </p>
+            </header>
+
+            <nav aria-label="Scegli il dispositivo">
+                <button type="button" data-show="ios">iPhone / iPad</button>
+                <button type="button" data-show="android">Android</button>
+                <button type="button" data-show="desktop">Computer</button>
+            </nav>
+
+            <!-- iPhone -->
+            <section data-for="ios" hidden>
+                <div class="card warn" id="not-safari" hidden>
+                    <b>Apri questa pagina con Safari.</b> Dagli altri browser e
+                    da Instagram/WhatsApp non si può aggiungere l'app alla Home.
+                    Copia il link e incollalo in Safari.
+                </div>
+                <div class="card">
+                    <h2>Su iPhone</h2>
+                    <ol>
+                        <li>
+                            Tocca il pulsante <b>Condividi</b> (il quadrato con
+                            la freccia verso l'alto) in basso o in alto a destra.
+                        </li>
+                        <li>
+                            Scorri e tocca <b>Aggiungi alla schermata Home</b>,
+                            poi <b>Aggiungi</b>.
+                        </li>
+                        <li>
+                            Apri <b>Axios Righi</b> dalla Home e accedi con le
+                            credenziali del registro.
+                        </li>
+                    </ol>
+                    <p class="note">
+                        Non serve scaricare niente dall'App Store e non devi
+                        scaricare file .apk: quelli sono solo per Android.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Android -->
+            <section data-for="android" hidden>
+                <div class="card">
+                    <h2>Su Android: scarica l'app</h2>
+                    <p class="note" style="margin: 0">
+                        L'app completa, con le notifiche delle comunicazioni.
+                    </p>
+                    <a class="btn" id="dl-main" href="#">Scarica l'app</a>
+                    <p class="note" id="dl-info" style="margin: 0">&nbsp;</p>
+                    <ol>
+                        <li>Tocca <b>Scarica l'app</b> e apri il file scaricato.</li>
+                        <li>
+                            Se Android chiede di consentire le app da questa
+                            fonte, tocca <b>Impostazioni</b> e attiva
+                            <b>Consenti da questa fonte</b>, poi torna indietro.
+                        </li>
+                        <li>Tocca <b>Installa</b>, apri l'app e accedi.</li>
+                    </ol>
+                    <details>
+                        <summary>Compare un avviso di sicurezza?</summary>
+                        <p class="note">
+                            Android avvisa per ogni app installata fuori dal Play
+                            Store, anche se non è dannosa. Il codice dell'app è
+                            pubblico e chiunque può controllarlo.
+                        </p>
+                        <ul class="note">
+                            <li>
+                                Chrome: <i>"il file potrebbe essere dannoso"</i> →
+                                <b>Scarica comunque</b>.
+                            </li>
+                            <li>
+                                Play Protect: <i>"app non sicura"</i> o
+                                <i>"scansiona l'app"</i> → <b>Altri dettagli</b> →
+                                <b>Installa comunque</b> (oppure lascia fare la
+                                scansione e poi installa).
+                            </li>
+                        </ul>
+                    </details>
+                    <details>
+                        <summary>Avevi già una versione precedente alla 1.0.12?</summary>
+                        <p class="note">
+                            Disinstallala prima (tieni premuta l'icona → Info app
+                            → Disinstalla), poi installa questa e rifai l'accesso.
+                            Serve solo questa volta.
+                        </p>
+                    </details>
+                    <details>
+                        <summary>Altre versioni</summary>
+                        <p class="note">
+                            Le due versioni cambiano solo nel modo in cui
+                            arrivano le notifiche. Installane una sola.
+                        </p>
+                        <a class="btn secondary" id="dl-alt" href="#">&nbsp;</a>
+                        <p class="note" id="dl-alt-info">&nbsp;</p>
+                    </details>
+                </div>
+                <div class="card">
+                    <h2>Non vuoi installare niente?</h2>
+                    <p class="note" style="margin: 0">
+                        Usa la versione web: stesse funzioni, senza notifiche.
+                        Da Chrome: menu ⋮ → <b>Installa app</b> (o
+                        <b>Aggiungi a schermata Home</b>).
+                    </p>
+                    <a class="btn secondary" href="/">Apri la versione web</a>
+                </div>
+            </section>
+
+            <!-- Computer -->
+            <section data-for="desktop" hidden>
+                <div class="card">
+                    <h2>Sul computer</h2>
+                    <p class="note" style="margin: 0">
+                        Funziona direttamente nel browser. Con Chrome o Edge puoi
+                        anche installarla: icona di installazione nella barra
+                        degli indirizzi.
+                    </p>
+                    <a class="btn" href="/">Apri l'app</a>
+                </div>
+            </section>
+
+            <div class="card">
+                <h2>È sicura?</h2>
+                <ul class="note" style="padding-left: 20px; margin: 0">
+                    <li>
+                        Le credenziali restano salvate solo sul tuo dispositivo e
+                        servono solo per accedere al registro Axios.
+                    </li>
+                    <li>Nessuna pubblicità, nessun tracciamento.</li>
+                    <li>
+                        Il codice è pubblico:
+                        <a href="https://github.com/itasimo/AxiosRighi"
+                            >github.com/itasimo/AxiosRighi</a
+                        >.
+                    </li>
+                </ul>
+            </div>
+
+            <footer>
+                App non ufficiale, realizzata da uno studente. Non è affiliata ad
+                Axios Italia né all'IIS Falcone-Righi.
+            </footer>
+        </main>
+
+        <script>
+            // Versione Android proposta di default: "mcs" convive con tutte le
+            // app Axios ufficiali e non richiede Google Play Services.
+            var DEFAULT_APK = "mcs"
+            var REPO = "itasimo/AxiosRighi"
+            var VARIANTS = {
+                mcs: {
+                    pkg: "com.axios.righi",
+                    alt: "Versione MCS: funziona anche senza Google Play e insieme a qualsiasi app Axios ufficiale.",
+                },
+                fcm: {
+                    pkg: "com.axiositalia.re.family",
+                    alt: "Versione FCM: consuma meno batteria, ma non può stare sullo stesso telefono dell'app ufficiale Axios Famiglia.",
+                },
+            }
+            // Usati se l'elenco delle release non si può leggere (aggiornali a
+            // ogni release; dopo l'installazione l'app si aggiorna da sola).
+            var FALLBACK = {
+                version: "1.0.12",
+                mcs:
+                    "https://github.com/" +
+                    REPO +
+                    "/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axios.righi.apk",
+                fcm:
+                    "https://github.com/" +
+                    REPO +
+                    "/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axiositalia.re.family.apk",
+            }
+
+            var ua = navigator.userAgent
+            var isIOS =
+                /iPhone|iPad|iPod/.test(ua) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+            var isAndroid = /Android/.test(ua)
+            var device = isIOS ? "ios" : isAndroid ? "android" : "desktop"
+
+            function show(which) {
+                document.querySelectorAll("section[data-for]").forEach(function (s) {
+                    s.hidden = s.getAttribute("data-for") !== which
+                })
+                document.querySelectorAll("nav button").forEach(function (b) {
+                    b.setAttribute("aria-pressed", String(b.dataset.show === which))
+                })
+            }
+            document.querySelectorAll("nav button").forEach(function (b) {
+                b.addEventListener("click", function () {
+                    show(b.dataset.show)
+                })
+            })
+            show(device)
+
+            // Safari "vero": niente Chrome/Firefox/Edge per iOS ne' browser
+            // interni di Instagram, Facebook, WhatsApp, TikTok...
+            if (isIOS) {
+                var inApp = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Line\//.test(ua)
+                var otherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)
+                if (inApp || otherBrowser) {
+                    document.getElementById("not-safari").hidden = false
+                }
+            }
+
+            function setLinks(version, urls) {
+                var alt = DEFAULT_APK === "mcs" ? "fcm" : "mcs"
+                document.getElementById("dl-main").href = urls[DEFAULT_APK]
+                document.getElementById("dl-info").textContent =
+                    "Versione " + version + " · circa 40 MB"
+                var a = document.getElementById("dl-alt")
+                a.href = urls[alt]
+                a.textContent = "Scarica la versione " + alt.toUpperCase()
+                document.getElementById("dl-alt-info").textContent =
+                    VARIANTS[alt].alt
+            }
+            setLinks(FALLBACK.version, FALLBACK)
+
+            // Prova a leggere l'ultima release, cosi' la pagina non va
+            // aggiornata a mano a ogni versione.
+            if (device === "android" && window.fetch) {
+                fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
+                    .then(function (r) {
+                        return r.ok ? r.json() : null
+                    })
+                    .then(function (rel) {
+                        if (!rel || !rel.assets) return
+                        var urls = {}
+                        Object.keys(VARIANTS).forEach(function (k) {
+                            var pkg = VARIANTS[k].pkg
+                            rel.assets.forEach(function (as) {
+                                var n = as.name
+                                if (/\.apk$/i.test(n) && n.indexOf(pkg + ".") >= 0) {
+                                    urls[k] = as.browser_download_url
+                                }
+                            })
+                        })
+                        if (urls.mcs && urls.fcm) {
+                            setLinks(String(rel.tag_name || "").replace(/^v/, ""), urls)
+                        }
+                    })
+                    .catch(function () {})
+            }
+        </script>
+    </body>
+</html>

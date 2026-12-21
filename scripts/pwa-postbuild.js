@@ -29,7 +29,18 @@ function link(rel, href, sizes) {
 // Build id: the app compares it with /version.json to update itself.
 const BUILD = new Date().toISOString().replace(/[-:.TZ]/g, "")
 
+// Codici di verifica di Google Search Console (proprieta "Prefisso URL",
+// metodo "Tag HTML"): solo il valore di content="...". Non sono segreti.
+const SITE_VERIFICATION = []
+
 const tags = [
+    ...SITE_VERIFICATION.map(function (code) {
+        return meta("google-site-verification", code)
+    }),
+    meta(
+        "description",
+        "App non ufficiale e open source per consultare il registro elettronico Axios dell'IIS Falcone-Righi.",
+    ),
     meta("app-build", BUILD),
     meta("mobile-web-app-capable", "yes"),
     meta("apple-mobile-web-app-capable", "yes"),

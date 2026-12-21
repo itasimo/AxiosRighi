@@ -40,3 +40,6 @@ build.pid
 
 # Patch di lavoro locale, non versionata
 changes.patch
+
+# wrangler dev
+.wrangler/
