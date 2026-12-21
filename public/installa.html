@@ -10,6 +10,27 @@
         />
         <meta name="theme-color" content="#0F172A" />
         <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+        <!-- Stesso manifest e meta dell'app: se qualcuno aggiunge alla Home
+             questa pagina, si installa comunque l'app (start_url "/"). -->
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta
+            name="apple-mobile-web-app-status-bar-style"
+            content="black-translucent"
+        />
+        <meta name="apple-mobile-web-app-title" content="Axios Righi" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+        <script>
+            // Aperta dalla Home (come app): vai all'app, non alle istruzioni.
+            if (
+                navigator.standalone === true ||
+                (window.matchMedia &&
+                    matchMedia("(display-mode: standalone)").matches)
+            ) {
+                location.replace("/")
+            }
+        </script>
         <style>
             * {
                 box-sizing: border-box;
@@ -204,8 +225,7 @@
                             <a class="btn" href="/">Apri l'app</a>
                         </li>
                         <li>
-                            Nella pagina dell'app (non in questa) tocca
-                            <b>Condividi</b>: il quadrato con la freccia verso
+                            Tocca <b>Condividi</b>: il quadrato con la freccia verso
                             l'alto. Se non lo vedi, tocca prima i
                             <b>•••</b> accanto alla barra dell'indirizzo.
                         </li>
