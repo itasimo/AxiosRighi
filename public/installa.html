@@ -232,11 +232,28 @@
                         </p>
                     </details>
                     <details>
-                        <summary>Altre versioni</summary>
+                        <summary>FCM o MCS? Altre versioni</summary>
                         <p class="note">
-                            Le due versioni cambiano solo nel modo in cui
-                            arrivano le notifiche. Installane una sola.
+                            Le due versioni sono uguali in tutto, cambia solo
+                            il modo in cui arrivano le notifiche. Installane
+                            <b>una sola</b>.
                         </p>
+                        <ul class="note">
+                            <li>
+                                <b>FCM</b> (consigliata): le notifiche arrivano
+                                tramite i servizi Google del telefono, come per
+                                le altre app. Consuma pochissima batteria e
+                                funziona insieme all'app ufficiale Axios
+                                Studenti, ma non insieme ad Axios Famiglia.
+                            </li>
+                            <li>
+                                <b>MCS</b>: l'app tiene da sola il collegamento
+                                per le notifiche, con una notifica fissa
+                                "in ascolto". Va bene sui telefoni senza Google
+                                Play (es. alcuni Huawei) o se sul telefono c'è
+                                l'app Axios Famiglia.
+                            </li>
+                        </ul>
                         <a class="btn secondary" id="dl-alt" href="#">&nbsp;</a>
                         <p class="note" id="dl-alt-info">&nbsp;</p>
                     </details>
@@ -289,18 +306,19 @@
         </main>
 
         <script>
-            // Versione Android proposta di default: "mcs" convive con tutte le
-            // app Axios ufficiali e non richiede Google Play Services.
-            var DEFAULT_APK = "mcs"
+            // Versione Android proposta di default ("fcm" o "mcs").
+            var DEFAULT_APK = "fcm"
             var REPO = "itasimo/AxiosRighi"
             var VARIANTS = {
                 mcs: {
                     pkg: "com.axios.righi",
-                    alt: "Versione MCS: funziona anche senza Google Play e insieme a qualsiasi app Axios ufficiale.",
+                    label: "MCS",
+                    alt: "Per telefoni senza Google Play o con l'app Axios Famiglia installata.",
                 },
                 fcm: {
                     pkg: "com.axiositalia.re.family",
-                    alt: "Versione FCM: consuma meno batteria, ma non può stare sullo stesso telefono dell'app ufficiale Axios Famiglia.",
+                    label: "FCM",
+                    alt: "Consigliata per i telefoni con Google Play.",
                 },
             }
             // Usati se l'elenco delle release non si può leggere (aggiornali a
@@ -353,7 +371,11 @@
                 var alt = DEFAULT_APK === "mcs" ? "fcm" : "mcs"
                 document.getElementById("dl-main").href = urls[DEFAULT_APK]
                 document.getElementById("dl-info").textContent =
-                    "Versione " + version + " · circa 40 MB"
+                    "Versione " +
+                    VARIANTS[DEFAULT_APK].label +
+                    " " +
+                    version +
+                    " · circa 40 MB · consigliata per i telefoni con Google Play"
                 var a = document.getElementById("dl-alt")
                 a.href = urls[alt]
                 a.textContent = "Scarica la versione " + alt.toUpperCase()
