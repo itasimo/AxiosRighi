@@ -96,13 +96,17 @@ function githubHeaders(env) {
     }
 }
 
-// Filtro per canale: una build preview vede solo release preview
-// (prerelease o tag che contiene "preview"), una release solo le altre.
+// Filtro per canale: una build development vede solo le release con "dev"
+// nel tag, una preview le altre prerelease (o "preview" nel tag), una
+// production solo le release normali.
 function matchesChannel(release, channel) {
     const tag = String(release.tag_name || release.name || "").toLowerCase()
-    const isPreview = tag.indexOf("preview") >= 0 || release.prerelease === true
+    const isDev = tag.indexOf("dev") >= 0
+    const isPreview =
+        !isDev && (tag.indexOf("preview") >= 0 || release.prerelease === true)
+    if (channel === "development") return isDev
     if (channel === "preview") return isPreview
-    return !isPreview
+    return !isDev && !isPreview
 }
 
 async function fetchLatestRelease(env, channel) {
@@ -311,6 +315,26 @@ function redactLog(value, depth) {
         out[k] = LOG_SECRET_KEY.test(k)
             ? "[redatto]"
             : redactLog(value[k], depth + 1)
+    }
+    return out
+}
+
+const PASSWORD_KEY = /pass(word)?|pwd/i
+
+/** Solo le password: usato per i log delle build di sviluppo. */
+function redactPasswords(value, depth) {
+    depth = depth || 0
+    if (value === null || value === undefined) return value
+    if (typeof value === "string")
+        return value.replace(/(pass(?:word)?|pwd)=[^&\s"]*/gi, "$1=[redatto]")
+    if (typeof value !== "object" || depth > 12) return value
+    if (Array.isArray(value))
+        return value.map((v) => redactPasswords(v, depth + 1))
+    const out = {}
+    for (const k of Object.keys(value)) {
+        out[k] = PASSWORD_KEY.test(k)
+            ? "[redatto]"
+            : redactPasswords(value[k], depth + 1)
     }
     return out
 }
@@ -546,10 +570,17 @@ async function handleLogs(request, env) {
     ) {
         return json({ error: "invalid_report" }, 400)
     }
-    report = redactLog(report)
+    // Build di sviluppo (canale development, usate solo da chi ha dato il
+    // consenso): log completi, senza oscuramento tranne le password, salvati
+    // solo come file (uno per giorno e cartella), senza aprire issue.
+    const isDev = report.dev === true
+    report = isDev ? redactPasswords(report) : redactLog(report)
 
     const month = new Date(report.createdAt).toISOString().slice(0, 7)
-    const filePath = "logs/" + month + "/" + report.id + ".json"
+    const day = new Date(report.createdAt).toISOString().slice(0, 10)
+    const filePath = isDev
+        ? "logs-dev/" + day + "/" + report.id + ".json"
+        : "logs/" + month + "/" + report.id + ".json"
     const base =
         "https://api.github.com/repos/" + env.LOGS_OWNER + "/" + env.LOGS_REPO
 
@@ -574,6 +605,8 @@ async function handleLogs(request, env) {
             502,
         )
     }
+
+    if (isDev) return json({ ok: true, file: filePath }, 201)
 
     // 2. One issue per log (a retry after a timeout must not duplicate it).
     if (alreadyStored) {

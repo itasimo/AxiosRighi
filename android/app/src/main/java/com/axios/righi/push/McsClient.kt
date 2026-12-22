@@ -1,5 +1,7 @@
 package com.axios.righi.push
 
+import com.axios.righi.BuildConfig
+
 import android.content.Context
 import java.io.InputStream
 import java.io.OutputStream
@@ -65,6 +67,7 @@ class McsClient(private val ctx: Context) {
                 if (!running) return
             } catch (e: Exception) {
                 android.util.Log.w("AxiosPush", "MCS: ${e.message}")
+                PushLog.event(ctx, "mcs errore connessione", e.toString())
                 // rete assente, socket chiuso, errore di registrazione: si riprova
             }
             connected = false
@@ -136,6 +139,7 @@ class McsClient(private val ctx: Context) {
                         }
                         connected = true
                         android.util.Log.i("AxiosPush", "MCS: login ok")
+                        PushLog.event(ctx, "mcs connesso", null)
                         // il server ha preso gli ack dei messaggi gia' ricevuti
                         prefs.edit().remove("mcs_ids").apply()
                     }
@@ -179,6 +183,14 @@ class McsClient(private val ctx: Context) {
         android.util.Log.d("McsData", fields.joinToString(" ") {
             "${it.number}:w${it.wire}:${it.bytes?.size ?: it.long}".let { x -> if (it.wire == 0 || it.wire == 1) "${it.number}:w${it.wire}" else x }
         })
+        if (BuildConfig.VERBOSE_LOG) {
+            // Build development: messaggio grezzo completo (stringhe dei campi).
+            val dump = org.json.JSONArray()
+            for (f in fields) dump.put(org.json.JSONObject()
+                .put("n", f.number).put("w", f.wire)
+                .put("v", f.bytes?.let { String(it, Charsets.UTF_8) } ?: f.long.toString()))
+            PushLog.event(ctx, "mcs messaggio grezzo", dump)
+        }
         val raw = LinkedHashMap<String, String>()
         var messageId: String? = null
         var persistentId: String? = null

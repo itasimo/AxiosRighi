@@ -3,6 +3,7 @@ package com.axios.righi.push
 import android.content.Intent
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
 
 /** Riceve i push anche con l'app chiusa (processo avviato da Play Services). */
 class AxiosFirebaseService : FirebaseMessagingService() {
@@ -25,16 +26,24 @@ class AxiosFirebaseService : FirebaseMessagingService() {
             action == "com.google.firebase.messaging.RECEIVE_DIRECT_BOOT"
         ) {
             val extras = intent.extras ?: return
+            // Build development: messaggio grezzo, con tutte le chiavi.
+            PushLog.event(applicationContext, "fcm messaggio grezzo", JSONObject()
+                .put("action", action)
+                .put("extras", PushLog.bundleToJson(extras)))
             // deleted_messages / send_event / send_error: non sono notifiche.
             val type = extras.getString("message_type")
             if (type != null && type != "gcm") return
             onMessageReceived(RemoteMessage(extras))
             return
         }
+        PushLog.event(applicationContext, "fcm intent", JSONObject()
+            .put("action", action ?: "")
+            .put("extras", PushLog.bundleToJson(intent.extras)))
         super.handleIntent(intent)
     }
 
     override fun onNewToken(token: String) {
+        PushLog.event(applicationContext, "fcm nuovo token", token)
         PushDispatcher.emitToken(token)
     }
 

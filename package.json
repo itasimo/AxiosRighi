@@ -19,6 +19,7 @@
         "apk:publish": "node scripts/write-update-manifest.js",
         "ota": "npx eas-cli update --channel production --platform android --auto",
         "ota:preview": "npx eas-cli update --channel preview --platform android --auto",
+        "ota:dev": "npx eas-cli update --channel development --platform android --auto",
         "ota:to": "node scripts/ota-to-runtime.js",
         "release": "node scripts/release.js",
         "web:build": "expo export -p web --clear && node scripts/pwa-postbuild.js",

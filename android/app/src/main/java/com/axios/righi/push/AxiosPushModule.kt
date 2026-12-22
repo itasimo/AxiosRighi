@@ -37,7 +37,10 @@ class AxiosPushModule(private val rc: ReactApplicationContext) :
 
     override fun getName() = "AxiosPush"
 
-    override fun getConstants(): Map<String, Any> = mapOf("source" to PushTransportFactory.SOURCE)
+    override fun getConstants(): Map<String, Any> = mapOf(
+        "source" to PushTransportFactory.SOURCE,
+        "verbose" to com.axios.righi.BuildConfig.VERBOSE_LOG,
+    )
 
     private fun run(p: Promise, code: String, block: () -> Any?) {
         io.execute {
@@ -73,6 +76,11 @@ class AxiosPushModule(private val rc: ReactApplicationContext) :
     /** Studente collegato: le notifiche per altri studenti vengono scartate. */
     @ReactMethod fun setRecipient(customerId: String?, userId: String?, p: Promise) =
         run(p, "PUSH_RECIPIENT") { PushDispatcher.setRecipient(rc, customerId, userId); null }
+    /** Build development: dove inviare i log nativi (anche ad app chiusa). */
+    @ReactMethod fun setLogEndpoint(url: String?, key: String?, p: Promise) =
+        run(p, "PUSH_LOG_ENDPOINT") { DevUpload.setEndpoint(rc, url, key); null }
+    /** Build development: logcat del processo dall'ultima lettura. */
+    @ReactMethod fun dumpLogcat(p: Promise) = run(p, "LOGCAT") { DevLogcat.dump() }
     /** Ultime notifiche ricevute (JSON), poi svuota il registro. */
     @ReactMethod fun drainLog(p: Promise) = run(p, "PUSH_LOG") { PushLog.drain(rc) }
 

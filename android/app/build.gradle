@@ -134,8 +134,12 @@ android {
         ]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 13
-        versionName "1.0.12"
+        versionCode 14
+        // Le build del canale development si riconoscono dal suffisso "-dev".
+        versionName "1.0.13" + (updatesChannel == 'development' ? '-dev' : '')
+        // Logging completo (payload interi, nessun oscuramento) solo nelle
+        // build di sviluppo: mai su production.
+        buildConfigField "boolean", "VERBOSE_LOG", (updatesChannel == 'development').toString()
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

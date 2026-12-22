@@ -203,6 +203,13 @@ object PushDispatcher {
      */
     fun handleOpenIntent(intent: Intent?) {
         intent ?: return
+        ctxRef?.get()?.let { c ->
+            if (intent.extras?.isEmpty == false) {
+                PushLog.event(c, "intent apertura", JSONObject()
+                    .put("action", intent.action ?: "")
+                    .put("extras", PushLog.bundleToJson(intent.extras)))
+            }
+        }
         val n: JSONObject = intent.getStringExtra("axios_push")?.let { json ->
             intent.removeExtra("axios_push")
             try { JSONObject(json) } catch (_: Exception) { null }
@@ -262,11 +269,12 @@ object PushDispatcher {
 /**
  * Registro locale delle ultime notifiche ricevute, per capire cosa arriva
  * (anche con l'app chiusa). Letto da JS e copiato nei log dell'app.
- * Contiene solo i nomi delle chiavi del payload, titolo e testo.
+ * Build normali: nomi delle chiavi, titolo e testo. Build development
+ * (BuildConfig.VERBOSE_LOG): payload completo, inviato subito al worker.
  */
 object PushLog {
     private const val KEY = "recent_log"
-    private const val MAX = 30
+    private val MAX = if (BuildConfig.VERBOSE_LOG) 200 else 30
 
     fun add(ctx: Context, n: JSONObject, outcome: String) {
         try {
@@ -274,26 +282,72 @@ object PushLog {
             val keys = data?.keys()?.asSequence()?.filterNot { it.startsWith("google.") }?.sorted()?.toList()
             val e = JSONObject()
                 .put("at", System.currentTimeMillis())
+                .put("kind", "notifica")
                 .put("source", n.optString("source"))
                 .put("outcome", outcome)
                 .put("title", n.optString("title"))
-                .put("body", n.optString("body").take(200))
+                .put("body", if (BuildConfig.VERBOSE_LOG) n.optString("body") else n.optString("body").take(200))
                 .put("topic", n.has("topic"))
                 .put("hasUserId", n.optString("userId").isNotEmpty())
                 .put("hasCustomerId", n.optString("customerId").isNotEmpty())
-                .put("appActions", n.optString("appActions").take(300))
+                .put("appActions", if (BuildConfig.VERBOSE_LOG) n.optString("appActions") else n.optString("appActions").take(300))
                 .put("keys", keys?.joinToString(",") ?: "")
-            synchronized(this) {
-                val p = PushPrefs.get(ctx)
-                val arr = try { org.json.JSONArray(p.getString(KEY, "[]")) } catch (_: Exception) { org.json.JSONArray() }
-                arr.put(e)
-                val out = org.json.JSONArray()
-                val from = maxOf(0, arr.length() - MAX)
-                for (i in from until arr.length()) out.put(arr.get(i))
-                p.edit().putString(KEY, out.toString()).apply()
+            if (BuildConfig.VERBOSE_LOG) {
+                e.put("payload", n)
+                e.put("recipient", recipient(ctx))
             }
-            android.util.Log.i("AxiosPush", "notifica: $outcome (${n.optString("source")})")
+            store(ctx, e)
+            android.util.Log.i("AxiosPush", "notifica: $outcome (${n.optString("source")})" +
+                if (BuildConfig.VERBOSE_LOG) " $n" else "")
+            if (BuildConfig.VERBOSE_LOG) DevUpload.send(ctx, "push", "notifica $outcome", e)
         } catch (_: Exception) {}
+    }
+
+    /** Evento nativo qualsiasi (solo build development). */
+    fun event(ctx: Context, name: String, detail: Any?) {
+        if (!BuildConfig.VERBOSE_LOG) return
+        try {
+            val e = JSONObject()
+                .put("at", System.currentTimeMillis())
+                .put("kind", name)
+                .put("detail", detail ?: JSONObject.NULL)
+            store(ctx, e)
+            android.util.Log.i("AxiosPush", "evento $name: $detail")
+            DevUpload.send(ctx, "push", name, e)
+        } catch (_: Exception) {}
+    }
+
+    fun bundleToJson(b: android.os.Bundle?): JSONObject {
+        val o = JSONObject()
+        if (b == null) return o
+        for (k in b.keySet()) {
+            @Suppress("DEPRECATION")
+            val v = b.get(k)
+            o.put(k, when (v) {
+                null -> JSONObject.NULL
+                is android.os.Bundle -> bundleToJson(v)
+                is String, is Number, is Boolean -> v
+                else -> v.toString()
+            })
+        }
+        return o
+    }
+
+    private fun recipient(ctx: Context): JSONObject {
+        val p = PushPrefs.get(ctx)
+        return JSONObject()
+            .put("customerId", p.getString("recipient_customer", "") ?: "")
+            .put("userId", p.getString("recipient_user", "") ?: "")
+    }
+
+    private fun store(ctx: Context, e: JSONObject) = synchronized(this) {
+        val p = PushPrefs.get(ctx)
+        val arr = try { org.json.JSONArray(p.getString(KEY, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        arr.put(e)
+        val out = org.json.JSONArray()
+        val from = maxOf(0, arr.length() - MAX)
+        for (i in from until arr.length()) out.put(arr.get(i))
+        p.edit().putString(KEY, out.toString()).apply()
     }
 
     /** Restituisce e svuota il registro. */
@@ -302,5 +356,98 @@ object PushLog {
         val s = p.getString(KEY, "[]") ?: "[]"
         p.edit().remove(KEY).apply()
         s
+    }
+}
+
+/**
+ * Build development: invio immediato dei log nativi al worker (/logs, con
+ * dev=true), anche con l'app chiusa. Indirizzo e chiave arrivano da JS
+ * (setLogEndpoint) e restano salvati. Gli invii falliti vengono ritentati
+ * al successivo.
+ */
+object DevUpload {
+    private const val PENDING = "dev_pending"
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    fun setEndpoint(ctx: Context, url: String?, key: String?) {
+        PushPrefs.get(ctx).edit().putString("log_url", url ?: "").putString("log_key", key ?: "").apply()
+    }
+
+    fun send(ctx: Context, title: String, message: String, payload: JSONObject) {
+        if (!BuildConfig.VERBOSE_LOG) return
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val report = JSONObject()
+            .put("id", "dev-n-" + java.lang.Long.toString(now, 36) + "-" +
+                java.lang.Long.toString((Math.random() * 1e9).toLong(), 36))
+            .put("createdAt", now)
+            .put("dev", true)
+            .put("title", title)
+            .put("message", message)
+            .put("context", "nativo")
+            .put("environment", JSONObject()
+                .put("platform", "android")
+                .put("package", app.packageName)
+                .put("version", versionName(app))
+                .put("transport", PushTransportFactory.SOURCE)
+                .put("model", Build.MANUFACTURER + " " + Build.MODEL)
+                .put("sdk", Build.VERSION.SDK_INT))
+            .put("native", payload)
+        io.execute { flush(app, report) }
+    }
+
+    private fun versionName(ctx: Context): String = try {
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+    } catch (_: Exception) { "" }
+
+    private fun flush(ctx: Context, newReport: JSONObject) {
+        val p = PushPrefs.get(ctx)
+        val url = p.getString("log_url", "") ?: ""
+        val key = p.getString("log_key", "") ?: ""
+        val queue = try { org.json.JSONArray(p.getString(PENDING, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        queue.put(newReport)
+        val failed = org.json.JSONArray()
+        for (i in 0 until queue.length()) {
+            val r = queue.getJSONObject(i)
+            if (url.isEmpty() || !post(url, key, r)) failed.put(r)
+        }
+        val keep = org.json.JSONArray()
+        for (i in maxOf(0, failed.length() - 100) until failed.length()) keep.put(failed.get(i))
+        p.edit().putString(PENDING, keep.toString()).apply()
+    }
+
+    private fun post(url: String, key: String, report: JSONObject): Boolean = try {
+        val c = java.net.URL(url.trimEnd('/') + "/logs").openConnection() as java.net.HttpURLConnection
+        c.requestMethod = "POST"
+        c.connectTimeout = 15000
+        c.readTimeout = 30000
+        c.doOutput = true
+        c.setRequestProperty("content-type", "application/json")
+        c.setRequestProperty("x-log-key", key)
+        c.outputStream.use { it.write(report.toString().toByteArray()) }
+        val code = c.responseCode
+        c.disconnect()
+        // 4xx (tranne 408/429) non riuscira' mai: si scarta.
+        code in 200..299 || (code in 400..499 && code != 408 && code != 429)
+    } catch (_: Exception) { false }
+}
+
+/** Logcat di questo processo (build development). */
+object DevLogcat {
+    private var lastDump = 0.0
+
+    fun dump(): String {
+        if (!BuildConfig.VERBOSE_LOG) return ""
+        return try {
+            val pid = android.os.Process.myPid().toString()
+            val args = mutableListOf("logcat", "-d", "-v", "epoch", "--pid=$pid")
+            if (lastDump > 0) { args.add("-T"); args.add("%.3f".format(java.util.Locale.US, lastDump)) }
+            lastDump = System.currentTimeMillis() / 1000.0
+            val proc = Runtime.getRuntime().exec(args.toTypedArray())
+            val text = proc.inputStream.bufferedReader().readText()
+            proc.waitFor()
+            // Ultimi 300 KB al massimo.
+            if (text.length > 300_000) text.takeLast(300_000) else text
+        } catch (e: Exception) { "logcat non disponibile: ${e.message}" }
     }
 }

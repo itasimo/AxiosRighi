@@ -7,7 +7,7 @@
 // as issues in a private GitHub repo. Failed sends are retried with backoff.
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import Constants from "expo-constants"
-import { AppState, Dimensions, Platform } from "react-native"
+import { AppState, Dimensions, NativeModules, Platform } from "react-native"
 
 // ---------------------------------------------------------------- config
 
@@ -19,8 +19,18 @@ const INDEX_KEY = "@axios_error_reports"
 const REPORT_PREFIX = "@axios_error_report:"
 const AUTOSEND_KEY = "@axios_error_autosend"
 
-const MAX_BREADCRUMBS = 400
-const MAX_ENTRY_CHARS = 4000
+/**
+ * Build development (APK con canale development, BuildConfig.VERBOSE_LOG):
+ * logging completo, senza oscuramento tranne le password, e invio
+ * automatico periodico. Usata solo da chi ha dato il consenso esplicito.
+ */
+export const VERBOSE =
+    Platform.OS === "android" && NativeModules.AxiosPush?.verbose === true
+
+const MAX_BREADCRUMBS = VERBOSE ? 5000 : 400
+const MAX_ENTRY_CHARS = VERBOSE ? 60_000 : 4000
+/** Estratti di richieste/risposte di rete. */
+const NET_PREVIEW_CHARS = VERBOSE ? 60_000 : 1500
 const MAX_REPORT_CHARS = 900_000
 const MAX_REPORTS = 20
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000
@@ -41,8 +51,26 @@ const SECRET_KEY =
 const CODICE_FISCALE = /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi
 const REDACTED = "[redatto]"
 
+const PASSWORD_KEY = /pass(word)?|pwd/i
+
+/** Build development: solo le password vengono tolte. */
+function redactPasswords(value: any, depth = 0): any {
+    if (value === null || value === undefined) return value
+    if (typeof value === "string")
+        return value.replace(/(pass(?:word)?|pwd)=[^&\s"]*/gi, "$1=[redatto]")
+    if (typeof value !== "object" || depth > 12) return value
+    if (Array.isArray(value))
+        return value.map((v) => redactPasswords(v, depth + 1))
+    const out: Record<string, any> = {}
+    for (const [k, v] of Object.entries(value)) {
+        out[k] = PASSWORD_KEY.test(k) ? REDACTED : redactPasswords(v, depth + 1)
+    }
+    return out
+}
+
 /** Deep copy with secrets removed (passwords, session ids, tokens, PIN, CF). */
 export function redact(value: any, depth = 0): any {
+    if (VERBOSE) return redactPasswords(value, depth)
     if (value === null || value === undefined) return value
     if (typeof value === "string")
         return value.replace(CODICE_FISCALE, REDACTED)
@@ -61,6 +89,7 @@ export function redact(value: any, depth = 0): any {
 }
 
 function redactUrl(raw: string): string {
+    if (VERBOSE) return redactPasswords(String(raw))
     try {
         const url = new URL(raw)
         url.searchParams.forEach((_, key) => {
@@ -104,6 +133,8 @@ export type Category =
     | "error"
 
 interface Breadcrumb {
+    /** Progressivo: serve all'invio incrementale delle build development. */
+    n?: number
     t: number
     cat: Category
     msg: string
@@ -111,12 +142,14 @@ interface Breadcrumb {
 }
 
 const breadcrumbs: Breadcrumb[] = []
+let breadcrumbSeq = 0
 const startedAt = Date.now()
 
 export const Logger = {
     /** Records an event. `data` is redacted and clipped. */
     log(cat: Category, msg: string, data?: any) {
         breadcrumbs.push({
+            n: ++breadcrumbSeq,
             t: Date.now(),
             cat,
             msg: String(msg).slice(0, 300),
@@ -138,7 +171,8 @@ const isAxiosWs = (url: string) => /axioscloud\.it\/webservice/i.test(url)
 function describeRequest(url: string, init?: any): any {
     try {
         if (isAxiosWs(url)) return "[cifrata, vedi evento axios]"
-        if (typeof init?.body === "string") return init.body.slice(0, 1500)
+        if (typeof init?.body === "string")
+            return init.body.slice(0, NET_PREVIEW_CHARS)
         if (init?.body)
             return "[" + (init.body?.constructor?.name || "body") + "]"
     } catch {}
@@ -236,7 +270,7 @@ function installNetworkLogging() {
                                 .replace(/<script[\s\S]*?<\/script>/gi, "")
                                 .replace(/<style[\s\S]*?<\/style>/gi, "")
                                 .replace(/\s+/g, " ")
-                                .slice(0, 1500)
+                                .slice(0, NET_PREVIEW_CHARS)
                         }
                         Logger.log(
                             "net",
@@ -281,7 +315,10 @@ function installGlobalHandlers() {
     if (globalsInstalled) return
     globalsInstalled = true
 
-    for (const level of ["warn", "error"] as const) {
+    const levels = VERBOSE
+        ? (["log", "info", "debug", "warn", "error"] as const)
+        : (["warn", "error"] as const)
+    for (const level of levels) {
         const original = console[level]
         console[level] = (...args: any[]) => {
             try {
@@ -298,7 +335,7 @@ function installGlobalHandlers() {
                                       : safeStringify(a),
                             )
                             .join(" ")
-                            .slice(0, 300),
+                            .slice(0, VERBOSE ? 20_000 : 300),
                     args.find((a) => a instanceof Error)?.stack,
                 )
             } catch {}
@@ -540,12 +577,23 @@ export const ErrorReporter = {
      */
     async report(
         error: unknown,
-        opts: { context?: string; title?: string; prompt?: boolean } = {},
+        opts: {
+            context?: string
+            title?: string
+            prompt?: boolean
+            /** Build development: solo questi eventi, invio immediato. */
+            breadcrumbs?: Breadcrumb[]
+            extra?: Record<string, any>
+        } = {},
     ): Promise<ReportMeta | null> {
         const message = String(
             (error as any)?.message ?? error ?? "Errore sconosciuto",
         )
-        Logger.log("error", (opts.context ? opts.context + ": " : "") + message)
+        if (!opts.breadcrumbs)
+            Logger.log(
+                "error",
+                (opts.context ? opts.context + ": " : "") + message,
+            )
         if (isNetworkError(error)) return null
         try {
             const environment = appContext()
@@ -566,7 +614,11 @@ export const ErrorReporter = {
                     undefined,
                 context: opts.context || "",
                 environment,
-                breadcrumbs: Logger.snapshot(),
+                breadcrumbs: opts.breadcrumbs ?? Logger.snapshot(),
+            }
+            if (opts.breadcrumbs) {
+                ;(report as any).dev = true
+                Object.assign(report, opts.extra ?? {})
             }
             // Keep the report within the storage/upload limit.
             let body = safeStringify(report)
@@ -582,7 +634,8 @@ export const ErrorReporter = {
             }
             await AsyncStorage.setItem(REPORT_PREFIX + report.id, body)
 
-            const auto = await ErrorReporter.getAutoSend()
+            const auto =
+                !!opts.breadcrumbs || (await ErrorReporter.getAutoSend())
             const meta: ReportMeta = {
                 id: report.id,
                 createdAt: report.createdAt,
@@ -817,10 +870,64 @@ async function scheduleRetry() {
     )
 }
 
+// ------------------------------------------------- build development
+
+let devSentUpTo = 0
+let devDumping = false
+const devHooks: Array<() => Promise<void>> = []
+
+/** Lavoro da fare prima di ogni invio (es. copiare il registro nativo). */
+export function onBeforeDevDump(fn: () => Promise<void>) {
+    devHooks.push(fn)
+}
+
+/**
+ * Build development: invia gli eventi nuovi dall'ultimo invio, con il
+ * logcat del processo. Ogni 5 minuti e quando l'app va in background.
+ */
+export async function devDump(reason: string): Promise<void> {
+    if (!VERBOSE || devDumping) return
+    devDumping = true
+    try {
+        for (const fn of devHooks) await fn().catch(() => {})
+        const fresh = breadcrumbs.filter((b) => (b.n ?? 0) > devSentUpTo)
+        let logcat = ""
+        try {
+            logcat = String(
+                (await NativeModules.AxiosPush?.dumpLogcat?.()) ?? "",
+            )
+        } catch {}
+        if (fresh.length === 0 && !logcat.trim()) return
+        devSentUpTo = breadcrumbSeq
+        await ErrorReporter.report(new Error("log " + reason), {
+            context: "dev-log",
+            title: "dev-log",
+            prompt: false,
+            breadcrumbs: fresh,
+            extra: { logcat },
+        })
+    } finally {
+        devDumping = false
+    }
+}
+
+function installDevUpload() {
+    if (!VERBOSE) return
+    // I log nativi (push ad app chiusa) vanno direttamente al worker.
+    NativeModules.AxiosPush?.setLogEndpoint?.(REPORT_URL, REPORT_KEY)?.catch?.(
+        () => {},
+    )
+    setInterval(() => devDump("periodico").catch(() => {}), 5 * 60_000)
+    AppState.addEventListener("change", (state) => {
+        if (state === "background") devDump("background").catch(() => {})
+    })
+}
+
 /** Call once, as early as possible (index.ts). */
 export function installDiagnostics() {
     installNetworkLogging()
     installGlobalHandlers()
+    installDevUpload()
 }
 
 /**
@@ -853,5 +960,6 @@ export const LOG_CONTENTS: string[] = [
     "Il messaggio d'errore e il punto del codice in cui è avvenuto.",
 ]
 
-export const LOG_EXCLUDED =
-    "Mai inclusi: password, codice fiscale, PIN, token e identificativi di sessione."
+export const LOG_EXCLUDED = VERBOSE
+    ? "Build di sviluppo: il log contiene tutto (payload interi, token, codici, risposte del registro), tranne le password, e viene inviato automaticamente."
+    : "Mai inclusi: password, codice fiscale, PIN, token e identificativi di sessione."

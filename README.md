@@ -92,21 +92,22 @@ App React Native con **Expo SDK 57** in workflow **bare**: la cartella `android/
 
 ### Comandi
 
-| Comando                           | Cosa fa                                                               |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `npm start`                       | Avvia Metro per lo sviluppo                                           |
-| `npm run android`                 | Compila e installa la build di sviluppo su telefono/emulatore         |
-| `npm run web`                     | Avvia la PWA in locale                                                |
-| `npm run typecheck`               | Controllo TypeScript                                                  |
-| `npm run format` / `format:check` | Formatta / controlla la formattazione con Prettier                    |
-| `npm run test-api`                | Prova l'API del registro (serve `credentials.json`, ignorato da git)  |
-| `npm run apk`                     | Build APK release in locale (trova da solo JDK 17 e Android SDK)      |
-| `npm run apk:check`               | Controlla solo che JDK e SDK ci siano                                 |
-| `npm run ota:preview`             | Aggiornamento OTA (solo JS/asset) sul canale **preview** (test)       |
-| `npm run ota`                     | Aggiornamento OTA sul canale **production** (tutti gli utenti)        |
-| `npm run web:deploy`              | Esporta e pubblica la PWA e il suo worker su Cloudflare               |
-| `npm run worker:deploy`           | Pubblica il worker "update"                                           |
-| `npm run release -- "msg"`        | Controlli + commit + OTA production + PWA (vedi `scripts/release.js`) |
+| Comando                           | Cosa fa                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| `npm start`                       | Avvia Metro per lo sviluppo                                                       |
+| `npm run android`                 | Compila e installa la build di sviluppo su telefono/emulatore                     |
+| `npm run web`                     | Avvia la PWA in locale                                                            |
+| `npm run typecheck`               | Controllo TypeScript                                                              |
+| `npm run format` / `format:check` | Formatta / controlla la formattazione con Prettier                                |
+| `npm run test-api`                | Prova l'API del registro (serve `credentials.json`, ignorato da git)              |
+| `npm run apk`                     | Build APK release in locale (trova da solo JDK 17 e Android SDK)                  |
+| `npm run apk:check`               | Controlla solo che JDK e SDK ci siano                                             |
+| `npm run ota:preview`             | Aggiornamento OTA (solo JS/asset) sul canale **preview** (test)                   |
+| `npm run ota:dev`                 | Aggiornamento OTA sul canale **development** (build di sviluppo con log completi) |
+| `npm run ota`                     | Aggiornamento OTA sul canale **production** (tutti gli utenti)                    |
+| `npm run web:deploy`              | Esporta e pubblica la PWA e il suo worker su Cloudflare                           |
+| `npm run worker:deploy`           | Pubblica il worker "update"                                                       |
+| `npm run release -- "msg"`        | Controlli + commit + OTA production + PWA (vedi `scripts/release.js`)             |
 
 ### Varianti di build
 
@@ -143,6 +144,8 @@ Per una prova locale usa e getta si può firmare con la chiave debug: `-PallowDe
 ### Test e rilasci
 
 **Ogni test va sul canale `preview`, mai su `production`**: production è l'app che usano tutti gli studenti.
+
+**Build development** (`-PupdatesChannel=development`, versione `x.y.z-dev`): per chi sviluppa e per chi ha dato il consenso esplicito alla raccolta completa dei dati. Registra tutto (payload interi delle notifiche anche ad app chiusa, richieste e risposte del registro, token, logcat del processo), tranne le password, e lo invia da solo al worker: i file finiscono in `logs-dev/` nel repo privato dei log, senza aprire issue. Gli OTA si pubblicano con `npm run ota:dev`; le release GitHub hanno `dev` nel tag e sono _pre-release_, e il worker le propone solo alle build development.
 
 - **Test di codice JS**: build di test installata sul proprio telefono (`-PupdatesChannel=preview`, `adb install -r …`), poi `npm run ota:preview`.
 - **Rilascio di codice JS** a tutti: `npm run ota` (oppure `npm run release -- "msg"`, che pubblica anche la PWA).

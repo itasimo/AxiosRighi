@@ -6,7 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 import * as Application from "expo-application"
 import { Platform } from "react-native"
 import { ApiService } from "../services/apiService"
-import { Logger } from "../services/diagnostics"
+import { Logger, onBeforeDevDump, VERBOSE } from "../services/diagnostics"
 import {
     PUSH_CONFIG,
     PUSH_FS_APPLICATION_ID,
@@ -63,6 +63,9 @@ async function syncRecipient(): Promise<void> {
     await NativePushModule.setRecipient(cf, uid).catch(() => {})
 }
 
+// Build development: prima di ogni invio del log, il registro nativo.
+onBeforeDevDump(() => drainNativeLog())
+
 /** Copia nei log dell'app le notifiche ricevute dal nativo. */
 async function drainNativeLog(): Promise<void> {
     const entries = await NativePushModule.drainLog()
@@ -102,7 +105,7 @@ function attachListeners() {
     listenersAttached = true
     NativePushModule.onTokenRefresh((token) => {
         if (!token || !ApiService.isLoggedIn()) return
-        plog("push: token aggiornato")
+        plog("push: token aggiornato", VERBOSE ? { token } : undefined)
         registerOnAxios(token)
             .then((fiId) =>
                 saveRegistration({ token, fiId, deviceId: deviceId() }),
@@ -115,13 +118,14 @@ function attachListeners() {
     })
     NativePushModule.onNotification((n) => {
         if (!isForCurrentUser(n)) return
-        plog("push: ricevuto (" + n.source + ")", {
-            id: n.id,
-            topic: n.topic,
-        })
+        plog(
+            "push: ricevuto (" + n.source + ")",
+            VERBOSE ? n : { id: n.id, topic: n.topic },
+        )
         handlers.forEach((h) => h(n))
     })
     NativePushModule.onNotificationOpened((n) => {
+        if (VERBOSE) plog("push: notifica toccata", n)
         if (!isForCurrentUser(n)) return
         openedHandlers.forEach((h) => h(n))
     })
@@ -169,6 +173,7 @@ export const PushService = {
                 await syncRecipient()
                 await drainNativeLog()
                 const token = await NativePushModule.getToken()
+                if (VERBOSE) plog("push: token", { token })
                 const api = ApiService.getInstance()
                 const cf = api?.codiceFiscale
                 if (cf) {
