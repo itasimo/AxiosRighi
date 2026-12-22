@@ -170,7 +170,10 @@ async function handleLatestApk(request, env, url) {
     }
     const pkg = url.searchParams.get("package") || ""
     const rawChannel = (url.searchParams.get("channel") || "").toLowerCase()
-    const channel = rawChannel === "preview" ? "preview" : "production"
+    const channel =
+        rawChannel === "preview" || rawChannel === "development"
+            ? rawChannel
+            : "production"
     let release
     try {
         release = await fetchLatestRelease(env, channel)
@@ -217,7 +220,10 @@ async function handleCheckUpdate(request, env, url) {
     }
     const currentVersion = url.searchParams.get("currentVersion") || "0.0.0"
     const rawChannel = (url.searchParams.get("channel") || "").toLowerCase()
-    const channel = rawChannel === "preview" ? "preview" : "production"
+    const channel =
+        rawChannel === "preview" || rawChannel === "development"
+            ? rawChannel
+            : "production"
     let release
     try {
         release = await fetchLatestRelease(env, channel)
