@@ -1,5 +1,6 @@
 import { PushService } from "./src/push/pushService"
-import React, { useEffect, useState } from "react"
+import { tabForNotification } from "./src/push/route"
+import React, { useEffect, useRef, useState } from "react"
 import {
     View,
     Text,
@@ -238,6 +239,27 @@ function AppInner() {
             if (state === "active") check("ritorno in app")
         })
         return () => sub.remove()
+    }, [])
+
+    // Notifica toccata: apre la sezione relativa (voti, comunicazioni...).
+    const userSettingsRef = useRef(userSettings)
+    userSettingsRef.current = userSettings
+    useEffect(() => {
+        const off = PushService.onNotificationOpened((n) => {
+            const tab = tabForNotification(n)
+            Logger.log("app", "push: notifica aperta", { tab: tab ?? "Home" })
+            if (!tab) return
+            if (userSettingsRef.current?.visibleModules?.[tab] === false) return
+            setCurrentTab(tab)
+        })
+        // Al ritorno in app: filtro destinatario aggiornato e log del nativo.
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state === "active") PushService.refresh().catch(() => {})
+        })
+        return () => {
+            off()
+            sub.remove()
+        }
     }, [])
 
     // Controllo nuove build (APK) tramite il worker: mostra il modal

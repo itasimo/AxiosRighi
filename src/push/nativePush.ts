@@ -25,7 +25,11 @@ Modulo push costruito sopra il modulo nativo. I metodi sono gli stessi
 
 dell'interfaccia PushModule; la sorgente la dichiara il nativo.
 */
-export const NativePushModule: PushModule & { source(): PushSource } = {
+export const NativePushModule: PushModule & {
+    source(): PushSource
+    setRecipient(customerId?: string, userId?: string): Promise<void>
+    drainLog(): Promise<any[]>
+} = {
     source(): PushSource {
         return nativePush?.source === "mcs" ? "mcs" : "fcm"
     },
@@ -75,5 +79,21 @@ export const NativePushModule: PushModule & { source(): PushSource } = {
     async stop(): Promise<void> {
         if (!isPushNativeAvailable()) return
         await nativePush.stop()
+    },
+    /** Studente collegato: il nativo scarta le notifiche per altri. */
+    async setRecipient(customerId?: string, userId?: string): Promise<void> {
+        // Assente negli APK fino alla 1.0.12 (lo stesso JS arriva via OTA).
+        if (!isPushNativeAvailable() || !nativePush.setRecipient) return
+        await nativePush.setRecipient(customerId ?? null, userId ?? null)
+    },
+    /** Ultime notifiche ricevute dal nativo (anche ad app chiusa). */
+    async drainLog(): Promise<any[]> {
+        if (!isPushNativeAvailable() || !nativePush.drainLog) return []
+        try {
+            const arr = JSON.parse(String(await nativePush.drainLog()))
+            return Array.isArray(arr) ? arr : []
+        } catch {
+            return []
+        }
     },
 }

@@ -55,6 +55,22 @@ const saveRegistration = (r: Registration) =>
     AsyncStorage.setItem(STORE_KEY, JSON.stringify(r)).catch(() => {})
 
 /** Il push riguarda l'utente collegato? Campi assenti = si'. */
+/** Passa al nativo scuola e studente collegati (filtro delle notifiche). */
+async function syncRecipient(): Promise<void> {
+    const info = ApiService.getStudentInfo?.() as any
+    const cf = ApiService.getCodiceFiscale?.() ?? undefined
+    const uid = info?.idAlunno != null ? String(info.idAlunno) : undefined
+    await NativePushModule.setRecipient(cf, uid).catch(() => {})
+}
+
+/** Copia nei log dell'app le notifiche ricevute dal nativo. */
+async function drainNativeLog(): Promise<void> {
+    const entries = await NativePushModule.drainLog()
+    for (const e of entries) {
+        plog("push: notifica " + String(e?.outcome ?? "?"), e)
+    }
+}
+
 function isForCurrentUser(n: NormalizedNotification): boolean {
     const info = ApiService.getStudentInfo?.() as any
     const cf = ApiService.getCodiceFiscale?.()
@@ -133,6 +149,13 @@ export const PushService = {
         return () => openedHandlers.delete(cb)
     },
 
+    /** Da richiamare quando i dati dello studente sono pronti / all'apertura. */
+    async refresh(): Promise<void> {
+        if (!this.isAvailable() || !ApiService.isLoggedIn()) return
+        await syncRecipient()
+        await drainNativeLog()
+    },
+
     /** Da chiamare dopo un login riuscito. Non lancia mai. */
     start(): Promise<void> {
         if (!this.isAvailable() || !ApiService.isLoggedIn()) {
@@ -143,6 +166,8 @@ export const PushService = {
             try {
                 attachListeners()
                 await NativePushModule.init(PUSH_CONFIG)
+                await syncRecipient()
+                await drainNativeLog()
                 const token = await NativePushModule.getToken()
                 const api = ApiService.getInstance()
                 const cf = api?.codiceFiscale

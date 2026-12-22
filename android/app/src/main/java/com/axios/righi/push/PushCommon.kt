@@ -121,18 +121,48 @@ object PushDispatcher {
 
     fun deliver(ctx: Context, n: JSONObject) {
         synchronized(seen) {
-            if (seen.put(n.getString("id"), true) != null) return
+            if (seen.put(n.getString("id"), true) != null) {
+                PushLog.add(ctx, n, "doppione")
+                return
+            }
+        }
+        // Il topic della scuola arriva a tutti: si mostra solo cio' che
+        // riguarda lo studente collegato (stesso controllo di pushService.ts).
+        val reason = recipientMismatch(ctx, n)
+        if (reason != null) {
+            PushLog.add(ctx, n, "scartata: $reason")
+            return
         }
         val rc = ctxRef?.get()
         if (rc != null && rc.hasActiveReactInstance()) emit(rc, "AxiosPushNotification", n)
-        if (!foreground) show(ctx, n)
+        val shown = !foreground && show(ctx, n)
+        PushLog.add(ctx, n, if (shown) "mostrata" else if (foreground) "app aperta" else "senza testo")
     }
 
-    private fun show(ctx: Context, n: JSONObject) {
+    /** Destinatario salvato da JS dopo il login (setRecipient). */
+    fun setRecipient(ctx: Context, customerId: String?, userId: String?) {
+        PushPrefs.get(ctx).edit()
+            .putString("recipient_customer", customerId ?: "")
+            .putString("recipient_user", userId ?: "")
+            .apply()
+    }
+
+    private fun recipientMismatch(ctx: Context, n: JSONObject): String? {
+        val p = PushPrefs.get(ctx)
+        val cf = p.getString("recipient_customer", "") ?: ""
+        val uid = p.getString("recipient_user", "") ?: ""
+        val nCf = n.optString("customerId", "")
+        val nUid = n.optString("userId", "")
+        if (nCf.isNotEmpty() && cf.isNotEmpty() && nCf != cf) return "altra scuola"
+        if (nUid.isNotEmpty() && uid.isNotEmpty() && nUid != uid) return "altro studente"
+        return null
+    }
+
+    private fun show(ctx: Context, n: JSONObject): Boolean {
         val title = n.optString("title")
         val body = n.optString("body")
         // Il push e' solo un trigger: senza testo non c'e' nulla da mostrare.
-        if (title.isEmpty() && body.isEmpty()) return
+        if (title.isEmpty() && body.isEmpty()) return false
         val cfg = PushConfig.load(ctx)
         val channel = cfg?.channelId ?: "axios_push"
         ensureChannel(ctx, channel, "Notifiche registro", NotificationManager.IMPORTANCE_HIGH)
@@ -152,9 +182,10 @@ object PushDispatcher {
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        try {
+        return try {
             NotificationManagerCompat.from(ctx).notify(n.getString("id").hashCode(), notif)
-        } catch (_: SecurityException) { /* POST_NOTIFICATIONS negato */ }
+            true
+        } catch (_: SecurityException) { false /* POST_NOTIFICATIONS negato */ }
     }
 
     fun ensureChannel(ctx: Context, id: String, name: String, importance: Int) {
@@ -165,15 +196,33 @@ object PushDispatcher {
         }
     }
 
-    /** Notifica toccata dall'utente (extra dell'intent di avvio). */
+    /**
+     * Notifica toccata dall'utente (extra dell'intent di avvio). Gestisce sia
+     * le nostre notifiche (extra "axios_push") sia quelle mostrate dal sistema
+     * con il click_action di Axios, che portano i dati del push come extra.
+     */
     fun handleOpenIntent(intent: Intent?) {
-        val json = intent?.getStringExtra("axios_push") ?: return
-        intent.removeExtra("axios_push")
-        val n = try { JSONObject(json) } catch (_: Exception) { return }
+        intent ?: return
+        val n: JSONObject = intent.getStringExtra("axios_push")?.let { json ->
+            intent.removeExtra("axios_push")
+            try { JSONObject(json) } catch (_: Exception) { null }
+        } ?: fromSystemNotification(intent) ?: return
         n.put("openedAt", System.currentTimeMillis())
         val rc = ctxRef?.get()
         if (rc != null && rc.hasActiveReactInstance()) emit(rc, "AxiosPushNotificationOpened", n)
         else pendingOpened = n
+    }
+
+    private fun fromSystemNotification(intent: Intent): JSONObject? {
+        val extras = intent.extras ?: return null
+        if (!extras.containsKey("google.message_id") && !extras.containsKey("from")) return null
+        val raw = HashMap<String, String>()
+        for (k in extras.keySet()) {
+            val v = extras.get(k)
+            if (v is String) raw[k] = v
+        }
+        for (k in extras.keySet().toList()) intent.removeExtra(k)
+        return normalize(raw, raw["google.message_id"], PushTransportFactory.SOURCE)
     }
 
     fun flushPending() {
@@ -207,5 +256,51 @@ object PushDispatcher {
             }
         }
         return m
+    }
+}
+
+/**
+ * Registro locale delle ultime notifiche ricevute, per capire cosa arriva
+ * (anche con l'app chiusa). Letto da JS e copiato nei log dell'app.
+ * Contiene solo i nomi delle chiavi del payload, titolo e testo.
+ */
+object PushLog {
+    private const val KEY = "recent_log"
+    private const val MAX = 30
+
+    fun add(ctx: Context, n: JSONObject, outcome: String) {
+        try {
+            val data = n.optJSONObject("data")
+            val keys = data?.keys()?.asSequence()?.filterNot { it.startsWith("google.") }?.sorted()?.toList()
+            val e = JSONObject()
+                .put("at", System.currentTimeMillis())
+                .put("source", n.optString("source"))
+                .put("outcome", outcome)
+                .put("title", n.optString("title"))
+                .put("body", n.optString("body").take(200))
+                .put("topic", n.has("topic"))
+                .put("hasUserId", n.optString("userId").isNotEmpty())
+                .put("hasCustomerId", n.optString("customerId").isNotEmpty())
+                .put("appActions", n.optString("appActions").take(300))
+                .put("keys", keys?.joinToString(",") ?: "")
+            synchronized(this) {
+                val p = PushPrefs.get(ctx)
+                val arr = try { org.json.JSONArray(p.getString(KEY, "[]")) } catch (_: Exception) { org.json.JSONArray() }
+                arr.put(e)
+                val out = org.json.JSONArray()
+                val from = maxOf(0, arr.length() - MAX)
+                for (i in from until arr.length()) out.put(arr.get(i))
+                p.edit().putString(KEY, out.toString()).apply()
+            }
+            android.util.Log.i("AxiosPush", "notifica: $outcome (${n.optString("source")})")
+        } catch (_: Exception) {}
+    }
+
+    /** Restituisce e svuota il registro. */
+    fun drain(ctx: Context): String = synchronized(this) {
+        val p = PushPrefs.get(ctx)
+        val s = p.getString(KEY, "[]") ?: "[]"
+        p.edit().remove(KEY).apply()
+        s
     }
 }

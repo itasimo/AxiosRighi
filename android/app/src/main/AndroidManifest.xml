@@ -33,6 +33,12 @@
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
+      <!-- click_action che Axios mette nelle notifiche (plugin Cordova push):
+           se il sistema mostra una notifica Axios, toccarla apre l'app. -->
+      <intent-filter>
+        <action android:name="com.adobe.phonegap.push.background.MESSAGING_EVENT"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
     </activity>
     <receiver android:name=".widgets.QrAppWidgetProvider" android:exported="true" android:label="@string/widget_qr_name">
       <intent-filter>

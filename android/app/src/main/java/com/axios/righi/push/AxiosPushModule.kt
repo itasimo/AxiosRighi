@@ -65,7 +65,16 @@ class AxiosPushModule(private val rc: ReactApplicationContext) :
     @ReactMethod fun deleteToken(p: Promise) = run(p, "PUSH_DELETE") { transport.deleteToken(); null }
     @ReactMethod fun subscribeTopic(t: String, p: Promise) = run(p, "PUSH_TOPIC") { transport.subscribeTopic(t); null }
     @ReactMethod fun unsubscribeTopic(t: String, p: Promise) = run(p, "PUSH_TOPIC") { transport.unsubscribeTopic(t); null }
-    @ReactMethod fun stop(p: Promise) = run(p, "PUSH_STOP") { transport.stop(); null }
+    @ReactMethod fun stop(p: Promise) = run(p, "PUSH_STOP") {
+        transport.stop()
+        PushDispatcher.setRecipient(rc, null, null)
+        null
+    }
+    /** Studente collegato: le notifiche per altri studenti vengono scartate. */
+    @ReactMethod fun setRecipient(customerId: String?, userId: String?, p: Promise) =
+        run(p, "PUSH_RECIPIENT") { PushDispatcher.setRecipient(rc, customerId, userId); null }
+    /** Ultime notifiche ricevute (JSON), poi svuota il registro. */
+    @ReactMethod fun drainLog(p: Promise) = run(p, "PUSH_LOG") { PushLog.drain(rc) }
 
     // Richiesti da NativeEventEmitter.
     @ReactMethod fun addListener(eventName: String) {}

@@ -1,5 +1,6 @@
 package com.axios.righi.push
 
+import android.content.Intent
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -8,6 +9,29 @@ class AxiosFirebaseService : FirebaseMessagingService() {
     override fun onCreate() {
         super.onCreate()
         PushTransportFactory.ensureInitialized(applicationContext)
+    }
+
+    /**
+     * Tutti i messaggi passano da qui. Se il payload ha una parte
+     * "notification" e l'app non e' in primo piano, la libreria Firebase la
+     * mostrerebbe da sola senza chiamare onMessageReceived: niente filtro per
+     * studente, niente doppioni scartati e, al tocco, un intent con il
+     * click_action del plugin Cordova di Axios che questa app non gestisce.
+     * Quindi i messaggi li gestiamo sempre noi, come con MCS.
+     */
+    override fun handleIntent(intent: Intent) {
+        val action = intent.action
+        if (action == "com.google.android.c2dm.intent.RECEIVE" ||
+            action == "com.google.firebase.messaging.RECEIVE_DIRECT_BOOT"
+        ) {
+            val extras = intent.extras ?: return
+            // deleted_messages / send_event / send_error: non sono notifiche.
+            val type = extras.getString("message_type")
+            if (type != null && type != "gcm") return
+            onMessageReceived(RemoteMessage(extras))
+            return
+        }
+        super.handleIntent(intent)
     }
 
     override fun onNewToken(token: String) {
