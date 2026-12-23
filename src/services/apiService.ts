@@ -93,6 +93,31 @@ async function call<T>(fn: (api: any) => Promise<T>): Promise<T> {
 }
 
 /**
+ * Come call(), per i comandi che scrivono sul registro: ripete l'invio solo
+ * se Axios ha rifiutato la sessione (quindi non ha eseguito nulla). Dopo un
+ * timeout o un errore di rete il comando potrebbe essere gia' arrivato, e
+ * ripeterlo lo invierebbe due volte.
+ */
+async function callOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
+    if (!ApiService.getInstance().isLoggedIn) await relogin()
+    try {
+        return await withTimeout(fn(ApiService.getInstance()))
+    } catch (e) {
+        const text = String((e as any)?.message ?? e)
+        if (!isAxiosError(e)) {
+            throw new Error(
+                "Il registro non ha confermato: aggiorna la pagina e controlla prima di riprovare",
+            )
+        }
+        const sessionRejected =
+            /sessione (non valida|scaduta)|utente non trovato/i.test(text)
+        if (!sessionRejected || !credentials) throw e
+        await relogin()
+        return await withTimeout(fn(ApiService.getInstance()))
+    }
+}
+
+/**
  * Logs the outcome and timing of an app-level operation and, if the error
  * reaches the user, saves an error report and asks to send it.
  */
@@ -703,7 +728,7 @@ export const ApiService = {
     }) {
         Logger.log("action", "inserisci permesso", request)
         return await tracked("inserisci permesso", () =>
-            call((api) => api.inserisciPermesso(request)),
+            callOnce((api) => api.inserisciPermesso(request)),
         )
     },
 
@@ -850,11 +875,25 @@ export const ApiService = {
         return { ...(mobile || {}), ...(anagrafico || {}) }
     },
 
+    /** Falso solo se la scuola non ha autorizzato l'account a giustificare. */
+    async puoGiustificare(): Promise<boolean> {
+        const studente: any = await cached("permessoGiustifica", (api) =>
+            api.get("studente"),
+        )
+        return studente?.flagGiustifica !== false
+    },
+
     // Giustifica un assenza con uno dei motivi previsti.
-    async giustificaAssenza(id: string | number, motivo: string): Promise<any> {
-        Logger.log("action", "giustifica assenza", { id, motivo })
+    async giustificaAssenza(
+        id: string | number,
+        motivo: string,
+        tipo: string,
+    ): Promise<any> {
+        Logger.log("action", "giustifica assenza", { id, motivo, tipo })
         return await tracked("giustifica assenza", () =>
-            call((api) => api.giustificaAssenza(id, motivo)),
+            callOnce((api) =>
+                api.giustificaAssenza(id, motivo, null, null, tipo),
+            ),
         )
     },
 

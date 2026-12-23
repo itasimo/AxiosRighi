@@ -12,6 +12,7 @@ import {
 import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList, toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
+import { SchoolYear } from "../services/schoolYear"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 import { calcoloIndicator, calcoloLabel } from "../utils/flags"
@@ -66,6 +67,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [selected, setSelected] = useState<any | null>(null)
     const [motivo, setMotivo] = useState<string>(MOTIVI[0])
     const [submitting, setSubmitting] = useState(false)
+    const [autorizzato, setAutorizzato] = useState(true)
     const colors = getColors(theme)
 
     const loadData = useCallback(async () => {
@@ -82,7 +84,20 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     useEffect(() => {
         loadData()
+        ApiService.puoGiustificare()
+            .then(setAutorizzato)
+            .catch(() => {})
     }, [loadData])
+
+    // Stesse condizioni dell'app ufficiale.
+    const bloccata = (item: any): string | null => {
+        if (SchoolYear.isPast()) return "Anno passato: sola lettura"
+        if (item?.giustificabile === false)
+            return "Non giustificabile dall'app"
+        if (!autorizzato)
+            return "Questo account non è autorizzato a giustificare"
+        return null
+    }
 
     const onRefresh = async () => {
         setRefreshing(true)
@@ -135,7 +150,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     )
 
     const openGiustifica = (item: any) => {
-        if (item?.giustificata === true) return
+        if (item?.giustificata === true || bloccata(item)) return
         setSelected(item)
         setMotivo(MOTIVI[0])
     }
@@ -144,7 +159,11 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         if (!selected) return
         setSubmitting(true)
         try {
-            await ApiService.giustificaAssenza(selected.id, motivo)
+            await ApiService.giustificaAssenza(
+                selected.id,
+                motivo,
+                selected.tipo || "Assenza",
+            )
             setData((prev) =>
                 prev.map((a) =>
                     a.id === selected.id
@@ -157,11 +176,14 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 ),
             )
             setSelected(null)
-            Alert.alert("Fatto", "Assenza giustificata correttamente.")
+            Alert.alert("Fatto", "Giustificazione inviata correttamente.")
         } catch (e: any) {
             // The error dialog (with the log) opens from ApiService; the toast
             // covers network errors, which don't produce a report.
+            setSelected(null)
             toast.error(e?.message || "Impossibile giustificare.")
+            // Se la richiesta era arrivata lo stesso, l'elenco lo mostra.
+            loadData()
         } finally {
             setSubmitting(false)
         }
@@ -169,6 +191,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const cardFor = (item: any, idx: number) => {
         const justified = item?.giustificata === true
+        const blocco = bloccata(item)
         const lines: string[] = []
         if (item?.orario) {
             lines.push(
@@ -193,13 +216,19 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 key={(item?.id || "assenza") + "-" + idx}
                 subject={item?.tipo || "Assenza"}
                 date={item?.data || ""}
-                title={justified ? undefined : "Tocca per giustificare"}
+                title={
+                    justified
+                        ? undefined
+                        : (blocco ?? "Tocca per giustificare")
+                }
                 content={lines.join(NL)}
                 type={item?.tipo || "Assenza"}
                 badgeText={justified ? "GIUSTIFICATA" : "DA GIUSTIFICARE"}
                 badgeColor={justified ? "#10B981" : "#EF4444"}
                 indicator={calcoloIndicator(item?.calcolata, theme)}
-                onPress={justified ? undefined : () => openGiustifica(item)}
+                onPress={
+                    justified || blocco ? undefined : () => openGiustifica(item)
+                }
                 theme={theme}
             />
         )
@@ -346,7 +375,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            Giustifica assenza
+                            Giustifica
                         </Text>
                         <Text
                             style={[
