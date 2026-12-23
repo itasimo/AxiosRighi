@@ -31,6 +31,15 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
     const chartScrollRef = useRef<ScrollView>(null)
+    // Grafico aperto sugli ultimi voti: subito e di nuovo dopo il layout
+    // (su Android il primo scrollToEnd puo' arrivare prima delle misure).
+    const scrollChartToEnd = () => {
+        const go = () =>
+            chartScrollRef.current?.scrollToEnd({ animated: false })
+        go()
+        requestAnimationFrame(go)
+        setTimeout(go, 120)
+    }
     const colors = getColors(theme)
 
     const loadData = async () => {
@@ -178,7 +187,20 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         .map((p) => String(p.x) + "," + String(p.y))
         .join(" ")
     // Etichetta del mese al primo voto di ogni mese.
-    const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+    const MONTHS = [
+        "gen",
+        "feb",
+        "mar",
+        "apr",
+        "mag",
+        "giu",
+        "lug",
+        "ago",
+        "set",
+        "ott",
+        "nov",
+        "dic",
+    ]
     const monthLabels: { x: number; label: string }[] = []
     let lastMonth = -1
     let lastLabelX = -Infinity
@@ -398,88 +420,106 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             ))}
                         </Svg>
                         <ScrollView
+                            // key: ricrea la vista (e la posizione) quando
+                            // cambiano materia o numero di voti.
+                            key={selectedSubject + "|" + n}
                             ref={chartScrollRef}
                             horizontal
-                            style={{ width: visibleWidth }}
+                            removeClippedSubviews={false}
+                            style={{
+                                width: visibleWidth,
+                                height: chartHeight + MONTH_H,
+                            }}
+                            contentOffset={{
+                                x: Math.max(0, plotWidth - visibleWidth),
+                                y: 0,
+                            }}
                             showsHorizontalScrollIndicator={
                                 plotWidth > visibleWidth
                             }
-                            onContentSizeChange={() =>
-                                chartScrollRef.current?.scrollToEnd({
-                                    animated: false,
-                                })
-                            }
+                            onLayout={scrollChartToEnd}
+                            onContentSizeChange={scrollChartToEnd}
                         >
-                            <Svg
-                                width={plotWidth}
-                                height={chartHeight + MONTH_H}
+                            <View
+                                collapsable={false}
+                                style={{
+                                    width: plotWidth,
+                                    height: chartHeight + MONTH_H,
+                                }}
                             >
-                                {[2, 4, 6, 8, 10].map((mark) => (
-                                    <Line
-                                        key={"mark-" + mark}
-                                        x1={0}
-                                        y1={yFor(mark)}
-                                        x2={plotWidth}
-                                        y2={yFor(mark)}
-                                        stroke={colors.border}
-                                        strokeDasharray="4 4"
-                                    />
-                                ))}
-
-                                {monthLabels.map((m) => (
-                                    <SvgText
-                                        key={"month-" + m.x}
-                                        x={m.x}
-                                        y={chartHeight + MONTH_H - 4}
-                                        fontSize="10"
-                                        textAnchor="middle"
-                                        fill={colors.textSecondary}
-                                    >
-                                        {m.label}
-                                    </SvgText>
-                                ))}
-
-                                {runningAverage.length > 1 && (
-                                    <Polyline
-                                        points={polylinePoints}
-                                        fill="none"
-                                        stroke={colors.tint}
-                                        strokeWidth="3"
-                                        strokeLinejoin="round"
-                                    />
-                                )}
-
-                                {points.map((p, pIdx) => {
-                                    const selected =
-                                        selectedPoint &&
-                                        selectedPoint.x === p.x &&
-                                        selectedPoint.y === p.y
-                                    return (
-                                        <Circle
-                                            key={pIdx}
-                                            cx={p.x}
-                                            cy={p.y}
-                                            r={
-                                                selected
-                                                    ? "8"
-                                                    : dense
-                                                      ? "4.5"
-                                                      : "6"
-                                            }
-                                            fill={
-                                                !p.eligible
-                                                    ? "#3B82F6"
-                                                    : p.score < 6
-                                                      ? "#EF4444"
-                                                      : "#10B981"
-                                            }
-                                            stroke={colors.card}
-                                            strokeWidth={dense ? "1" : "2"}
-                                            onPress={() => setSelectedPoint(p)}
+                                <Svg
+                                    width={plotWidth}
+                                    height={chartHeight + MONTH_H}
+                                >
+                                    {[2, 4, 6, 8, 10].map((mark) => (
+                                        <Line
+                                            key={"mark-" + mark}
+                                            x1={0}
+                                            y1={yFor(mark)}
+                                            x2={plotWidth}
+                                            y2={yFor(mark)}
+                                            stroke={colors.border}
+                                            strokeDasharray="4 4"
                                         />
-                                    )
-                                })}
-                            </Svg>
+                                    ))}
+
+                                    {monthLabels.map((m) => (
+                                        <SvgText
+                                            key={"month-" + m.x}
+                                            x={m.x}
+                                            y={chartHeight + MONTH_H - 4}
+                                            fontSize="10"
+                                            textAnchor="middle"
+                                            fill={colors.textSecondary}
+                                        >
+                                            {m.label}
+                                        </SvgText>
+                                    ))}
+
+                                    {runningAverage.length > 1 && (
+                                        <Polyline
+                                            points={polylinePoints}
+                                            fill="none"
+                                            stroke={colors.tint}
+                                            strokeWidth="3"
+                                            strokeLinejoin="round"
+                                        />
+                                    )}
+
+                                    {points.map((p, pIdx) => {
+                                        const selected =
+                                            selectedPoint &&
+                                            selectedPoint.x === p.x &&
+                                            selectedPoint.y === p.y
+                                        return (
+                                            <Circle
+                                                key={pIdx}
+                                                cx={p.x}
+                                                cy={p.y}
+                                                r={
+                                                    selected
+                                                        ? "8"
+                                                        : dense
+                                                          ? "4.5"
+                                                          : "6"
+                                                }
+                                                fill={
+                                                    !p.eligible
+                                                        ? "#3B82F6"
+                                                        : p.score < 6
+                                                          ? "#EF4444"
+                                                          : "#10B981"
+                                                }
+                                                stroke={colors.card}
+                                                strokeWidth={dense ? "1" : "2"}
+                                                onPress={() =>
+                                                    setSelectedPoint(p)
+                                                }
+                                            />
+                                        )
+                                    })}
+                                </Svg>
+                            </View>
                         </ScrollView>
                     </View>
                 ) : (
