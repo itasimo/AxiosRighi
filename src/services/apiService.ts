@@ -384,6 +384,11 @@ const webGet = (api: any, action: string) =>
 
 const asList = (data: any): any[] => (Array.isArray(data) ? data : [])
 
+const isAnnotazione = (n: any): boolean =>
+    String(n?.tipoNota ?? "")
+        .toLowerCase()
+        .includes("annotazione")
+
 /** Web: la data e' [giorno, ora]; mobile: solo il giorno. */
 const withDay = (list: any[]) =>
     list.map((x) => ({
@@ -641,54 +646,30 @@ export const ApiService = {
         })
     },
 
+    /** Note e annotazioni insieme, con il quadrimestre di ognuna. */
+    async getNoteEAnnotazioni(): Promise<any[]> {
+        const raw = asList(
+            await cached("note", (api) =>
+                pastYear() ? webGet(api, "note") : api.get("note"),
+            ),
+        )
+        return raw.flatMap((q: any) =>
+            asList(q?.note).map((n: any) => ({
+                ...n,
+                quadrimestre: q.quadrimestre,
+            })),
+        )
+    },
+
     async getNote() {
-        // Il parser web delle note non e' ancora completo.
-        if (pastYear()) return []
-        const raw: any = await cached("note", (api) => api.get("note"))
-        const allNotes: any[] = []
-        if (Array.isArray(raw)) {
-            for (const q of raw) {
-                if (q.note && Array.isArray(q.note)) {
-                    allNotes.push(
-                        ...q.note.map((n: any) => ({
-                            ...n,
-                            quadrimestre: q.quadrimestre,
-                        })),
-                    )
-                } else if (q.nota) {
-                    allNotes.push(q)
-                }
-            }
-        }
         // Tutto cio' che non e' un'annotazione, anche se il tipo manca.
-        return allNotes.filter(
-            (n) => !(n.tipoNota || "").toLowerCase().includes("annotazione"),
+        return (await this.getNoteEAnnotazioni()).filter(
+            (n) => !isAnnotazione(n),
         )
     },
 
     async getAnnotazioni() {
-        if (pastYear()) return []
-        const raw: any = await cached("note", (api) => api.get("note"))
-        const allNotes: any[] = []
-        if (Array.isArray(raw)) {
-            for (const q of raw) {
-                if (q.note && Array.isArray(q.note)) {
-                    allNotes.push(
-                        ...q.note.map((n: any) => ({
-                            ...n,
-                            quadrimestre: q.quadrimestre,
-                        })),
-                    )
-                } else if (q.nota) {
-                    allNotes.push(q)
-                }
-            }
-        }
-        return allNotes.filter(
-            (n) =>
-                (n.tipoNota || "").toLowerCase().includes("annotazione") ||
-                (n.tipo || "").toLowerCase().includes("annotazione"),
-        )
+        return (await this.getNoteEAnnotazioni()).filter(isAnnotazione)
     },
 
     async getComunicazioniMobile() {

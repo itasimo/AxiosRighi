@@ -75,7 +75,7 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ) : (
                 <Text style={styles.emptyText}>
                     {SchoolYear.isPast()
-                        ? "Le note degli anni passati non sono disponibili."
+                        ? "Nessuna nota disciplinare in questo anno."
                         : status === "loading"
                           ? "Caricamento..."
                           : status === "error"

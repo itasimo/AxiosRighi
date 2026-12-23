@@ -99,7 +99,7 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ) : (
                 <Text style={styles.emptyText}>
                     {SchoolYear.isPast()
-                        ? "Le annotazioni degli anni passati non sono disponibili."
+                        ? "Nessuna annotazione in questo anno."
                         : status === "loading"
                           ? "Caricamento..."
                           : status === "error"

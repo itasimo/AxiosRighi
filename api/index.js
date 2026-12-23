@@ -12652,8 +12652,6 @@ var init_src = __esm({
 
 // src/utils/convertLookup.js
 function convertLookup(code, codes, descriptions) {
-  if (!code)
-    return code;
   const index = codes.indexOf(code);
   return index !== -1 ? descriptions[index] : code;
 }
@@ -12721,7 +12719,7 @@ function removeHtmlTags(str) {
 // src/utils/toTitleCase.js
 function toTitleCase(str) {
   return str.replace(
-    /\w\S*/g,
+    /[\wÀ-ÿ]\S*/g,
     (text) => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
   );
 }
@@ -14049,7 +14047,10 @@ function parsePermessi_Authorized(root) {
         const [day, month, year] = dateStr.split("/");
         return new Date(year, month - 1, day);
       };
-      const durataGiorni = (parseItalianDate(dataFine) - parseItalianDate(dataInizio)) / (1e3 * 60 * 60 * 24) + 1;
+      const durataGiorni = Math.round(
+        // Col cambio dell'ora la differenza non è un numero intero di giorni
+        (parseItalianDate(dataFine) - parseItalianDate(dataInizio)) / (1e3 * 60 * 60 * 24)
+      ) + 1;
       const motivo = cells[i2++].textContent.trim();
       const note = cells[i2++].textContent.trim();
       const calcolato = cells[i2++].textContent.trim() === "s\xEC";
@@ -14222,10 +14223,36 @@ function parseVerifiche(jsonData) {
 }
 
 // src/web/parsing/parseNote.js
-function parseNote(jsonData) {
-  const rawData = jsonData.data;
-  console.log(JSON.stringify(rawData, null, 2));
-  return {};
+function parseNote(htmlString) {
+  const table = querySelector(htmlParser(htmlString), "table#table-note");
+  if (!table)
+    return [];
+  const note = [];
+  for (const row of getRowsFromTable(table)) {
+    const cells = querySelectorAll(row, "td");
+    if (cells.length < 4)
+      continue;
+    const [tipoNota, tipo] = querySelectorAll(cells[1], "span").map((span) => span.textContent.trim());
+    note.push({
+      data: cells[0].textContent.trim().substring(0, 10),
+      // "10/01/2026" seguito dal giorno della settimana
+      tipo: convertLookup(tipo?.toLowerCase(), ["tutta la classe", "solo alunno"], ["Classe", "Studente"]) ?? null,
+      tipoNota: convertLookup(tipoNota, ["Annotazioni", "Note disciplinari"], ["Annotazione", "Nota disciplinare"]) ?? null,
+      docente: cells[3].textContent.trim(),
+      nota: cells[2].textContent.trim(),
+      letta: null,
+      // Non implementato nella API WEB (DISPONIBILE NELL'API MOBILE)
+      lettaDa: null,
+      // Non implementato nella API WEB (DISPONIBILE NELL'API MOBILE)
+      lettaIl: null
+      // Non implementato nella API WEB (DISPONIBILE NELL'API MOBILE)
+    });
+  }
+  return [{
+    quadrimestre: null,
+    // Non implementato nella API WEB (DISPONIBILE NELL'API MOBILE)
+    note
+  }];
 }
 
 // src/web/parsing/parsePagella.js
@@ -14305,24 +14332,23 @@ async function parsePagella(pagesArray, quadrimestriTokens, webclient) {
             votiStr,
             votiNum
           );
-          votoCont++;
-          votiTot += voto;
+          if (typeof voto === "number") {
+            votoCont++;
+            votiTot += voto;
+          }
           assenze = Number(cells[2].textContent.trim() || 0);
           modRecupero = cells[3].textContent.trim() || null;
           debito = null;
           if (isDebito) {
             const schedaButton = cells[5].querySelector("button");
-            if (!schedaButton) {
-              continue;
+            if (schedaButton) {
+              const { others: schedaId, action } = dataset(schedaButton);
+              debito = await fetchSchedaCarenza(
+                webclient,
+                action,
+                schedaId
+              );
             }
-            const schedaAttrs = dataset(schedaButton);
-            const schedaId = schedaAttrs["others"];
-            const action = schedaAttrs["action"];
-            debito = await fetchSchedaCarenza(
-              webclient,
-              action,
-              schedaId
-            );
           }
           giudizio = cells[isDebito ? 6 : 5].textContent.trim() || null;
         } else if (cells.length == 10 || cells.length == 11) {
@@ -14332,21 +14358,23 @@ async function parsePagella(pagesArray, quadrimestriTokens, webclient) {
             votiStr,
             votiNum
           );
-          votoCont++;
-          votiTot += voto;
+          if (typeof voto === "number") {
+            votoCont++;
+            votiTot += voto;
+          }
           assenze = Number(cells[6].textContent.trim() || 0);
           modRecupero = cells[7].textContent.trim() || null;
           debito = null;
           if (isDebito) {
             const schedaButton = cells[9].querySelector("button");
-            const schedaAttrs = dataset(schedaButton);
-            const schedaId = schedaAttrs["others"];
-            const action = schedaAttrs["action"];
-            debito = await fetchSchedaCarenza(
-              webclient,
-              action,
-              schedaId
-            );
+            if (schedaButton) {
+              const { others: schedaId, action } = dataset(schedaButton);
+              debito = await fetchSchedaCarenza(
+                webclient,
+                action,
+                schedaId
+              );
+            }
           }
           giudizio = cells[isDebito ? 10 : 9].textContent.trim() || null;
         }
@@ -14485,7 +14513,7 @@ async function parseComunicazioni(comunicazioniArray, webClientInstance) {
     const testo = querySelector(root, ".modal-body fieldset .legend-com + div")?.textContent.trim() ?? null;
     const id = querySelector(root, "span.badge.badge-num").textContent.trim();
     const tipo = containerChildren[3].textContent.trim();
-    const letta = querySelector(root, ".modal-footer .pull-left") ? querySelector(root, ".modal-footer .pull-left").textContent.trim().startsWith("Letta") : console.log(comunicazione.detailsResponse);
+    const letta = querySelector(root, ".modal-footer .pull-left")?.textContent.trim().startsWith("Letta") ?? false;
     const allegatiCircolare = [];
     const rispostaSelect = querySelector(root, ".responseType");
     const prevedeRisposta = rispostaSelect !== null;
@@ -15714,19 +15742,11 @@ var AxiosWEB = class {
       },
       note: {
         disabled: false,
-        action: "FAMILY_REGISTRO_CLASSE_NOTE_LISTA",
+        action: "FAMILY_REGISTRO_CLASSE_NOTE",
         parser: parseNote,
-        post: true,
+        post: false,
         specialHandler: false,
-        body: JSON.stringify({
-          draw: 2,
-          columns: {},
-          order: [],
-          start: 0,
-          length: -1,
-          search: { value: "", regex: false },
-          iMatId: ""
-        })
+        body: null
       },
       voti: {
         disabled: false,
@@ -16491,7 +16511,7 @@ function parseVoti2(rawData, periodi = []) {
 var package_default = {
   name: "registro-elettronico-axios-api",
   author: "itasimo",
-  version: "2.0.0",
+  version: "2.1.0",
   description: "",
   type: "module",
   main: "dist/index.js",
@@ -16703,7 +16723,7 @@ var AxiosAPI = class {
    * @returns {Object} Oggetto informazioni dello studente per le richieste
    */
   #getStudentSessionData(codiceFiscale = null, usersession = null) {
-    if (!(codiceFiscale || this.codiceFiscale) && (usersession || this.usersession)) {
+    if (!((codiceFiscale || this.codiceFiscale) && (usersession || this.usersession))) {
       this.#handleNoLogin();
     }
     return {
@@ -16757,7 +16777,7 @@ var AxiosAPI = class {
    * const compiti = await api.get('compiti');
    */
   async get(azione, codiceFiscale = null, usersession = null) {
-    if (!(codiceFiscale || this.codiceFiscale) && (usersession || this.usersession)) {
+    if (!((codiceFiscale || this.codiceFiscale) && (usersession || this.usersession))) {
       this.#handleNoLogin();
     }
     const session = usersession || this.usersession;
