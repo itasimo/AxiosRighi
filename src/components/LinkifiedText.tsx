@@ -53,6 +53,78 @@ export function splitLinks(input: string): Segment[] {
     return segments
 }
 
+const ENTITIES: Record<string, string> = {
+    nbsp: " ",
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: '"',
+    apos: "'",
+    egrave: "è",
+    eacute: "é",
+    agrave: "à",
+    igrave: "ì",
+    ograve: "ò",
+    ugrave: "ù",
+    Egrave: "È",
+    Eacute: "É",
+}
+
+function decodeEntities(text: string): string {
+    return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, code: string) => {
+        if (code[0] === "#") {
+            const n =
+                code[1].toLowerCase() === "x"
+                    ? parseInt(code.slice(2), 16)
+                    : parseInt(code.slice(1), 10)
+            return Number.isFinite(n) ? String.fromCodePoint(n) : m
+        }
+        return ENTITIES[code] ?? m
+    })
+}
+
+/** Testo HTML (tag rimossi, a capo da <br>/<p>) con i link riconosciuti. */
+function textSegments(html: string): Segment[] {
+    const text = decodeEntities(
+        html
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
+            .replace(/<[^>]*>/g, ""),
+    )
+    return splitLinks(text)
+}
+
+const ANCHOR_RE =
+    /<a\b[^>]*?\bhref\s*=\s*(["'])([\s\S]*?)\1[^>]*>([\s\S]*?)<\/a\s*>/gi
+
+/**
+ * Come splitLinks, ma accetta anche l'HTML che Axios lascia nei testi
+ * (<a href>, <br>, <b>, entita'): i link <a> diventano link cliccabili.
+ */
+export function richSegments(input: string): Segment[] {
+    if (!/<[a-z!/]|&(#\d+|#x[0-9a-f]+|[a-z]+);/i.test(input)) {
+        return splitLinks(input)
+    }
+    const out: Segment[] = []
+    const re = new RegExp(ANCHOR_RE.source, "gi")
+    let last = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(input)) !== null) {
+        out.push(...textSegments(input.slice(last, m.index)))
+        const href = decodeEntities(m[2]).trim()
+        const label =
+            decodeEntities(m[3].replace(/<[^>]*>/g, "")).trim() || href
+        out.push(
+            /^(https?:|mailto:|www\.)/i.test(href)
+                ? { text: label, url: href }
+                : { text: label },
+        )
+        last = re.lastIndex
+    }
+    out.push(...textSegments(input.slice(last)))
+    return out
+}
+
 function openUrl(url: string) {
     const target = /^www\./i.test(url)
         ? `https://${url}`
@@ -77,7 +149,7 @@ export const LinkifiedText: React.FC<LinkifiedTextProps> = ({
     linkColor = "#38BDF8",
     selectable = true,
 }) => {
-    const segments = splitLinks(String(text ?? ""))
+    const segments = richSegments(String(text ?? ""))
 
     return (
         <Text selectable={selectable} style={style}>

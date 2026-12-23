@@ -6,6 +6,11 @@
 // Per ora solo nelle build development (SCHOOL_YEAR_SWITCH_ENABLED).
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { Logger, VERBOSE } from "./diagnostics"
+import {
+    clampToSchoolYear,
+    getSchoolYearRange,
+    type SchoolYearRange,
+} from "../utils/schoolYear"
 
 export const SCHOOL_YEAR_SWITCH_ENABLED = VERBOSE
 
@@ -94,4 +99,27 @@ export const SchoolYear = {
         knownCurrent = null
         listeners.forEach((l) => l(null))
     },
+}
+
+/** 1 settembre - 30 giugno dell'anno visualizzato. */
+export function viewedSchoolYearRange(): SchoolYearRange {
+    const y = SchoolYear.selected()
+    return y
+        ? getSchoolYearRange(new Date(Number(y.slice(0, 4)), 9, 1, 12))
+        : getSchoolYearRange()
+}
+
+/**
+ * "Oggi" nell'anno visualizzato: stesso giorno spostato in quell'anno
+ * scolastico, dentro 1 settembre - 30 giugno.
+ */
+export function viewedToday(): Date {
+    const now = new Date()
+    if (!SchoolYear.isPast()) return now
+    const range = viewedSchoolYearRange()
+    const shift =
+        range.start.getFullYear() - getSchoolYearRange(now).start.getFullYear()
+    const d = new Date(now)
+    d.setFullYear(now.getFullYear() + shift)
+    return clampToSchoolYear(d, range)
 }

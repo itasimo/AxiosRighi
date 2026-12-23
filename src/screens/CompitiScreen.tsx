@@ -19,7 +19,11 @@ import {
 } from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
-import { getSchoolYearRange } from "../utils/schoolYear"
+import {
+    SchoolYear,
+    viewedSchoolYearRange,
+    viewedToday,
+} from "../services/schoolYear"
 import {
     AgendaEditSheet,
     toDdMmYyyy,
@@ -38,11 +42,13 @@ import {
 
 const { width } = Dimensions.get("window")
 
-const { start: MIN_DATE, end: MAX_DATE } = getSchoolYearRange()
-
 export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
+    // Anno passato: solo consultazione (niente modifiche personali, che
+    // riguardano l'anno corrente) e calendario su quell'anno.
+    const pastYear = SchoolYear.isPast()
+    const { start: MIN_DATE, end: MAX_DATE } = viewedSchoolYearRange()
     const [viewMode, setViewMode] = useState<"calendario" | "lista">(
         "calendario",
     )
@@ -59,9 +65,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [edits, setEdits] = useState<AgendaEdit[]>([])
     const [sheet, setSheet] = useState<AgendaSheetTarget | null>(null)
     const [refreshing, setRefreshing] = useState(false)
-    const [currentDate, setCurrentDate] = useState(new Date())
-    const [selectedDay, setSelectedDay] = useState<number | null>(
-        new Date().getDate(),
+    const [currentDate, setCurrentDate] = useState(() => viewedToday())
+    const [selectedDay, setSelectedDay] = useState<number | null>(() =>
+        viewedToday().getDate(),
     )
     const [expandedTiers, setExpandedTiers] = useState<{
         [key: string]: boolean
@@ -146,13 +152,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         return isNaN(t) ? 0 : t
     }
 
-    const todayMs = new Date().setHours(0, 0, 0, 0)
+    // Anno passato: tutto e' gia' passato.
+    const todayMs = pastYear
+        ? MAX_DATE.getTime() + 86400000
+        : new Date().setHours(0, 0, 0, 0)
+    const activeEdits = pastYear ? [] : edits
 
     // Registro data with the personal edits applied. Moved items appear
     // twice (faded on the old date), cancelled ones stay faded: both are
     // left out of counts and difficulty via isAgendaActive.
-    const allVerifiche = applyAgendaEdits("verifica", verifiche, edits)
-    const allCompiti = applyAgendaEdits("compito", compiti, edits)
+    const allVerifiche = applyAgendaEdits("verifica", verifiche, activeEdits)
+    const allCompiti = applyAgendaEdits("compito", compiti, activeEdits)
 
     const byDateThenSubject = (a: any, b: any) => {
         const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
@@ -177,6 +187,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const mancati = allCompiti
         .filter(
             (c) =>
+                !pastYear &&
                 isAgendaActive(c) &&
                 parseDate(c.perGiorno) < todayMs &&
                 !isDone(c),
@@ -194,7 +205,11 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         .sort(byDateThenSubject)
     const completatiCompiti = allCompiti
         .filter((c) =>
-            isAgendaActive(c) ? isDone(c) : parseDate(c.perGiorno) < todayMs,
+            pastYear
+                ? true
+                : isAgendaActive(c)
+                  ? isDone(c)
+                  : parseDate(c.perGiorno) < todayMs,
         )
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
 
@@ -206,8 +221,9 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         ),
     ).sort((a, b) => a.localeCompare(b))
 
-    const openItem = (kind: AgendaKind, item: any) =>
-        setSheet({ type: "item", kind, item })
+    const openItem = (kind: AgendaKind, item: any) => {
+        if (!pastYear) setSheet({ type: "item", kind, item })
+    }
 
     // Indicator for edited cards: purple when it is "yours" (moved here or
     // added), grey for the faded copies.
@@ -263,7 +279,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         )
     }
 
-    const addButton = (date: string, label: string) => (
+    const addButton = (date: string, label: string) =>
+        pastYear ? null : (
         <TouchableOpacity
             style={[
                 styles.addBtn,
@@ -305,7 +322,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     }
 
     const handleResetToCurrentMonth = () => {
-        let now = new Date()
+        let now = viewedToday()
         if (now < MIN_DATE) now = new Date(MIN_DATE)
         if (now > MAX_DATE) now = new Date(MAX_DATE)
         setCurrentDate(now)
@@ -740,15 +757,17 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 toDdMmYyyy(selectedDateObj),
                                 "Aggiungi verifica o compito",
                             )}
-                            <Text
-                                style={[
-                                    styles.editHint,
-                                    { color: colors.textSecondary },
-                                ]}
-                            >
-                                Tocca una verifica o un compito per spostarlo o
-                                annullarlo.
-                            </Text>
+                            {!pastYear && (
+                                <Text
+                                    style={[
+                                        styles.editHint,
+                                        { color: colors.textSecondary },
+                                    ]}
+                                >
+                                    Tocca una verifica o un compito per
+                                    spostarlo o annullarlo.
+                                </Text>
+                            )}
                         </View>
                     </View>
                 ) : (

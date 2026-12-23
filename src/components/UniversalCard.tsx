@@ -1,4 +1,5 @@
 import { AppIcon } from "./AppIcon"
+import { LinkifiedText } from "./LinkifiedText"
 import React from "react"
 import {
     View,
@@ -139,15 +140,16 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                     </Text>
                 ) : null}
 
-                <Text
+                <LinkifiedText
+                    text={content}
+                    selectable={false}
+                    linkColor={colors.accent}
                     style={[
                         styles.contentText,
                         { color: colors.textPrimary },
                         isCompleted && styles.completedText,
                     ]}
-                >
-                    {content}
-                </Text>
+                />
 
                 <View style={styles.cardFooter}>
                     {badgeText ? (

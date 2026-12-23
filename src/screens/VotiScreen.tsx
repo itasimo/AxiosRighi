@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import {
     View,
     Text,
@@ -30,6 +30,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
+    const chartScrollRef = useRef<ScrollView>(null)
     const colors = getColors(theme)
 
     const loadData = async () => {
@@ -127,23 +128,31 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         .sort((a, b) => parseDay(a.data) - parseDay(b.data))
     const chartWidth = Math.max(200, Math.min(320, windowWidth - 72))
     const chartHeight = 170
-    // Left gutter for the 2-4-6-8-10 axis labels.
-    const PAD_L = 30
-    const PAD_R = 14
+    // Asse Y fisso a sinistra; il grafico scorre in orizzontale quando i
+    // voti sono tanti (spaziatura minima), aperto sugli ultimi.
+    const AXIS_W = 26
+    const PAD_X = 10
     const PAD_Y = 14
+    const MONTH_H = 16
+    const MIN_SPACING = 16
+    const visibleWidth = chartWidth - AXIS_W
+    const n = chartVoti.length
+    const plotWidth = Math.max(
+        visibleWidth,
+        2 * PAD_X + Math.max(0, n - 1) * MIN_SPACING,
+    )
+    const dense = (plotWidth - 2 * PAD_X) / Math.max(1, n - 1) < 22
     const yFor = (score: number) =>
         chartHeight - PAD_Y - (score / 10) * (chartHeight - 2 * PAD_Y)
+    const xFor = (idx: number) =>
+        n === 1
+            ? plotWidth / 2
+            : PAD_X + (idx / (n - 1)) * (plotWidth - 2 * PAD_X)
     const points = chartVoti.map((v, idx) => {
         const parsed = parseGrade(v.voto)
-        const x =
-            chartVoti.length === 1
-                ? (PAD_L + chartWidth - PAD_R) / 2
-                : PAD_L +
-                  (idx / (chartVoti.length - 1)) * (chartWidth - PAD_L - PAD_R)
-        const y = yFor(parsed.score)
         return {
-            x,
-            y,
+            x: xFor(idx),
+            y: yFor(parsed.score),
             score: parsed.score,
             eligible: isGradeEligibleForMedia(v),
             voto: v.voto,
@@ -153,14 +162,42 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             commento: v.commento || v.argomento || v.descrizione || "",
         }
     })
-    const eligiblePoints = points.filter((p) => p.eligible)
-    const polylinePoints = eligiblePoints
+    // Linea: media progressiva (come la media in alto, voto dopo voto),
+    // piu' leggibile del zig-zag tra voti di materie diverse.
+    const runningAverage = chartVoti
+        .map((_, idx) => {
+            const upTo = chartVoti.slice(0, idx + 1)
+            const value =
+                selectedSubject === "Tutti"
+                    ? generalAverage(upTo)
+                    : weightedAverage(upTo).value
+            return value === null ? null : { x: xFor(idx), y: yFor(value) }
+        })
+        .filter((p): p is { x: number; y: number } => p !== null)
+    const polylinePoints = runningAverage
         .map((p) => String(p.x) + "," + String(p.y))
         .join(" ")
+    // Etichetta del mese al primo voto di ogni mese.
+    const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+    const monthLabels: { x: number; label: string }[] = []
+    let lastMonth = -1
+    let lastLabelX = -Infinity
+    chartVoti.forEach((v, idx) => {
+        const t = parseDay(v.data)
+        if (!t) return
+        const m = new Date(t).getMonth()
+        if (m === lastMonth) return
+        lastMonth = m
+        const x = xFor(idx)
+        if (x - lastLabelX < 26) return
+        lastLabelX = x
+        monthLabels.push({ x, label: MONTHS[m] })
+    })
     const LEGEND_ITEMS: { color: string; label: string }[] = [
         { color: "#EF4444", label: "Insufficienza" },
         { color: "#10B981", label: "Sufficienza" },
         { color: "#3B82F6", label: "Non incluso in media" },
+        { color: colors.tint, label: "Media" },
     ]
     return (
         <ScrollView
@@ -344,71 +381,107 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 )}
 
                 {points.length > 0 ? (
-                    <Svg
-                        width={chartWidth}
-                        height={chartHeight}
-                        style={styles.svg}
-                    >
-                        {[2, 4, 6, 8, 10].map((mark) => {
-                            const markY = yFor(mark)
-                            return (
-                                <React.Fragment key={"mark-" + mark}>
+                    <View style={[styles.svg, { flexDirection: "row" }]}>
+                        <Svg width={AXIS_W} height={chartHeight + MONTH_H}>
+                            {[2, 4, 6, 8, 10].map((mark) => (
+                                <SvgText
+                                    key={"label-" + mark}
+                                    x={AXIS_W - 6}
+                                    y={yFor(mark) + 4}
+                                    fontSize="11"
+                                    fontWeight="bold"
+                                    textAnchor="end"
+                                    fill={colors.textSecondary}
+                                >
+                                    {String(mark)}
+                                </SvgText>
+                            ))}
+                        </Svg>
+                        <ScrollView
+                            ref={chartScrollRef}
+                            horizontal
+                            style={{ width: visibleWidth }}
+                            showsHorizontalScrollIndicator={
+                                plotWidth > visibleWidth
+                            }
+                            onContentSizeChange={() =>
+                                chartScrollRef.current?.scrollToEnd({
+                                    animated: false,
+                                })
+                            }
+                        >
+                            <Svg
+                                width={plotWidth}
+                                height={chartHeight + MONTH_H}
+                            >
+                                {[2, 4, 6, 8, 10].map((mark) => (
                                     <Line
-                                        x1={PAD_L - 6}
-                                        y1={markY}
-                                        x2={chartWidth - PAD_R + 6}
-                                        y2={markY}
+                                        key={"mark-" + mark}
+                                        x1={0}
+                                        y1={yFor(mark)}
+                                        x2={plotWidth}
+                                        y2={yFor(mark)}
                                         stroke={colors.border}
                                         strokeDasharray="4 4"
                                     />
+                                ))}
+
+                                {monthLabels.map((m) => (
                                     <SvgText
-                                        x={PAD_L - 10}
-                                        y={markY + 4}
-                                        fontSize="11"
-                                        fontWeight="bold"
-                                        textAnchor="end"
+                                        key={"month-" + m.x}
+                                        x={m.x}
+                                        y={chartHeight + MONTH_H - 4}
+                                        fontSize="10"
+                                        textAnchor="middle"
                                         fill={colors.textSecondary}
                                     >
-                                        {String(mark)}
+                                        {m.label}
                                     </SvgText>
-                                </React.Fragment>
-                            )
-                        })}
+                                ))}
 
-                        {eligiblePoints.length > 1 && (
-                            <Polyline
-                                points={polylinePoints}
-                                fill="none"
-                                stroke={colors.tint}
-                                strokeWidth="3"
-                            />
-                        )}
+                                {runningAverage.length > 1 && (
+                                    <Polyline
+                                        points={polylinePoints}
+                                        fill="none"
+                                        stroke={colors.tint}
+                                        strokeWidth="3"
+                                        strokeLinejoin="round"
+                                    />
+                                )}
 
-                        {points.map((p, pIdx) => (
-                            <Circle
-                                key={pIdx}
-                                cx={p.x}
-                                cy={p.y}
-                                r={
-                                    selectedPoint &&
-                                    selectedPoint.x === p.x &&
-                                    selectedPoint.y === p.y
-                                        ? "8"
-                                        : "6"
-                                }
-                                fill={
-                                    !p.eligible
-                                        ? "#3B82F6"
-                                        : p.score < 6
-                                          ? "#EF4444"
-                                          : "#10B981"
-                                }
-                                stroke={colors.card}
-                                strokeWidth="2"
-                                onPress={() => setSelectedPoint(p)}
-                            />
-                        ))}
-                    </Svg>
+                                {points.map((p, pIdx) => {
+                                    const selected =
+                                        selectedPoint &&
+                                        selectedPoint.x === p.x &&
+                                        selectedPoint.y === p.y
+                                    return (
+                                        <Circle
+                                            key={pIdx}
+                                            cx={p.x}
+                                            cy={p.y}
+                                            r={
+                                                selected
+                                                    ? "8"
+                                                    : dense
+                                                      ? "4.5"
+                                                      : "6"
+                                            }
+                                            fill={
+                                                !p.eligible
+                                                    ? "#3B82F6"
+                                                    : p.score < 6
+                                                      ? "#EF4444"
+                                                      : "#10B981"
+                                            }
+                                            stroke={colors.card}
+                                            strokeWidth={dense ? "1" : "2"}
+                                            onPress={() => setSelectedPoint(p)}
+                                        />
+                                    )
+                                })}
+                            </Svg>
+                        </ScrollView>
+                    </View>
                 ) : (
                     <Text
                         style={[styles.noData, { color: colors.textSecondary }]}
