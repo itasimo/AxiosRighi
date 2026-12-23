@@ -49,6 +49,12 @@ const text = (v: unknown): string => str(v).replace(/#CR#/g, "\n").trim()
 
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : [])
 
+/** Axios scrive un segnaposto con asterischi se la data non e' decisa. */
+const visibleFrom = (v: unknown): string | null => {
+    const date = str(v)
+    return /^\d{2}\/\d{2}\/\d{4}$/.test(date) ? date : null
+}
+
 const VOTI_LETTERE = [
     "ZERO",
     "UNO",
@@ -149,7 +155,7 @@ export function pagelleFromMobile(raw: unknown): Pagella[] {
         const base = {
             id: idFrazione || String(i),
             periodo: str(q?.descFrazione) || "Periodo " + (i + 1),
-            visibileDal: str(q?.dataVisualizzazione) || null,
+            visibileDal: visibleFrom(q?.dataVisualizzazione),
             letta: str(q?.letta).toUpperCase() === "S",
             ref: idFrazione
                 ? {
@@ -197,11 +203,10 @@ export function pagelleFromMobile(raw: unknown): Pagella[] {
 /** Pagelle del portale web (anni passati), gia' lette dalla libreria. */
 export function pagelleFromWeb(parsed: unknown): Pagella[] {
     return list(parsed).map((q, i) => {
-        const date = str(q?.dataVisualizzazione)
         const base = {
             id: str(q?.quadrimestre) || String(i),
             periodo: str(q?.quadrimestre) || "Periodo " + (i + 1),
-            visibileDal: /^\d{2}\/\d{2}\/\d{4}$/.test(date) ? date : null,
+            visibileDal: visibleFrom(q?.dataVisualizzazione),
             letta: null,
             ref: null,
         }
