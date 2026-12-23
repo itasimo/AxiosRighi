@@ -54,12 +54,37 @@ async function loadRegistration(): Promise<Registration | null> {
 const saveRegistration = (r: Registration) =>
     AsyncStorage.setItem(STORE_KEY, JSON.stringify(r)).catch(() => {})
 
-/** Il push riguarda l'utente collegato? Campi assenti = si'. */
-/** Passa al nativo scuola e studente collegati (filtro delle notifiche). */
+const USER_ID_KEY = "axios_push_user_id"
+let cachedUserId: string | undefined
+
+/**
+ * userId delle notifiche Axios = campo userId di GET_STUDENTI (studente.id
+ * nella libreria), non idAlunno e non presente nel login. Salvato in locale.
+ */
+async function axiosUserId(): Promise<string | undefined> {
+    if (cachedUserId) return cachedUserId
+    const fromProfile = (ApiService.peek("studente") as any)?.id
+    let id = fromProfile != null && fromProfile !== "" ? String(fromProfile) : ""
+    if (!id) id = (await AsyncStorage.getItem(USER_ID_KEY).catch(() => null)) ?? ""
+    if (!id) {
+        try {
+            const st: any = await ApiService.getInstance().get("studente")
+            if (st?.id != null && st.id !== "") id = String(st.id)
+        } catch (e: any) {
+            plog("push: userId non disponibile", { error: String(e?.message ?? e) })
+        }
+    }
+    if (!id) return undefined
+    cachedUserId = id
+    await AsyncStorage.setItem(USER_ID_KEY, id).catch(() => {})
+    return id
+}
+
+/** Passa al nativo scuola e utente collegati (filtro delle notifiche). */
 async function syncRecipient(): Promise<void> {
-    const info = ApiService.getStudentInfo?.() as any
     const cf = ApiService.getCodiceFiscale?.() ?? undefined
-    const uid = info?.idAlunno != null ? String(info.idAlunno) : undefined
+    const uid = await axiosUserId()
+    if (VERBOSE) plog("push: destinatario", { customerId: cf ?? null, userId: uid ?? null })
     await NativePushModule.setRecipient(cf, uid).catch(() => {})
 }
 
@@ -70,16 +95,16 @@ onBeforeDevDump(() => drainNativeLog())
 async function drainNativeLog(): Promise<void> {
     const entries = await NativePushModule.drainLog()
     for (const e of entries) {
-        plog("push: notifica " + String(e?.outcome ?? "?"), e)
+        plog("push: " + String(e?.outcome ? "notifica " + e.outcome : e?.kind ?? "evento"), e)
     }
 }
 
+/** Il push riguarda l'utente collegato? Campi assenti = si'. */
 function isForCurrentUser(n: NormalizedNotification): boolean {
-    const info = ApiService.getStudentInfo?.() as any
     const cf = ApiService.getCodiceFiscale?.()
     if (n.customerId && cf && n.customerId !== cf) return false
-    const uid = info?.idAlunno
-    if (n.userId && uid && String(n.userId) !== String(uid)) return false
+    const uid = cachedUserId
+    if (n.userId && uid && String(n.userId) !== uid) return false
     return true
 }
 
@@ -226,6 +251,8 @@ export const PushService = {
                 error: String(e?.message ?? e),
             })
         }
+        cachedUserId = undefined
+        await AsyncStorage.removeItem(USER_ID_KEY).catch(() => {})
         try {
             await NativePushModule.deleteToken()
             await NativePushModule.stop()

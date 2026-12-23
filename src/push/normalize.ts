@@ -111,7 +111,7 @@ export function normalizeNotification(
         return {
             id: root.id,
             title: toStr(root.title),
-            body: toStr(root.body),
+            body: toStr(root.body) || toStr(data.hidden_message),
             data,
             source: root.source === "mcs" ? "mcs" : "fcm",
             receivedAt: root.receivedAt,
@@ -131,7 +131,7 @@ export function normalizeNotification(
     const title = toStr(notification.title ?? root.title ?? data.title)
     const body = toStr(
         notification.body ?? root.body ?? data.body ?? data.message,
-    )
+    ) || toStr(data.hidden_message)
     const messageId =
         optString(root.messageId) ??
         optString(data["google.message_id"]) ??

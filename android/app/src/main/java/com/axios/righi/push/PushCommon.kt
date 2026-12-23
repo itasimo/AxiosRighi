@@ -101,7 +101,9 @@ object PushDispatcher {
             } catch (_: Exception) {}
         }
         val title = data["gcm.notification.title"] ?: data["title"] ?: ""
-        val body = data["gcm.notification.body"] ?: data["body"] ?: data["message"] ?: ""
+        // Axios manda solo il titolo; il testo completo e' in hidden_message.
+        val body = listOf("gcm.notification.body", "body", "message", "hidden_message")
+            .firstNotNullOfOrNull { k -> data[k]?.takeIf { it.isNotBlank() } } ?: ""
         val id = messageId?.takeIf { it.isNotEmpty() }
             ?: data["google.message_id"]
             ?: fnv(data.keys.sorted().joinToString("&") { "$it=${data[it]}" })
