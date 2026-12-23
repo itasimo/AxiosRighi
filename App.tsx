@@ -16,6 +16,7 @@ import {
 } from "react-native"
 import * as Updates from "expo-updates"
 import { AuthScreen } from "./src/screens/AuthScreen"
+import { countInstall } from "./src/services/installCount"
 import { DialogHost, showDialog } from "./src/components/Dialog"
 import { HomeScreen } from "./src/screens/HomeScreen"
 import { CompitiScreen } from "./src/screens/CompitiScreen"
@@ -214,6 +215,7 @@ function AppInner() {
                     if (ApiService.isLoggedIn()) {
                         setIsAuthenticated(true)
                         PushService.start()
+                        countInstall("esistente")
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)
                         ApiService.resolveAndStoreStudentClass().catch((e) =>
@@ -397,8 +399,9 @@ function AppInner() {
                 <ErrorReportDialog theme={theme} />
                 <DialogHost theme={theme} />
                 <AuthScreen
-                    onLoginSuccess={async () => {
+                    onLoginSuccess={async (usedReset) => {
                         setIsAuthenticated(true)
+                        countInstall(usedReset ? "reset" : "nuovo")
                         PushService.start()
                         const realQr = ApiService.getQRCode()
                         if (realQr) setQrValue(realQr)

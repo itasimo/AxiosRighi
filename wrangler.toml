@@ -21,6 +21,20 @@ LOGS_REPO = "AxiosRighi-logs"
 # "https://*.example.dev" wildcards allowed). Add the domain here later.
 ALLOWED_ORIGINS = "https://axios-righi.ita-simo013.workers.dev"
 
+# Conteggio anonimo delle installazioni (POST /conteggio): solo totali.
+[[d1_databases]]
+binding = "DB"
+database_name = "axios-righi-conteggio"
+database_id = "3efc93aa-aab5-458c-ac10-75e247d26454"
+
+# Ogni lunedi' i totali vengono scritti nel repo dei log.
+[triggers]
+crons = ["0 5 * * 1"]
+
+# Nessun registro delle richieste (conterrebbe orari e indirizzi).
+[observability]
+enabled = false
+
 # Optional: max 10 logs per minute per IP. Needs a recent wrangler; uncomment
 # after `npm i -D wrangler@latest`.
 # [[ratelimits]]

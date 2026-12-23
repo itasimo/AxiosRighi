@@ -47,7 +47,8 @@ const RESET_STEPS = [
 type Step = "login" | "dati" | "mail" | "cambia"
 
 interface AuthScreenProps {
-    onLoginSuccess: () => void
+    /** `usedReset`: entrato con il reset della password. */
+    onLoginSuccess: (usedReset: boolean) => void
     theme?: ThemeMode
     /** Nome app personalizzato (null/assente = predefinito). */
     appName?: string | null
@@ -156,8 +157,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             user,
             pass,
         )
+        const usedReset = !!(await ResetStore.load())
         await ResetStore.clear()
-        onLoginSuccess()
+        onLoginSuccess(usedReset)
         return true
     }
 
@@ -435,7 +437,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                     <ActionButton
                                         label="Reimposta la password"
                                         icon="key"
-                                        variant="secondary"
+                                        variant="outline"
                                         theme={theme}
                                         disabled={isLoading}
                                         onPress={() => goTo("dati")}
@@ -447,7 +449,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 App non ufficiale e open source, non affiliata
                                 ad Axios Italia né alla scuola. Le credenziali
                                 restano salvate solo su questo dispositivo e
-                                servono solo per accedere al registro Axios.{" "}
+                                servono solo per accedere al registro Axios.
+                                L'app invia un conteggio anonimo delle
+                                installazioni (tipo di app e versione).{" "}
                                 <Text
                                     style={styles.noticeLink}
                                     onPress={() => Linking.openURL(SOURCE_URL)}

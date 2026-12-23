@@ -344,7 +344,7 @@ export const ActionButton: React.FC<{
     loadingLabel?: string
     disabled?: boolean
     icon?: string
-    variant?: "primary" | "secondary"
+    variant?: "primary" | "secondary" | "outline"
     theme?: ThemeMode
     style?: StyleProp<ViewStyle>
 }> = ({
@@ -360,7 +360,8 @@ export const ActionButton: React.FC<{
 }) => {
     const colors = getColors(theme)
     const primary = variant === "primary"
-    const fg = primary ? "#FFFFFF" : colors.textPrimary
+    const outline = variant === "outline"
+    const fg = primary ? "#FFFFFF" : outline ? colors.tint : colors.textPrimary
     return (
         <PressableScale
             onPress={onPress}
@@ -376,8 +377,8 @@ export const ActionButton: React.FC<{
                     ? { backgroundColor: colors.accent }
                     : {
                           backgroundColor: colors.cardAlt,
-                          borderColor: colors.border,
-                          borderWidth: 1,
+                          borderColor: outline ? colors.tint : colors.border,
+                          borderWidth: outline ? 1.5 : 1,
                       },
                 style,
             ]}

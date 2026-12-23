@@ -67,7 +67,8 @@ Le notifiche si attivano da sole dopo l'accesso e si disattivano al logout.
 - **Credenziali**: restano sul dispositivo. Su Android sono nello SecureStore (cifrate con l'Android Keystore); nella PWA sono cifrate (AES-GCM) nel browser. Vengono inviate solo per l'accesso al registro Axios.
 - **Dati del registro**: l'app li chiede direttamente ai server Axios. Nella PWA alcune richieste (portale web, orario della scuola, tabellone) passano da un piccolo proxy su Cloudflare, necessario perché il browser non permette di contattare quei server direttamente; lo stesso proxy viene usato come riserva se il collegamento diretto ad Axios non funziona. Il proxy inoltra la richiesta e **non salva nulla**.
 - **Log degli errori**: vengono salvati solo sul dispositivo e inviati allo sviluppatore **solo se lo scegli tu** (o se attivi l'invio automatico nelle Impostazioni). Codici fiscali, password e token vengono oscurati prima dell'invio.
-- **Nessuna pubblicità, nessun tracciamento, nessuna analytics.**
+- **Conteggio delle installazioni**: al primo accesso, e quando cambia la versione, l'app invia solo il tipo (Android, PWA su iOS, altra PWA), la versione e se è stato usato il reset della password. Il server aumenta dei totali: non salva righe per persona, date, indirizzi IP, identificativi né dati del telefono o dell'account. Non si può disattivare.
+- **Nessuna pubblicità e nessun tracciamento.**
 
 ## Problemi e suggerimenti
 

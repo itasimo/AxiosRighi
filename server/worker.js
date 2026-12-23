@@ -35,6 +35,7 @@
 //                         style wildcards allowed
 
 import { handleTabellone, proxyUpstream } from "./proxyCore.js"
+import { conta, salvaRiepilogo } from "./conteggio.js"
 
 const JSON_HEADERS = {
     "content-type": "application/json; charset=utf-8",
@@ -651,7 +652,32 @@ async function handleLogs(request, env) {
     return json({ ok: true, issue: created.number }, 201)
 }
 
+async function handleConteggio(request, env) {
+    if (!env.DB) return json({ error: "not_configured" }, 503)
+    if (
+        env.LOG_KEY &&
+        !safeEqual(request.headers.get("X-Log-Key") || "", env.LOG_KEY)
+    ) {
+        return json({ error: "unauthorized" }, 401)
+    }
+    const text = await request.text()
+    if (text.length > 300) return json({ error: "too_large" }, 413)
+    let dati
+    try {
+        dati = JSON.parse(text)
+    } catch (e) {
+        return json({ error: "invalid_json" }, 400)
+    }
+    const status = await conta(dati, env.DB)
+    return status === 204
+        ? new Response(null, { status })
+        : json({ error: "invalid" }, status)
+}
+
 export default {
+    async scheduled(_event, env) {
+        await salvaRiepilogo(env, logsHeaders(env), toBase64)
+    },
     async fetch(request, env) {
         const url = new URL(request.url)
         if (request.method === "OPTIONS") {
@@ -666,6 +692,9 @@ export default {
         if (request.method === "POST" && url.pathname === "/logs") {
             // CORS so the PWA can send error logs too.
             return withCors(await handleLogs(request, env), request, env)
+        }
+        if (request.method === "POST" && url.pathname === "/conteggio") {
+            return withCors(await handleConteggio(request, env), request, env)
         }
         if (request.method !== "GET") {
             return json({ error: "method_not_allowed" }, 405)
