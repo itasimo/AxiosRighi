@@ -16,6 +16,7 @@ import { SchoolYear } from "../services/schoolYear"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 import { calcoloIndicator, calcoloLabel } from "../utils/flags"
+import type { SchoolRules } from "../utils/schoolRules"
 
 const NL = String.fromCharCode(10)
 
@@ -25,19 +26,6 @@ const FILTERS: { key: FilterKey; label: string }[] = [
     { key: "tutte", label: "Tutte" },
     { key: "daGiustificare", label: "Da giustificare" },
     { key: "giustificate", label: "Giustificate" },
-]
-
-// Motivi di giustificazione previsti dalla API (api/index.js giustificaAssenza).
-const MOTIVI = [
-    "Covid19",
-    "Motivi familiari",
-    "Visita medica",
-    "Motivi di salute",
-    "Ricovero ospedaliero",
-    "Motivi personali",
-    "Motivi sportivi",
-    "Mezzi di trasporto",
-    "Altro",
 ]
 
 const parseDay = (value?: string): number => {
@@ -65,9 +53,11 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [, setError] = useState<string | null>(null)
     const [filter, setFilter] = useState<FilterKey>("tutte")
     const [selected, setSelected] = useState<any | null>(null)
-    const [motivo, setMotivo] = useState<string>(MOTIVI[0])
+    // Id del motivo: null = ancora da scegliere, "" = non specificato.
+    const [motivo, setMotivo] = useState<string | null>(null)
+    const [motivi, setMotivi] = useState<{ id: string; nome: string }[]>([])
     const [submitting, setSubmitting] = useState(false)
-    const [autorizzato, setAutorizzato] = useState(true)
+    const [regole, setRegole] = useState<SchoolRules | null>(null)
     const colors = getColors(theme)
 
     const loadData = useCallback(async () => {
@@ -84,17 +74,26 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     useEffect(() => {
         loadData()
-        ApiService.puoGiustificare()
-            .then(setAutorizzato)
+        ApiService.getRegole()
+            .then(setRegole)
+            .catch(() => {})
+        ApiService.getStrutturali()
+            .then((s) =>
+                setMotivi(
+                    (s?.motiviGiustifica ?? []).map((m) => ({
+                        id: String(m.id),
+                        nome: String(m.nome).replace(/\s+/g, " ").trim(),
+                    })),
+                ),
+            )
             .catch(() => {})
     }, [loadData])
 
     // Stesse condizioni dell'app ufficiale.
     const bloccata = (item: any): string | null => {
         if (SchoolYear.isPast()) return "Anno passato: sola lettura"
-        if (item?.giustificabile === false)
-            return "Non giustificabile dall'app"
-        if (!autorizzato)
+        if (item?.giustificabile === false) return "Non giustificabile dall'app"
+        if (regole?.giustifica === false)
             return "Questo account non è autorizzato a giustificare"
         return null
     }
@@ -152,11 +151,15 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const openGiustifica = (item: any) => {
         if (item?.giustificata === true || bloccata(item)) return
         setSelected(item)
-        setMotivo(MOTIVI[0])
+        setMotivo(
+            regole?.motivo === "nascosto" || regole?.motivo === "facoltativo"
+                ? ""
+                : null,
+        )
     }
 
     const submitGiustifica = async () => {
-        if (!selected) return
+        if (!selected || motivo === null) return
         setSubmitting(true)
         try {
             await ApiService.giustificaAssenza(
@@ -204,11 +207,17 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         const calcolo = calcoloLabel(item?.calcolata)
         if (calcolo) lines.push(calcolo)
         if (justified) {
-            const who = item?.giustificataDa || "N/D"
+            const da = item?.giustificataDa
+            const automatica = da === "Permanente" || da === "Periodica"
+            const who = da || "N/D"
             const when = item?.giustificataData
                 ? " il " + item.giustificataData
                 : ""
-            lines.push("Giustificata da " + who + when)
+            lines.push(
+                automatica
+                    ? "Giustificazione " + da.toLowerCase() + when
+                    : "Giustificata da " + who + when,
+            )
         }
 
         return (
@@ -217,9 +226,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 subject={item?.tipo || "Assenza"}
                 date={item?.data || ""}
                 title={
-                    justified
-                        ? undefined
-                        : (blocco ?? "Tocca per giustificare")
+                    justified ? undefined : (blocco ?? "Tocca per giustificare")
                 }
                 content={lines.join(NL)}
                 type={item?.tipo || "Assenza"}
@@ -396,10 +403,18 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Motivo
+                            {regole?.motivo === "nascosto"
+                                ? "La scuola non chiede il motivo"
+                                : motivi.length === 0
+                                  ? "Motivi non disponibili: controlla la connessione e riapri la pagina"
+                                  : "Scegli il motivo"}
                         </Text>
                         <ScrollView
                             style={[
+                                (regole?.motivo === "nascosto" ||
+                                    motivi.length === 0) && {
+                                    display: "none",
+                                },
                                 styles.dropdown,
                                 {
                                     backgroundColor: colors.cardAlt,
@@ -408,12 +423,17 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                             ]}
                             nestedScrollEnabled
                         >
-                            {MOTIVI.map((m) => {
-                                const active = motivo === m
+                            {[
+                                ...(regole?.motivo === "facoltativo"
+                                    ? [{ id: "", nome: "Non specificato" }]
+                                    : []),
+                                ...motivi,
+                            ].map((m) => {
+                                const active = motivo === m.id
                                 return (
                                     <TouchableOpacity
-                                        key={m}
-                                        onPress={() => setMotivo(m)}
+                                        key={m.id}
+                                        onPress={() => setMotivo(m.id)}
                                         style={[
                                             styles.option,
                                             active && {
@@ -431,7 +451,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                 },
                                             ]}
                                         >
-                                            {m}
+                                            {m.nome}
                                         </Text>
                                     </TouchableOpacity>
                                 )
@@ -463,9 +483,10 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 style={[
                                     styles.btn,
                                     { backgroundColor: colors.accent },
+                                    motivo === null && { opacity: 0.4 },
                                 ]}
                                 onPress={submitGiustifica}
-                                disabled={submitting}
+                                disabled={submitting || motivo === null}
                             >
                                 {submitting ? (
                                     <ActivityIndicator

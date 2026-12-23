@@ -20,6 +20,8 @@ import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 import { calcoloIndicator } from "../utils/flags"
+import type { SchoolRules } from "../utils/schoolRules"
+import { SchoolYear } from "../services/schoolYear"
 
 interface PermessiData {
     richiesteDaAutorizzare: any[]
@@ -42,8 +44,8 @@ const GROUPS: {
     },
     {
         key: "permessiDaAutorizzare",
-        label: "Permessi in attesa",
-        badge: "IN ATTESA",
+        label: "Da autorizzare da te",
+        badge: "DA AUTORIZZARE",
         color: "#F59E0B",
     },
     {
@@ -95,6 +97,10 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [dataPermesso, setDataPermesso] = useState(todayIT())
     const [orario, setOrario] = useState("")
     const [ore, setOre] = useState("")
+    // Richiesta in modifica (null = nuova).
+    const [editId, setEditId] = useState<string | null>(null)
+    const [busyId, setBusyId] = useState<string | null>(null)
+    const [regole, setRegole] = useState<SchoolRules | null>(null)
     const [motivo, setMotivo] = useState("")
     const [sending, setSending] = useState(false)
 
@@ -114,7 +120,19 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     useEffect(() => {
         loadData()
+        ApiService.getRegole()
+            .then(setRegole)
+            .catch(() => {})
     }, [loadData])
+
+    const blocco = SchoolYear.isPast()
+        ? "Anno passato: sola lettura."
+        : (regole?.permessiBloccati ?? null)
+    const nuovaBloccata =
+        blocco ??
+        (regole?.nuovePermessi === false
+            ? "La scuola non accetta nuove richieste dall'app."
+            : null)
 
     const onRefresh = async () => {
         setRefreshing(true)
@@ -123,12 +141,97 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }
 
     const openForm = () => {
+        setEditId(null)
         setTipo("E")
         setDataPermesso(todayIT())
         setOrario("")
         setOre("")
         setMotivo("")
         setFormOpen(true)
+    }
+
+    const openEdit = (item: any) => {
+        const lettera = TIPI.find(
+            (t) => t.label.toLowerCase() === String(item?.tipo).toLowerCase(),
+        )
+        setEditId(String(item.id))
+        setTipo(lettera?.key ?? "E")
+        setDataPermesso(item?.data?.[0] ?? todayIT())
+        setOrario(item?.orario === "00:00" ? "" : (item?.orario ?? ""))
+        setOre(item?.ora && item.ora !== "0" ? String(item.ora) : "")
+        setMotivo(item?.motivo ?? "")
+        setFormOpen(true)
+    }
+
+    /** Conferma, invia il comando e ricarica l'elenco. */
+    const confirmCommand = (
+        item: any,
+        title: string,
+        action: string,
+        done: string,
+        run: (id: string) => Promise<unknown>,
+    ) =>
+        Alert.alert(
+            title,
+            `${item?.tipo || "Permesso"} - ${dateLabel(item)}\n${buildDettaglio(item)}`,
+            [
+                { text: "Annulla", style: "cancel" },
+                {
+                    text: action,
+                    style: "destructive",
+                    onPress: async () => {
+                        setBusyId(String(item.id))
+                        try {
+                            await run(String(item.id))
+                            toast.success(done)
+                        } catch (e: any) {
+                            toast.error(
+                                e?.message || "Operazione non riuscita.",
+                            )
+                        } finally {
+                            setBusyId(null)
+                            loadData()
+                        }
+                    },
+                },
+            ],
+        )
+
+    const actionsFor = (
+        group: keyof PermessiData,
+        item: any,
+    ): { label: string; onPress: () => void }[] => {
+        if (blocco || !item?.id) return []
+        if (group === "permessiDaAutorizzare") {
+            return [
+                {
+                    label: "Autorizza",
+                    onPress: () =>
+                        confirmCommand(
+                            item,
+                            "Autorizzare il permesso?",
+                            "Autorizza",
+                            "Permesso autorizzato",
+                            (id) => ApiService.autorizzaPermesso(id),
+                        ),
+                },
+            ]
+        }
+        if (group !== "richiesteDaAutorizzare") return []
+        return [
+            { label: "Modifica", onPress: () => openEdit(item) },
+            {
+                label: "Elimina",
+                onPress: () =>
+                    confirmCommand(
+                        item,
+                        "Eliminare la richiesta?",
+                        "Elimina",
+                        "Richiesta eliminata",
+                        (id) => ApiService.eliminaPermesso(id),
+                    ),
+            },
+        ]
     }
 
     const validateForm = (): string | null => {
@@ -148,8 +251,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             if (!/^\d{1,2}:\d{2}$/.test(orario.trim())) {
                 return "Inserisci l'orario nel formato hh:mm."
             }
-            if (ore.trim() && !/^\d{1,2}([.,]\d)?$/.test(ore.trim())) {
-                return "Le ore devono essere un numero (es. 1 o 1,5)."
+            if (ore.trim() && !/^([1-9]|1\d)$/.test(ore.trim())) {
+                return "L'ora di lezione deve essere un numero intero (es. 5 per la quinta ora)."
             }
         }
         if (!motivo.trim()) {
@@ -165,8 +268,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             return
         }
         Alert.alert(
-            "Inviare la richiesta?",
-            "La richiesta verrà inviata alla scuola e non potrà essere annullata dall'app. Continuare?",
+            editId ? "Salvare le modifiche?" : "Inviare la richiesta?",
+            "La richiesta verrà inviata alla scuola. Puoi modificarla o eliminarla finché non viene autorizzata.",
             [
                 { text: "Annulla", style: "cancel" },
                 { text: "Invia", style: "destructive", onPress: sendRequest },
@@ -177,18 +280,21 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const sendRequest = async () => {
         setSending(true)
         try {
-            await ApiService.inserisciPermesso({
+            const richiesta = {
                 tipo,
                 data: dataPermesso.trim(),
                 orario: tipo === "A" ? undefined : orario.trim(),
-                ora:
-                    tipo === "A"
-                        ? undefined
-                        : ore.trim().replace(",", ".") || undefined,
+                ora: tipo === "A" ? undefined : ore.trim() || undefined,
                 motivo: motivo.trim(),
-            })
+            }
+            if (editId) await ApiService.modificaPermesso(editId, richiesta)
+            else await ApiService.inserisciPermesso(richiesta)
             setFormOpen(false)
-            toast.success("Richiesta inviata alla scuola")
+            toast.success(
+                editId
+                    ? "Richiesta modificata"
+                    : "Richiesta inviata alla scuola",
+            )
             await loadData()
         } catch (e: any) {
             toast.error(e?.message || "Invio non riuscito.")
@@ -214,7 +320,11 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         const hasOra = ora !== "" && ora !== "0"
         const parts: string[] = []
         if (hasTime) {
-            const verb = tipo.includes("Entrata") ? "Entra alle" : "Esce alle"
+            const verb = tipo.startsWith("Uscita")
+                ? "Esce alle"
+                : /Entrata|Rientro/.test(tipo)
+                  ? "Entra alle"
+                  : "Alle"
             parts.push(`${verb} ${orario}`)
         }
         if (hasOra) parts.push(`Ora di lezione ${ora}`)
@@ -307,8 +417,13 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
             <View style={styles.actionsRow}>
                 <TouchableOpacity
-                    style={[styles.newBtn, { backgroundColor: colors.accent }]}
+                    style={[
+                        styles.newBtn,
+                        { backgroundColor: colors.accent },
+                        !!nuovaBloccata && { opacity: 0.4 },
+                    ]}
                     onPress={openForm}
+                    disabled={!!nuovaBloccata}
                     activeOpacity={0.85}
                 >
                     <Text style={styles.newBtnText}>＋ Nuova richiesta</Text>
@@ -321,7 +436,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                     size={13}
                     color={colors.warning}
                 />{" "}
-                Le richieste inviate non possono essere annullate dall'app.
+                {nuovaBloccata ??
+                    "Puoi modificare o eliminare una richiesta finché la scuola non l'autorizza."}
             </Text>
 
             {loading ? (
@@ -363,23 +479,60 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 </Text>
                             </View>
                             {items.map((item: any, idx: number) => (
-                                <UniversalCard
-                                    key={`${group.key}-${item?.id || idx}`}
-                                    subject={item?.tipo || "Permesso"}
-                                    date={dateLabel(item)}
-                                    title={
-                                        item?.motivo || "Senza motivo indicato"
-                                    }
-                                    content={contentFor(item)}
-                                    type={item?.tipo || "Permesso"}
-                                    badgeText={group.badge}
-                                    badgeColor={group.color}
-                                    indicator={calcoloIndicator(
-                                        item?.calcolata,
-                                        theme,
-                                    )}
-                                    theme={theme}
-                                />
+                                <View key={`${group.key}-${item?.id || idx}`}>
+                                    <UniversalCard
+                                        subject={item?.tipo || "Permesso"}
+                                        date={dateLabel(item)}
+                                        title={
+                                            item?.motivo ||
+                                            "Senza motivo indicato"
+                                        }
+                                        content={contentFor(item)}
+                                        type={item?.tipo || "Permesso"}
+                                        badgeText={group.badge}
+                                        badgeColor={group.color}
+                                        indicator={calcoloIndicator(
+                                            item?.calcolata,
+                                            theme,
+                                        )}
+                                        theme={theme}
+                                    />
+                                    <View style={styles.cardActions}>
+                                        {actionsFor(group.key, item).map(
+                                            (a) => (
+                                                <TouchableOpacity
+                                                    key={a.label}
+                                                    onPress={a.onPress}
+                                                    disabled={busyId !== null}
+                                                    style={[
+                                                        styles.cardBtn,
+                                                        {
+                                                            backgroundColor:
+                                                                colors.cardAlt,
+                                                            borderColor:
+                                                                colors.border,
+                                                            opacity:
+                                                                busyId === null
+                                                                    ? 1
+                                                                    : 0.4,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            styles.modalBtnText,
+                                                            {
+                                                                color: colors.textPrimary,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {a.label}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            ),
+                                        )}
+                                    </View>
+                                </View>
                             ))}
                         </View>
                     )
@@ -414,7 +567,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     { color: colors.textPrimary },
                                 ]}
                             >
-                                Nuova richiesta
+                                {editId
+                                    ? "Modifica richiesta"
+                                    : "Nuova richiesta"}
                             </Text>
 
                             <ScrollView
@@ -491,11 +646,12 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
                                 {tipo !== "A" &&
                                     renderField(
-                                        "Durata in ore (facoltativa)",
+                                        "Ora di lezione (facoltativa, es. 5 = quinta ora)",
                                         ore,
-                                        setOre,
-                                        "1",
-                                        "decimal-pad",
+                                        (v) => setOre(v.replace(/\D/g, "")),
+                                        "5",
+                                        "number-pad",
+                                        2,
                                     )}
 
                                 {renderField(
@@ -511,8 +667,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    La richiesta sarà inviata alla scuola e non
-                                    potrà essere annullata dall'app.
+                                    La richiesta sarà inviata alla scuola. Puoi
+                                    modificarla o eliminarla finché non viene
+                                    autorizzata.
                                 </Text>
                             </ScrollView>
 
@@ -565,7 +722,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                 { color: "#FFFFFF" },
                                             ]}
                                         >
-                                            Invia richiesta
+                                            {editId
+                                                ? "Salva"
+                                                : "Invia richiesta"}
                                         </Text>
                                     )}
                                 </TouchableOpacity>
@@ -592,6 +751,15 @@ const styles = StyleSheet.create({
         marginTop: 10,
         marginBottom: 4,
         paddingHorizontal: 24,
+    },
+    cardActions: { flexDirection: "row", gap: 8, paddingHorizontal: 16 },
+    cardBtn: {
+        flex: 1,
+        borderRadius: 10,
+        borderWidth: 1,
+        paddingVertical: 10,
+        marginBottom: 10,
+        alignItems: "center",
     },
     groupHeader: {
         flexDirection: "row",

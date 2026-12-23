@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
+import { SchoolYear } from "../services/schoolYear"
 import { UniversalCard } from "../components/UniversalCard"
 
 const parseDate = (value: any): number | null => {
@@ -27,6 +28,7 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }) => {
     const [annotations, setAnnotations] = useState<any[]>([])
     const [refreshing, setRefreshing] = useState(false)
+    const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
     const isDark = theme === "dark"
 
     const onRefresh = async () => {
@@ -39,7 +41,9 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             const data = await ApiService.getAnnotazioni()
             setAnnotations(sortByNewestFirst(Array.isArray(data) ? data : []))
+            setStatus("ok")
         } catch (e) {
+            setStatus("error")
             console.warn("Error loading annotations:", e)
         }
     }
@@ -94,7 +98,13 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 })
             ) : (
                 <Text style={styles.emptyText}>
-                    Nessuna annotazione presente.
+                    {SchoolYear.isPast()
+                        ? "Le annotazioni degli anni passati non sono disponibili."
+                        : status === "loading"
+                          ? "Caricamento..."
+                          : status === "error"
+                            ? "Impossibile caricare i dati. Trascina in basso per riprovare."
+                            : "Nessuna annotazione presente."}
                 </Text>
             )}
         </ScrollView>

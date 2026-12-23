@@ -13,6 +13,7 @@ import {
     ScrollView,
     TurboModuleRegistry,
     AppState,
+    Alert,
 } from "react-native"
 import * as Updates from "expo-updates"
 import { AuthScreen } from "./src/screens/AuthScreen"
@@ -49,7 +50,12 @@ import { AppShortcutService } from "./src/services/appShortcut"
 import { WidgetSyncService } from "./src/services/widgetSync"
 import { VisualQRCode } from "./src/components/VisualQRCode"
 import { AppIcon } from "./src/components/AppIcon"
-import { FadeInView, PressableScale, ToastHost } from "./src/components/ui"
+import {
+    FadeInView,
+    PressableScale,
+    ToastHost,
+    toast,
+} from "./src/components/ui"
 import { ErrorReportDialog } from "./src/components/ErrorReportDialog"
 import {
     ErrorReporter,
@@ -107,6 +113,7 @@ function AppInner() {
         showTabLabels: true,
     })
     const [currentTab, setCurrentTab] = useState<Tab>("Home")
+    const [reloadKey, setReloadKey] = useState(0)
     // Anno scolastico passato in visualizzazione (null = corrente).
     const [schoolYear, setSchoolYear] = useState<string | null>(
         SchoolYear.selected(),
@@ -252,12 +259,36 @@ function AppInner() {
     const userSettingsRef = useRef(userSettings)
     userSettingsRef.current = userSettings
     useEffect(() => {
-        const off = PushService.onNotificationOpened((n) => {
+        const open = (n: Parameters<typeof tabForNotification>[0]) => {
             const tab = tabForNotification(n)
             Logger.log("app", "push: notifica aperta", { tab: tab ?? "Home" })
             if (!tab) return
             if (userSettingsRef.current?.visibleModules?.[tab] === false) return
             setCurrentTab(tab)
+            // Se la sezione era gia' aperta la ricarica con i dati nuovi.
+            setReloadKey((k) => k + 1)
+        }
+        const off = PushService.onNotificationOpened(open)
+        // App aperta: Android non mostra la notifica, quindi un avviso qui.
+        const offReceived = PushService.onNotification((n) => {
+            const text = [n.title, n.body].filter(Boolean).join("\n")
+            if (!text || AppState.currentState !== "active") return
+            toast.info(
+                text + (tabForNotification(n) ? "\nTocca per aprire" : ""),
+                () => open(n),
+            )
+        })
+        const offSession = ApiService.onSession((event) => {
+            if (event === "ripristinata") {
+                // Aperta senza rete: le notifiche partono ora.
+                PushService.ensureStarted()
+                return
+            }
+            setIsAuthenticated(false)
+            Alert.alert(
+                "Accedi di nuovo",
+                "Il registro non accetta più le credenziali salvate. Se hai cambiato la password, inserisci quella nuova.",
+            )
         })
         // Al ritorno in app: filtro destinatario aggiornato e log del nativo.
         const sub = AppState.addEventListener("change", (state) => {
@@ -265,6 +296,8 @@ function AppInner() {
         })
         return () => {
             off()
+            offReceived()
+            offSession()
             sub.remove()
         }
     }, [])
@@ -513,7 +546,9 @@ function AppInner() {
                 {/* key: each tab change replays the entrance animation;
                     changing school year reloads the screen */}
                 <FadeInView
-                    key={currentTab + "|" + (schoolYear ?? "")}
+                    key={
+                        currentTab + "|" + (schoolYear ?? "") + "|" + reloadKey
+                    }
                     style={styles.contentView}
                     distance={6}
                     duration={180}

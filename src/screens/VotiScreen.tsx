@@ -16,9 +16,12 @@ import { getColors } from "../constants/colors"
 import {
     formatAverage,
     generalAverage,
+    gradePeriods,
+    gradeScore,
+    gradesOfPeriod,
     gradeWeight,
+    hasWeight,
     isGradeEligibleForMedia,
-    parseGrade as parseGradeShared,
     weightedAverage,
 } from "../utils/grades"
 
@@ -26,7 +29,12 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
     const { width: windowWidth } = useWindowDimensions()
-    const [voti, setVoti] = useState<any[]>(() => ApiService.peek("voti") ?? [])
+    const [anno, setVoti] = useState<any[]>(() => ApiService.peek("voti") ?? [])
+    const [periodi, setPeriodi] = useState<any[]>(
+        () => ApiService.peek("strutturali")?.periodi ?? [],
+    )
+    // Periodo scelto: undefined = quello in corso, null = tutto l'anno.
+    const [scelta, setScelta] = useState<string | null | undefined>(undefined)
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
@@ -53,7 +61,20 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     useEffect(() => {
         loadData()
+        ApiService.getStrutturali()
+            .then((s) => setPeriodi(s?.periodi ?? []))
+            .catch(() => {})
     }, [])
+
+    // Come l'app ufficiale, le medie riguardano un periodo alla volta.
+    const periods = gradePeriods(anno, periodi)
+    const periodo =
+        scelta === undefined
+            ? (periods[periods.length - 1]?.key ?? null)
+            : scelta
+    const voti = gradesOfPeriod(anno, periodo)
+    // Il portale (anni passati) non indica il peso dei voti.
+    const conPesi = voti.length === 0 || voti.some(hasWeight)
 
     const onRefresh = async () => {
         setRefreshing(true)
@@ -64,12 +85,10 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const subjects = [
         "Tutti",
-        ...Array.from(new Set(voti.map((v) => v.materia))).sort((a, b) =>
+        ...Array.from(new Set(anno.map((v) => v.materia))).sort((a, b) =>
             String(a).localeCompare(String(b), "it"),
         ),
     ]
-
-    const parseGrade = (votoStr: string) => parseGradeShared(votoStr)
 
     const parseDay = (value?: string): number => {
         if (!value) return 0
@@ -133,7 +152,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     // Chart data based on selected subject.
     // Include anche i voti che non contano in media (puntini blu).
     const chartVoti = [...displayedVoti]
-        .filter((v) => parseGrade(v.voto).isValid)
+        .filter((v) => gradeScore(v).isValid)
         .sort((a, b) => parseDay(a.data) - parseDay(b.data))
     const chartWidth = Math.max(200, Math.min(320, windowWidth - 72))
     const chartHeight = 170
@@ -158,7 +177,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ? plotWidth / 2
             : PAD_X + (idx / (n - 1)) * (plotWidth - 2 * PAD_X)
     const points = chartVoti.map((v, idx) => {
-        const parsed = parseGrade(v.voto)
+        const parsed = gradeScore(v)
         return {
             x: xFor(idx),
             y: yFor(parsed.score),
@@ -238,6 +257,51 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 </Text>
             </View>
 
+            {periods.length > 1 && (
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.pillScroll}
+                >
+                    {[...periods, { key: null, nome: "Tutto l'anno" }].map(
+                        (p) => {
+                            const isSelected = p.key === periodo
+                            return (
+                                <TouchableOpacity
+                                    key={p.key ?? "anno"}
+                                    style={[
+                                        styles.pill,
+                                        {
+                                            backgroundColor: isSelected
+                                                ? colors.accent
+                                                : colors.card,
+                                            borderColor: isSelected
+                                                ? colors.accent
+                                                : colors.border,
+                                        },
+                                    ]}
+                                    onPress={() => {
+                                        setScelta(p.key)
+                                        setSelectedPoint(null)
+                                    }}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.pillText,
+                                            { color: colors.textSecondary },
+                                            isSelected &&
+                                                styles.pillTextSelected,
+                                        ]}
+                                    >
+                                        {p.nome}
+                                    </Text>
+                                </TouchableOpacity>
+                            )
+                        },
+                    )}
+                </ScrollView>
+            )}
+
             {/* Materie in cima: media, simulatore e grafico seguono la scelta */}
             <ScrollView
                 horizontal
@@ -297,7 +361,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     >
                         {selectedSubject === "Tutti"
                             ? "MEDIA GENERALE"
-                            : `MEDIA PESATA (${selectedSubject.toUpperCase()})`}
+                            : `MEDIA ${conPesi ? "PESATA" : "ARITMETICA"} (${selectedSubject.toUpperCase()})`}
                     </Text>
                     <Text
                         style={[
@@ -323,9 +387,23 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                               ? "1 voto in media"
                               : subjectStats.count + " voti in media"}
                     </Text>
+                    {!conPesi && (
+                        <Text
+                            style={[
+                                styles.avgHint,
+                                {
+                                    color: colors.textSecondary,
+                                    textAlign: "center",
+                                },
+                            ]}
+                        >
+                            Il portale non indica i pesi: la media comprende
+                            anche i voti che allora non contavano
+                        </Text>
+                    )}
                 </View>
                 <GradeSimulator
-                    key={selectedSubject}
+                    key={selectedSubject + "|" + periodo}
                     weightedSum={totalWeightedScore}
                     totalWeight={totalWeight}
                     subjects={
@@ -422,7 +500,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         <ScrollView
                             // key: ricrea la vista (e la posizione) quando
                             // cambiano materia o numero di voti.
-                            key={selectedSubject + "|" + n}
+                            key={selectedSubject + "|" + periodo + "|" + n}
                             ref={chartScrollRef}
                             horizontal
                             removeClippedSubviews={false}
@@ -534,9 +612,11 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             {/* Voti List */}
             {displayedVoti.map((v, idx) => {
                 const isEligible = isGradeEligibleForMedia(v)
-                const parsed = parseGrade(v.voto)
+                const parsed = gradeScore(v)
                 const badgeText = isEligible
-                    ? `Peso: ${gradeWeight(v)}%`
+                    ? hasWeight(v)
+                        ? `Peso: ${gradeWeight(v)}%`
+                        : "Incluso in media"
                     : "Non incluso in media"
                 const badgeColor = isEligible
                     ? parsed.score < 6

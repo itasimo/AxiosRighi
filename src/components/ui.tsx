@@ -218,19 +218,21 @@ interface ToastMessage {
     id: number
     kind: ToastKind
     text: string
+    onPress?: () => void
 }
 
 let listener: ((message: ToastMessage) => void) | null = null
 let nextId = 1
 
-function show(kind: ToastKind, text: string) {
-    listener?.({ id: nextId++, kind, text })
+function show(kind: ToastKind, text: string, onPress?: () => void) {
+    listener?.({ id: nextId++, kind, text, onPress })
 }
 
 export const toast = {
     success: (text: string) => show("success", text),
     error: (text: string) => show("error", text),
-    info: (text: string) => show("info", text),
+    /** onPress: toast che si puo' toccare, e resta piu' a lungo. */
+    info: (text: string, onPress?: () => void) => show("info", text, onPress),
 }
 
 const TOAST_ICON: Record<ToastKind, string> = {
@@ -268,7 +270,7 @@ export const ToastHost: React.FC<{
                         duration: 180,
                         useNativeDriver: NATIVE,
                     }).start(({ finished }) => finished && setMessage(null)),
-                next.kind === "error" ? 4200 : 2600,
+                next.onPress ? 7000 : next.kind === "error" ? 4200 : 2600,
             )
         }
         return () => {
@@ -286,7 +288,7 @@ export const ToastHost: React.FC<{
               : colors.accent
     return (
         <Animated.View
-            pointerEvents="none"
+            pointerEvents={message.onPress ? "auto" : "none"}
             accessibilityLiveRegion="polite"
             style={[
                 styles.toast,
@@ -317,6 +319,14 @@ export const ToastHost: React.FC<{
             <Text
                 style={[styles.toastText, { color: colors.textPrimary }]}
                 numberOfLines={3}
+                onPress={
+                    message.onPress
+                        ? () => {
+                              message.onPress?.()
+                              setMessage(null)
+                          }
+                        : undefined
+                }
             >
                 {message.text}
             </Text>

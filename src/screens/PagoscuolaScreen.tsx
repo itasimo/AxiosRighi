@@ -8,6 +8,8 @@ import {
     Linking,
     TouchableOpacity,
     Modal,
+    TextInput,
+    ActivityIndicator,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
@@ -21,7 +23,44 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [selectedPayment, setSelectedPayment] = useState<any | null>(null)
+    const [email, setEmail] = useState(
+        () => ApiService.peek("studente")?.emailScolastica ?? "",
+    )
+    const [paying, setPaying] = useState(false)
+    const [payError, setPayError] = useState<string | null>(null)
     const isDark = theme === "dark"
+
+    const openPayment = (selection: any) => {
+        setPayError(null)
+        setSelectedPayment(selection)
+    }
+
+    // Il link si chiede a ScuolaPay solo ora, con l'email di chi paga.
+    const pay = async () => {
+        const item = selectedPayment?.item
+        if (selectedPayment?.kind !== "pagamento") {
+            Linking.openURL(item.pagaUrl)
+            return
+        }
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+            setPayError(
+                "Inserisci un'email valida: ScuolaPay la usa per la ricevuta.",
+            )
+            return
+        }
+        setPayError(null)
+        setPaying(true)
+        try {
+            await Linking.openURL(
+                await ApiService.getLinkPagamento(item.pagamento, email.trim()),
+            )
+        } catch (e) {
+            console.warn("pagamento:", e)
+            setPayError("Link di pagamento non disponibile, riprova più tardi.")
+        } finally {
+            setPaying(false)
+        }
+    }
 
     const pagamenti: any[] = Array.isArray(data?.pagoscuola)
         ? data.pagoscuola
@@ -61,11 +100,9 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         return rows
     }
 
-    const payUrl = selectedPayment
-        ? selectedPayment.kind === "pagamento"
-            ? selectedPayment.item.payLink
-            : selectedPayment.item.pagaUrl
-        : null
+    const canPay = !!(selectedPayment?.kind === "pagamento"
+        ? selectedPayment.item.pagamento && !isPaid(selectedPayment.item)
+        : selectedPayment?.item.pagaUrl)
 
     // Converte "DD/MM/YYYY" (o "YYYY-MM-DD") in timestamp; 0 se non valida.
     const parseScadenza = (value: any): number => {
@@ -201,9 +238,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         badgeTextColor="#FFFFFF"
                         muted={isExpired(item)}
                         theme={theme}
-                        onPress={() =>
-                            setSelectedPayment({ kind: "pagamento", item })
-                        }
+                        onPress={() => openPayment({ kind: "pagamento", item })}
                     />
                 ))}
 
@@ -228,9 +263,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         badgeTextColor="#FFFFFF"
                         muted={isExpired(item)}
                         theme={theme}
-                        onPress={() =>
-                            setSelectedPayment({ kind: "evento", item })
-                        }
+                        onPress={() => openPayment({ kind: "evento", item })}
                     />
                 ))}
 
@@ -297,11 +330,38 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     </View>
                                 ))}
                             </ScrollView>
-                            {payUrl ? (
+                            {canPay && selectedPayment.kind === "pagamento" && (
+                                <TextInput
+                                    style={[
+                                        styles.emailInput,
+                                        isDark
+                                            ? styles.textLight
+                                            : styles.textDark,
+                                    ]}
+                                    value={email}
+                                    onChangeText={setEmail}
+                                    placeholder="Email per la ricevuta"
+                                    placeholderTextColor="#888"
+                                    keyboardType="email-address"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                />
+                            )}
+                            {payError && (
+                                <Text style={styles.payError}>{payError}</Text>
+                            )}
+                            {canPay ? (
                                 <TouchableOpacity
                                     style={styles.payButton}
-                                    onPress={() => Linking.openURL(payUrl)}
+                                    onPress={pay}
+                                    disabled={paying}
                                 >
+                                    {paying && (
+                                        <ActivityIndicator
+                                            color="#FFFFFF"
+                                            size="small"
+                                        />
+                                    )}
                                     <Text style={styles.payButtonText}>
                                         <AppIcon
                                             name="credit-card"
@@ -338,6 +398,16 @@ const styles = StyleSheet.create({
     darkBg: { backgroundColor: "#000000" },
     lightBg: { backgroundColor: "#FFFFFF" },
     header: { padding: 20 },
+    emailInput: {
+        borderWidth: 1,
+        borderColor: "#888",
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        marginBottom: 10,
+        fontSize: 14,
+    },
+    payError: { color: "#EF4444", fontSize: 13, marginBottom: 10 },
     title: { fontSize: 22, fontWeight: "bold" },
     loadingText: {
         textAlign: "center",

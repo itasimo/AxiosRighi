@@ -30,7 +30,11 @@ import { getColors } from "../constants/colors"
 import { getSchoolYearRange, clampToSchoolYear } from "../utils/schoolYear"
 import { calcoloIndicator } from "../utils/flags"
 import { getSubjectColor } from "../utils/colorHasher"
-import { formatAverage, generalAverage } from "../utils/grades"
+import {
+    currentPeriodGrades,
+    formatAverage,
+    generalAverage,
+} from "../utils/grades"
 import {
     HOME_WIDGET_META,
     WIDGET_LINKED_SECTION,
@@ -498,8 +502,8 @@ export const HomeScreen: React.FC<{
     }
 
     const renderVoti = () => {
-        // Stessa media generale della pagina Voti.
-        const media = generalAverage(voti)
+        // Stessa media generale della pagina Voti (periodo in corso).
+        const media = generalAverage(currentPeriodGrades(voti))
         // Dal voto piu' recente al piu' vecchio.
         const orderedVoti = [...voti].sort(
             (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),

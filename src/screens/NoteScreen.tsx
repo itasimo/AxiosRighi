@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
+import { SchoolYear } from "../services/schoolYear"
 import { UniversalCard } from "../components/UniversalCard"
 
 export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
@@ -9,6 +10,7 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }) => {
     const [notes, setNotes] = useState<any[]>([])
     const [refreshing, setRefreshing] = useState(false)
+    const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
     const isDark = theme === "dark"
 
     const onRefresh = async () => {
@@ -21,7 +23,9 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             const data = await ApiService.getNote()
             setNotes(data)
+            setStatus("ok")
         } catch (e) {
+            setStatus("error")
             console.warn("Error loading notes:", e)
         }
     }
@@ -57,17 +61,26 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     <UniversalCard
                         theme={theme}
                         key={idx}
-                        subject={item.materia || "Nota"}
+                        subject={
+                            item.tipoNota ||
+                            (item.tipo === "Classe" ? "Nota di classe" : "Nota")
+                        }
                         date={item.data}
-                        title={item.autore || "Docente"}
+                        title={item.docente || "Docente"}
                         content={item.nota || "Nessun dettaglio."}
-                        badgeText="NOTA"
+                        badgeText={item.tipo === "Classe" ? "CLASSE" : "NOTA"}
                         badgeColor="#DC2626"
                     />
                 ))
             ) : (
                 <Text style={styles.emptyText}>
-                    Nessuna nota disciplinare presente. Ottimo lavoro!
+                    {SchoolYear.isPast()
+                        ? "Le note degli anni passati non sono disponibili."
+                        : status === "loading"
+                          ? "Caricamento..."
+                          : status === "error"
+                            ? "Impossibile caricare i dati. Trascina in basso per riprovare."
+                            : "Nessuna nota disciplinare presente. Ottimo lavoro!"}
                 </Text>
             )}
         </ScrollView>

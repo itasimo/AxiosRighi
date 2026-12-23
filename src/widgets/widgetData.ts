@@ -45,7 +45,11 @@ const CHIP_RED = "#EF4444"
 const CHIP_BLUE = "#3B82F6"
 
 // Same parsing/eligibility as the Voti page.
-import { parseGrade, isGradeEligibleForMedia } from "../utils/grades"
+import {
+    gradeScore,
+    parseGrade,
+    isGradeEligibleForMedia,
+} from "../utils/grades"
 export { parseGrade, isGradeEligibleForMedia }
 
 export function itemToText(value: unknown): string {
@@ -110,7 +114,16 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
         case "Curriculum":
             return ApiService.getInstance().get("curriculum")
         case "Pagella":
-            return ApiService.getInstance().get("pagella")
+            // Solo le pagelle pubblicate dalla scuola.
+            return (await ApiService.getPagelle())
+                .filter((p) => p.stato === "disponibile")
+                .flatMap((p) =>
+                    p.materie.map((m) => ({
+                        materia: m.nome,
+                        voto: m.voto,
+                        data: p.periodo,
+                    })),
+                )
         case "Studente":
             return ApiService.getInstance().get("studente")
         case "Orario":
@@ -255,7 +268,7 @@ function mapSectionCard(
         }
         case "Voti": {
             const voto = fieldText(record, "voto")
-            const parsed = parseGrade(voto)
+            const parsed = gradeScore(record)
             const eligible = isGradeEligibleForMedia(record)
             const chipColor = !eligible
                 ? CHIP_BLUE

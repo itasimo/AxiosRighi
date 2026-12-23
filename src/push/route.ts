@@ -1,10 +1,22 @@
 // Sezione dell'app da aprire quando si tocca una notifica.
 //
-// Il formato di appActions di Axios non e' documentato: si cerca il tipo di
-// contenuto in appActions, titolo, testo e dati del push. Quando sapremo il
-// formato esatto (vedi i log "push: notifica ..."), qui si potra' anche
-// passare l'id del voto/comunicazione da evidenziare.
+// Axios indica la sezione in appActions.actions[0].appAction, con i valori
+// fissi dell'app ufficiale. Solo se manca si cercano parole nel testo.
 import type { NormalizedNotification } from "./types"
+
+const ACTIONS: Record<string, string> = {
+    ApriVoti: "Voti",
+    ApriAssenze: "Assenze",
+    ApriNote: "Note",
+    ApriCompiti: "Compiti",
+    ApriArgomenti: "Argomenti",
+    ApriComunicazioni: "Comunicazioni",
+    ApriAutorizzazioni: "Permessi",
+    ApriPagella: "Pagella",
+    ApriCurriculum: "Curriculum",
+    ApriStudenti: "Studente",
+    ApriUtente: "Studente",
+}
 
 const RULES: Array<[RegExp, string]> = [
     [/annotazion/i, "Annotazioni"],
@@ -14,24 +26,25 @@ const RULES: Array<[RegExp, string]> = [
     [/assenz|ritard|uscit[ae] anticipat|giustific/i, "Assenze"],
     [/compit|verific/i, "Compiti"],
     [/argoment/i, "Argomenti"],
-    [/pagell|scrutin|documenti/i, "Documenti"],
+    [/pagell|scrutin/i, "Pagella"],
+    [/documenti/i, "Documenti"],
     [/pagoscuola|pagament/i, "Pagoscuola"],
-    [/permess/i, "Permessi"],
+    [/permess|autorizzazion/i, "Permessi"],
 ]
 
 export function tabForNotification(n: NormalizedNotification): string | null {
+    const text = n.title + " " + n.body
     const appActions =
         typeof n.appActions === "string"
             ? n.appActions
             : JSON.stringify(n.appActions ?? "")
-    // Prima appActions (piu' affidabile), poi titolo/testo, poi tutto il resto.
-    const sources = [
-        appActions,
-        n.title + " " + n.body,
-        Object.values(n.data ?? {}).join(" "),
-    ]
-    for (const text of sources) {
-        for (const [re, tab] of RULES) if (re.test(text)) return tab
+    const action = /appAction\W+(Apri\w+)/.exec(appActions)?.[1]
+    const tab = action ? ACTIONS[action] : undefined
+    // Per Axios le annotazioni sono note: da noi hanno una sezione propria.
+    if (tab === "Note" && /annotazion/i.test(text)) return "Annotazioni"
+    if (tab) return tab
+    for (const source of [text, Object.values(n.data ?? {}).join(" ")]) {
+        for (const [re, name] of RULES) if (re.test(source)) return name
     }
     return null
 }

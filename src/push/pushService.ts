@@ -11,6 +11,7 @@ import {
     PUSH_CONFIG,
     PUSH_FS_APPLICATION_ID,
     PUSH_FS_PLATFORM,
+    PUSH_OLD_TOPIC_SUFFIX,
     PUSH_TOPIC_SUFFIX,
 } from "./config"
 import { isPushNativeAvailable, NativePushModule } from "./nativePush"
@@ -31,6 +32,7 @@ type OpenedHandler = (n: NotificationOpenedEvent) => void
 
 let listenersAttached = false
 let starting: Promise<void> | null = null
+let active = false
 const handlers = new Set<Handler>()
 const openedHandlers = new Set<OpenedHandler>()
 
@@ -58,20 +60,30 @@ const USER_ID_KEY = "axios_push_user_id"
 let cachedUserId: string | undefined
 
 /**
- * userId delle notifiche Axios = campo userId di GET_STUDENTI (studente.id
- * nella libreria), non idAlunno e non presente nel login. Salvato in locale.
+ * userId delle notifiche Axios = campo id del login (uguale a userId di
+ * GET_STUDENTI, studente.id nella libreria), non idAlunno. Salvato in locale.
  */
 async function axiosUserId(): Promise<string | undefined> {
+    const fromLogin = (ApiService.getStudentInfo() as any)?.idUtente
+    if (fromLogin != null && fromLogin !== "") {
+        cachedUserId = String(fromLogin)
+        await AsyncStorage.setItem(USER_ID_KEY, cachedUserId).catch(() => {})
+        return cachedUserId
+    }
     if (cachedUserId) return cachedUserId
     const fromProfile = (ApiService.peek("studente") as any)?.id
-    let id = fromProfile != null && fromProfile !== "" ? String(fromProfile) : ""
-    if (!id) id = (await AsyncStorage.getItem(USER_ID_KEY).catch(() => null)) ?? ""
+    let id =
+        fromProfile != null && fromProfile !== "" ? String(fromProfile) : ""
+    if (!id)
+        id = (await AsyncStorage.getItem(USER_ID_KEY).catch(() => null)) ?? ""
     if (!id) {
         try {
             const st: any = await ApiService.getInstance().get("studente")
             if (st?.id != null && st.id !== "") id = String(st.id)
         } catch (e: any) {
-            plog("push: userId non disponibile", { error: String(e?.message ?? e) })
+            plog("push: userId non disponibile", {
+                error: String(e?.message ?? e),
+            })
         }
     }
     if (!id) return undefined
@@ -84,7 +96,11 @@ async function axiosUserId(): Promise<string | undefined> {
 async function syncRecipient(): Promise<void> {
     const cf = ApiService.getCodiceFiscale?.() ?? undefined
     const uid = await axiosUserId()
-    if (VERBOSE) plog("push: destinatario", { customerId: cf ?? null, userId: uid ?? null })
+    if (VERBOSE)
+        plog("push: destinatario", {
+            customerId: cf ?? null,
+            userId: uid ?? null,
+        })
     await NativePushModule.setRecipient(cf, uid).catch(() => {})
 }
 
@@ -95,7 +111,15 @@ onBeforeDevDump(() => drainNativeLog())
 async function drainNativeLog(): Promise<void> {
     const entries = await NativePushModule.drainLog()
     for (const e of entries) {
-        plog("push: " + String(e?.outcome ? "notifica " + e.outcome : e?.kind ?? "evento"), e)
+        plog(
+            "push: " +
+                String(
+                    e?.outcome
+                        ? "notifica " + e.outcome
+                        : (e?.kind ?? "evento"),
+                ),
+            e,
+        )
     }
 }
 
@@ -210,11 +234,15 @@ export const PushService = {
                             error: String(e?.message ?? e),
                         }),
                     )
+                    await NativePushModule.unsubscribeTopic(
+                        cf + PUSH_OLD_TOPIC_SUFFIX,
+                    ).catch(() => {})
                 }
                 // La sessione cambia a ogni login: si registra ogni volta
                 // (Axios deduplica per fsDeviceId).
                 const fiId = await registerOnAxios(token)
                 await saveRegistration({ token, fiId, deviceId: deviceId() })
+                active = true
                 plog("push: PUSH_REGID_INSERT ok", { fiId: fiId ?? null })
                 plog("push: attivo (" + NativePushModule.source() + ")")
             } catch (e: any) {
@@ -228,9 +256,15 @@ export const PushService = {
         return starting
     },
 
+    /** Avvio mancato (app aperta senza rete): riprova dopo un nuovo login. */
+    ensureStarted(): Promise<void> {
+        return active ? Promise.resolve() : this.start()
+    },
+
     /** Da chiamare PRIMA di ApiService.logout() (serve la sessione). */
     async stop(): Promise<void> {
         if (!this.isAvailable()) return
+        active = false
         const reg = await loadRegistration()
         try {
             if (reg?.token && ApiService.isLoggedIn()) {

@@ -52,12 +52,78 @@ export function parseGrade(value: unknown): {
     return invalid
 }
 
+/**
+ * Numeric score of a grade: the value decided by Axios when it sends one
+ * (`valore`, mobile only), otherwise the text of the grade.
+ */
+export function gradeScore(v: any): { score: number; isValid: boolean } {
+    if (typeof v?.valore === "number" && v.valore > 0) {
+        return { score: v.valore, isValid: true }
+    }
+    return parseGrade(v?.voto)
+}
+
+/** Label of the period of a grade, as key (null when Axios does not say). */
+const periodKey = (v: any): string | null => {
+    const key = v?.idFrazione ?? v?.quadrimestre
+    return key ? String(key) : null
+}
+
+export interface GradePeriod {
+    key: string
+    nome: string
+}
+
+const dayValue = (date: unknown): number => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(date ?? ""))
+    return m ? Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]) : 0
+}
+
+/**
+ * Periods that have grades, oldest first. The official app averages one
+ * period at a time. `periodi`: names from ApiService.getPeriodi().
+ */
+export function gradePeriods(voti: any[], periodi: any[] = []): GradePeriod[] {
+    const latest = new Map<string, number>()
+    for (const v of voti) {
+        const key = periodKey(v)
+        if (!key) continue
+        latest.set(key, Math.max(latest.get(key) ?? 0, dayValue(v.data)))
+    }
+    return [...latest.entries()]
+        .sort((a, b) => a[1] - b[1])
+        .map(([key], i) => {
+            const raw =
+                periodi.find((p) => String(p?.id) === key)?.nome ??
+                (/\D/.test(key) ? key : "Periodo " + (i + 1))
+            const nome = String(raw)
+                .replace(/\(.*\)/, "")
+                .trim()
+                .toLowerCase()
+            return { key, nome: nome.charAt(0).toUpperCase() + nome.slice(1) }
+        })
+}
+
+/** Grades of one period; null = whole year. */
+export function gradesOfPeriod(voti: any[], key: string | null): any[] {
+    return key === null ? voti : voti.filter((v) => periodKey(v) === key)
+}
+
+/** Grades of the most recent period (all of them when it is unknown). */
+export function currentPeriodGrades(voti: any[]): any[] {
+    return gradesOfPeriod(voti, gradePeriods(voti).pop()?.key ?? null)
+}
+
+/** False when Axios gives no weights (past years, from the web portal). */
+export const hasWeight = (v: any): boolean =>
+    v?.peso !== null && v?.peso !== undefined
+
 /** Weight in percent (100 = normal). Missing or unreadable → 100. */
 export function gradeWeight(v: any): number {
     const raw = v?.peso
-    if (raw === null || raw === undefined || String(raw).trim() === "") {
-        return 100
-    }
+    if (raw === null || raw === undefined) return 100
+    // Sent but empty: Axios leaves the grade out of the average.
+    if (String(raw).trim() === "") return 0
     const n = parseFloat(String(raw).replace(",", ".").replace("%", ""))
     return isFinite(n) && n >= 0 ? n : 100
 }
@@ -73,8 +139,8 @@ export function isGradeEligibleForMedia(v: any): boolean {
     ) {
         return false
     }
-    if (gradeWeight(v) === 0) return false
-    return parseGrade(v?.voto).isValid
+    if (gradeWeight(v) === 0 || v?.valore === 0) return false
+    return gradeScore(v).isValid
 }
 
 export interface Average {
@@ -93,7 +159,7 @@ export function weightedAverage(voti: any[]): Average {
     for (const v of voti) {
         if (!isGradeEligibleForMedia(v)) continue
         const w = gradeWeight(v)
-        weightedSum += parseGrade(v.voto).score * w
+        weightedSum += gradeScore(v).score * w
         totalWeight += w
         count++
     }

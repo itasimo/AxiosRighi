@@ -39,8 +39,10 @@ export const AXIOS_APP_IDENTITY = {
 
 /** Canale di notifica Android (creato dal modulo nativo). */
 export const PUSH_NOTIFICATION_CHANNEL_ID = "axios_push"
-/** Topic di scuola: <customerId>_SCUOLA. */
-export const PUSH_TOPIC_SUFFIX = "_SCUOLA"
+/** Topic di scuola dell'app ufficiale: <customerId>_SCUOLA_<piattaforma>. */
+export const PUSH_TOPIC_SUFFIX = "_SCUOLA_AND"
+/** Nome usato dalle versioni precedenti: va annullato. */
+export const PUSH_OLD_TOPIC_SUFFIX = "_SCUOLA"
 /**
 fsPlatform nel PUSH_REGID_INSERT: AND = Android/GMS, HUA = Huawei HMS.
 

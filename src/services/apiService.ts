@@ -1,5 +1,6 @@
 // Import the compiled API wrapper directly as specified in the directive
 const { AxiosAPI, AxiosClient } = require("../../api/index.js")
+import AsyncStorage from "@react-native-async-storage/async-storage"
 import { Platform } from "react-native"
 import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
@@ -13,6 +14,7 @@ import {
     type Pagella,
 } from "../utils/pagella"
 import { fileNameFrom, signedFileAttributes } from "../utils/documentLinks"
+import { schoolRules, type SchoolRules } from "../utils/schoolRules"
 
 const PORTAL_URL =
     "https://registrofamiglie.axioscloud.it/Pages/SD/SD_Dashboard.aspx"
@@ -34,6 +36,17 @@ let credentials: {
     password: string
 } | null = null
 let loginInFlight: Promise<any> | null = null
+
+// Studente scelto negli account con piu' figli (null = il primo). Il portale
+// web mostra sempre il primo: vedi ensureWebSession.
+const ALUNNO_KEY = "axios_alunno_scelto"
+let alunnoScelto: string | null = null
+let alunnoCaricato = false
+
+type SessionEvent = "ripristinata" | "rifiutata"
+const sessionListeners = new Set<(event: SessionEvent) => void>()
+const notifySession = (event: SessionEvent) =>
+    sessionListeners.forEach((l) => l(event))
 
 const TIMEOUT_MS = 20000
 
@@ -67,11 +80,20 @@ async function relogin() {
     if (!credentials) throw new Error("Sessione non disponibile")
     if (!loginInFlight) {
         const { codiceFiscale, username, password } = credentials
-        loginInFlight = ApiService.login(
-            codiceFiscale,
-            username,
-            password,
-        ).finally(() => (loginInFlight = null))
+        loginInFlight = ApiService.login(codiceFiscale, username, password)
+            .then(
+                () => notifySession("ripristinata"),
+                (e) => {
+                    // Credenziali rifiutate (es. password cambiata): non si
+                    // riprova, serve un nuovo accesso.
+                    if (isAxiosError(e)) {
+                        credentials = null
+                        notifySession("rifiutata")
+                    }
+                    throw e
+                },
+            )
+            .finally(() => (loginInFlight = null))
     }
     await loginInFlight
 }
@@ -260,6 +282,9 @@ function restoreWebSession(api: any): boolean {
 }
 
 async function ensureWebSession(api: any, forceRefresh = false) {
+    if (alunnoScelto) {
+        throw new Error("Sezione disponibile solo per il primo studente")
+    }
     const session = api?.web?.getSessionProps
     const healthy = !!(
         session &&
@@ -381,7 +406,26 @@ export const ApiService = {
         }
         credentials = { codiceFiscale, username: codiceUtente, password }
         webSessionInitialized = false
+        // Accesso con un altro utente senza passare dal logout: i dati
+        // salvati non sono suoi.
+        const owner = webSessionOwner()
+        const previous = DataCache.peek("profile")?.owner
+        if (previous && previous !== owner) {
+            await DataCache.clear()
+            await AgendaEdits.clear().catch(() => {})
+            await AsyncStorage.removeItem(ALUNNO_KEY).catch(() => {})
+            alunnoScelto = null
+            cachedIdAlunno = null
+            SchoolYear.reset()
+        } else if (!alunnoCaricato) {
+            alunnoScelto = await AsyncStorage.getItem(ALUNNO_KEY).catch(
+                () => null,
+            )
+        }
+        alunnoCaricato = true
+        api.selezionaAlunno(alunnoScelto)
         DataCache.set("profile", {
+            owner,
             studentInfo: api.studentInfo,
             qr: api.qrCode ?? null,
         })
@@ -400,6 +444,8 @@ export const ApiService = {
         webSessionInitialized = false
         forgetWebSession()
         cachedIdAlunno = null
+        alunnoScelto = null
+        await AsyncStorage.removeItem(ALUNNO_KEY).catch(() => {})
         webEnvYear = null
         SchoolYear.reset()
         await DataCache.clear()
@@ -410,6 +456,36 @@ export const ApiService = {
         await AgendaEdits.clear().catch(() => {})
     },
 
+    /** Sessione ripristinata da sola, o credenziali rifiutate da Axios. */
+    onSession(listener: (event: SessionEvent) => void): () => void {
+        sessionListeners.add(listener)
+        return () => {
+            sessionListeners.delete(listener)
+        }
+    },
+
+    /** Studenti dell'account (quasi sempre uno). */
+    async getStudenti(): Promise<any[]> {
+        const data = await cached("studenti", (api) => api.get("studenti"))
+        return Array.isArray(data) ? data : []
+    },
+
+    getStudenteScelto(): string | null {
+        return alunnoScelto
+    },
+
+    /** Cambia studente: i dati salvati erano dell'altro. null = il primo. */
+    async selezionaStudente(idAlunno: string | null): Promise<void> {
+        alunnoScelto = idAlunno
+        cachedIdAlunno = null
+        this.getInstance().selezionaAlunno(idAlunno)
+        if (idAlunno) await AsyncStorage.setItem(ALUNNO_KEY, idAlunno)
+        else await AsyncStorage.removeItem(ALUNNO_KEY)
+        const profile = DataCache.peek("profile")
+        await DataCache.clear()
+        if (profile) DataCache.set("profile", profile)
+    },
+
     /** Codice fiscale della scuola della sessione attiva. */
     getCodiceFiscale(): string | null {
         return apiInstance?.codiceFiscale ?? null
@@ -418,7 +494,7 @@ export const ApiService = {
     /**
      * ExecuteCommand generico (POST cifrato). Usato dalle notifiche push
      * (PUSH_REGID_INSERT / PUSH_REGID_DELETE). Restituisce la risposta
-     * decodificata; errorcode -1 lancia.
+     * decodificata; un errorcode diverso da 0 lancia.
      */
     async executeCommand(
         application: string,
@@ -426,28 +502,27 @@ export const ApiService = {
         module: string,
         data: Record<string, unknown>,
     ): Promise<any> {
-        const api = this.getInstance()
-        if (!api.isLoggedIn) await relogin()
-        const request = {
-            sCodiceFiscale: api.codiceFiscale,
-            sSessionGuid: api.usersession,
-            sCommandJSON: {
-                sApplication: application,
-                sService: service,
-                sModule: module,
-                data,
-            },
-            sVendorToken: api.client.vendorToken,
-        }
-        const res: any = await withTimeout(
-            api.client.post(axiosEncode(request, 0)),
-        )
-        if (res?.errorcode == -1) {
-            throw new Error(
-                `Axios ha risposto con un errore: "${res.errormessage}"`,
-            )
-        }
-        return res
+        return callOnce(async (api) => {
+            const request = {
+                sCodiceFiscale: api.codiceFiscale,
+                sSessionGuid: api.usersession,
+                sCommandJSON: {
+                    sApplication: application,
+                    sService: service,
+                    sModule: module,
+                    data,
+                },
+                sVendorToken: api.client.vendorToken,
+            }
+            const res: any = await api.client.post(axiosEncode(request, 0))
+            const code = res?.errorcode
+            if (code != null && code !== "" && Number(code) !== 0) {
+                throw new Error(
+                    `Axios ha risposto con un errore: "${res.errormessage || code}"`,
+                )
+            }
+            return res
+        })
     },
 
     getQRCode() {
@@ -532,12 +607,9 @@ export const ApiService = {
                 }
             }
         }
+        // Tutto cio' che non e' un'annotazione, anche se il tipo manca.
         return allNotes.filter(
-            (n) =>
-                (n.tipoNota || "").toLowerCase().includes("disciplinar") ||
-                n.tipo === "Disciplinare" ||
-                (n.tipoNota &&
-                    !n.tipoNota.toLowerCase().includes("annotazione")),
+            (n) => !(n.tipoNota || "").toLowerCase().includes("annotazione"),
         )
     },
 
@@ -579,7 +651,9 @@ export const ApiService = {
     },
 
     async markComunicazioneLetta(item: any): Promise<void> {
-        const id = item?.intId ?? item?.id
+        // Archivio web (intId): il portale la segna gia' letta quando la carica.
+        if (item?.intId != null && item.intId !== "") return
+        const id = item?.id
         const idAlunno = item?.idAlunno ?? cachedIdAlunno
         if (id == null || id === "" || !idAlunno) {
             throw new Error("Missing ids to confirm comunicazione as read")
@@ -587,6 +661,30 @@ export const ApiService = {
         await tracked("segna circolare letta", () =>
             call((api) => api.segnaComunicazioneLetta({ id, idAlunno })),
         )
+    },
+
+    /** Risposta a una circolare: opzione (da 1) e/o testo, secondo il tipo. */
+    async rispondiComunicazione(
+        item: any,
+        risposta: { scelta?: number | null; testo?: string },
+    ): Promise<void> {
+        Logger.log("action", "risposta circolare", { id: item?.id })
+        await tracked("rispondi circolare", () =>
+            callOnce((api) =>
+                api.rispondiComunicazione({
+                    id: item?.id,
+                    idAlunno: item?.idAlunno,
+                    scelta: risposta.scelta ?? undefined,
+                    risposta: risposta.testo?.trim() || undefined,
+                }),
+            ),
+        )
+    },
+
+    /** PIN del registro: come nell'app ufficiale si confronta sul telefono. */
+    pinCorretto(pin: string): boolean {
+        const atteso = apiInstance?.pin?.RE
+        return !!atteso && String(atteso) === pin.trim()
     },
 
     async getComunicazioniWebArchive() {
@@ -613,6 +711,17 @@ export const ApiService = {
                 const data = await api.web.get("pagoscuola")
                 return data
             }),
+        )
+    },
+
+    /** Link per pagare un avviso: chiesto a ScuolaPay solo al momento. */
+    async getLinkPagamento(pagamento: string, email: string): Promise<string> {
+        return tracked("link pagamento", () =>
+            call((api) =>
+                webRequest(api, () =>
+                    api.web.getPagoscuolaUrl(pagamento, email),
+                ),
+            ),
         )
     },
 
@@ -729,6 +838,36 @@ export const ApiService = {
         Logger.log("action", "inserisci permesso", request)
         return await tracked("inserisci permesso", () =>
             callOnce((api) => api.inserisciPermesso(request)),
+        )
+    },
+
+    async modificaPermesso(
+        id: string,
+        request: {
+            tipo: "E" | "U" | "A"
+            data: string
+            orario?: string
+            ora?: string
+            motivo?: string
+        },
+    ) {
+        Logger.log("action", "modifica permesso", { id, ...request })
+        return await tracked("modifica permesso", () =>
+            callOnce((api) => api.modificaPermesso(id, request)),
+        )
+    },
+
+    async eliminaPermesso(id: string) {
+        Logger.log("action", "elimina permesso", { id })
+        return await tracked("elimina permesso", () =>
+            callOnce((api) => api.eliminaPermesso(id)),
+        )
+    },
+
+    async autorizzaPermesso(id: string) {
+        Logger.log("action", "autorizza permesso", { id })
+        return await tracked("autorizza permesso", () =>
+            callOnce((api) => api.autorizzaPermesso(id)),
         )
     },
 
@@ -875,15 +1014,22 @@ export const ApiService = {
         return { ...(mobile || {}), ...(anagrafico || {}) }
     },
 
-    /** Falso solo se la scuola non ha autorizzato l'account a giustificare. */
-    async puoGiustificare(): Promise<boolean> {
-        const studente: any = await cached("permessoGiustifica", (api) =>
-            api.get("studente"),
+    /** Cosa la scuola permette di fare a questo account. */
+    async getRegole(): Promise<SchoolRules> {
+        return schoolRules(
+            await cached("permessoGiustifica", (api) => api.get("studente")),
         )
-        return studente?.flagGiustifica !== false
     },
 
-    // Giustifica un assenza con uno dei motivi previsti.
+    /** Periodi dell'anno e motivi di giustificazione della scuola. */
+    async getStrutturali(): Promise<{
+        periodi: { id: string; nome: string }[]
+        motiviGiustifica: { id: string; nome: string }[]
+    }> {
+        return cached("strutturali", (api) => api.get("strutturali"))
+    },
+
+    // motivo: id di getStrutturali().motiviGiustifica, "" = non indicato.
     async giustificaAssenza(
         id: string | number,
         motivo: string,
@@ -901,7 +1047,10 @@ export const ApiService = {
         if (pastYear()) {
             return cached("argomenti", async (api) =>
                 flattenArgomenti(await webGet(api, "argomenti")).map(
-                    (a: any) => ({ ...a, ore: Array.isArray(a?.ore) ? a.ore : [] }),
+                    (a: any) => ({
+                        ...a,
+                        ore: Array.isArray(a?.ore) ? a.ore : [],
+                    }),
                 ),
             )
         }
@@ -1020,7 +1169,9 @@ export const ApiService = {
                 list
                     .map((c: any) => {
                         const y = c?.annoScolastico
-                        return (Array.isArray(y) ? y.join("/") : String(y ?? "")).trim()
+                        return (
+                            Array.isArray(y) ? y.join("/") : String(y ?? "")
+                        ).trim()
                     })
                     .filter((y: string) => /^\d{4}\/\d{4}$/.test(y)),
             ),

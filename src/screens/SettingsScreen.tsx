@@ -198,6 +198,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
+    // Account con piu' figli: studente da mostrare.
+    const [studenti, setStudenti] = useState<any[]>([])
+    const [studenteScelto, setStudenteScelto] = useState<string | null>(
+        ApiService.getStudenteScelto(),
+    )
+    useEffect(() => {
+        ApiService.getStudenti()
+            .then(setStudenti)
+            .catch(() => {})
+    }, [])
     // Anno scolastico (solo build development)
     const [schoolYears, setSchoolYears] = useState<string[] | null>(null)
     const [selectedYear, setSelectedYear] = useState<string | null>(
@@ -1776,6 +1786,74 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </>,
                 )}
 
+                {/* STUDENTE (solo account con piu' figli) */}
+                {studenti.length > 1 &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="user"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Studente
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginBottom: 12,
+                                    },
+                                ]}
+                            >
+                                Scegli di chi vedere il registro. Documenti,
+                                libri, PagoScuola, archivio circolari e giornata
+                                in Home sono disponibili solo per il primo.
+                            </Text>
+                            <View style={styles.chipWrap}>
+                                {studenti.map((st, i) => {
+                                    const id =
+                                        i === 0 ? null : String(st.idAlunno)
+                                    const active = studenteScelto === id
+                                    return (
+                                        <TouchableOpacity
+                                            key={String(st.idAlunno)}
+                                            onPress={async () => {
+                                                await ApiService.selezionaStudente(
+                                                    id,
+                                                )
+                                                setStudenteScelto(id)
+                                                toast.info(st.nome)
+                                            }}
+                                            style={[
+                                                styles.chip,
+                                                {
+                                                    backgroundColor: active
+                                                        ? colors.accent
+                                                        : colors.cardAlt,
+                                                    borderColor: active
+                                                        ? colors.accent
+                                                        : colors.border,
+                                                },
+                                            ]}
+                                        >
+                                            <Text
+                                                style={{
+                                                    color: active
+                                                        ? "#FFFFFF"
+                                                        : colors.textPrimary,
+                                                }}
+                                            >
+                                                {st.nome}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )
+                                })}
+                            </View>
+                        </>,
+                    )}
+
                 {/* ANNO SCOLASTICO (solo development) */}
                 {SchoolYear.enabled &&
                     renderCard(
@@ -1799,9 +1877,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             >
                                 Guarda i dati degli anni passati (dal portale
                                 web di Axios): voti, compiti, verifiche,
-                                argomenti, assenze, pagella, documenti e circolari
-                                d'archivio. Note, orario, permessi e la Home
-                                restano solo per l'anno corrente.
+                                argomenti, assenze, pagella, documenti e
+                                circolari d'archivio. Note, orario, permessi e
+                                la Home restano solo per l'anno corrente.
                             </Text>
                             {schoolYears === null ? (
                                 <Text
