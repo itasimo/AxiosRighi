@@ -7,6 +7,11 @@ import { DataCache } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
 import { axiosEncode } from "../push/axiosEncode"
 import { SchoolYear } from "./schoolYear"
+import {
+    pagelleFromMobile,
+    pagelleFromWeb,
+    type Pagella,
+} from "../utils/pagella"
 
 // Log every Axios request/response (decoded) for error reports.
 instrumentAxiosClient(AxiosClient)
@@ -857,6 +862,53 @@ export const ApiService = {
         }
         return cached("argomenti", async (api) =>
             flattenArgomenti(await api.get("argomenti")),
+        )
+    },
+
+    async getPagelle(): Promise<Pagella[]> {
+        if (pastYear()) {
+            return cached("pagella", async (api) =>
+                pagelleFromWeb(await webGet(api, "pagella")),
+            )
+        }
+        return cached("pagella", async (api) => {
+            const session = {
+                CodiceFiscale: api.codiceFiscale,
+                SessionGuid: api.usersession,
+                VendorToken: api.client.vendorToken,
+            }
+            // V3 e' la versione usata dall'app ufficiale (la libreria usa
+            // quella precedente, tenuta come riserva).
+            try {
+                const alunnoId =
+                    cachedIdAlunno ?? (await api.get("studente"))?.idAlunno
+                return pagelleFromMobile(
+                    await api.client.get(
+                        "GET_PAGELLA_MASTER_V3",
+                        session,
+                        "FAM",
+                        alunnoId ? { alunnoId } : {},
+                    ),
+                )
+            } catch (e) {
+                console.warn("pagella V3:", e)
+                return pagelleFromMobile(
+                    await api.client.get("GET_PAGELLA_MASTER", session, "FAM"),
+                )
+            }
+        })
+    },
+
+    /** Conferma alla scuola la lettura (come l'app ufficiale). */
+    async segnaPagellaLetta(pagella: Pagella): Promise<void> {
+        const ref = pagella.ref
+        if (!ref?.idAlunno || pagella.stato !== "disponibile") {
+            throw new Error("Pagella senza identificativi")
+        }
+        await tracked("segna pagella letta", () =>
+            this.executeCommand("FAM", "APP_PROCESS_QUEUE", "PAGELLA_READ", {
+                ...ref,
+            }),
         )
     },
 

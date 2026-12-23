@@ -34,7 +34,7 @@ import { CurriculumScreen } from "./src/screens/CurriculumScreen"
 import { StudenteScreen } from "./src/screens/StudenteScreen"
 import { ArgomentiScreen } from "./src/screens/ArgomentiScreen"
 import { SearchScreen } from "./src/screens/SearchScreen"
-import { PagellaScreen } from "./src/screens/Stubs"
+import { PagellaScreen } from "./src/screens/PagellaScreen"
 import { ApiService, isAxiosError } from "./src/services/apiService"
 import { DataCache } from "./src/services/cache"
 import { OfflineBanner } from "./src/components/OfflineBanner"
@@ -420,7 +420,7 @@ function AppInner() {
                 return <TabelloneScreen theme={theme} />
 
             case "Pagella":
-                return <PagellaScreen />
+                return <PagellaScreen theme={theme} />
             case "Argomenti":
                 return <ArgomentiScreen theme={theme} />
             case "Curriculum":

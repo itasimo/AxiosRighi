@@ -1799,7 +1799,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             >
                                 Guarda i dati degli anni passati (dal portale
                                 web di Axios): voti, compiti, verifiche,
-                                argomenti, assenze, documenti e circolari
+                                argomenti, assenze, pagella, documenti e circolari
                                 d'archivio. Note, orario, permessi e la Home
                                 restano solo per l'anno corrente.
                             </Text>
