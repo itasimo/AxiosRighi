@@ -114,6 +114,45 @@ async function call<T>(fn: (api: any) => Promise<T>): Promise<T> {
     }
 }
 
+const NOT_SENT =
+    /^(Opzione non valida|Le opzioni sono cambiate|Leggere le opzioni|Assenza |Comunicazione non valida|Questa comunicazione|Risposta gi|Data del permesso)/
+
+export interface RichiestaPermesso {
+    /** Una delle getOpzioni("permessi") */
+    tipo: string
+    data: string
+    orario?: string
+    ora?: string
+    motivo?: string
+}
+
+/** Elenchi di opzioni della libreria (vedi api.getOpzioni). */
+export type Opzioni = "motivi" | "permessi" | "studenti" | "anni" | "pagelle"
+
+/**
+ * Indice di un'opzione nell'elenco appena letto dalla libreria: le schermate
+ * usano i testi, che possono arrivare dalla copia offline.
+ */
+export async function indiceOpzione(
+    api: any,
+    nome: Opzioni,
+    testo: string,
+): Promise<number> {
+    const opzioni: string[] = await api.getOpzioni(nome)
+    return opzioni.indexOf(testo)
+}
+
+/** Studente dell'account in base all'id (null = il primo). */
+async function impostaAlunno(api: any, idAlunno: string | null) {
+    if (idAlunno === null) return api.selezionaAlunno(null)
+    // Stesso ordine di getOpzioni("studenti").
+    const studenti: any[] = await api.get("studenti")
+    await api.getOpzioni("studenti")
+    await api.selezionaAlunno(
+        studenti.findIndex((st) => String(st.idAlunno) === idAlunno),
+    )
+}
+
 /**
  * Come call(), per i comandi che scrivono sul registro: ripete l'invio solo
  * se Axios ha rifiutato la sessione (quindi non ha eseguito nulla). Dopo un
@@ -126,6 +165,8 @@ async function callOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
         return await withTimeout(fn(ApiService.getInstance()))
     } catch (e) {
         const text = String((e as any)?.message ?? e)
+        // Richiesta fermata dalla libreria: non e' partito nulla.
+        if (NOT_SENT.test(text)) throw e
         if (!isAxiosError(e)) {
             throw new Error(
                 "Il registro non ha confermato: aggiorna la pagina e controlla prima di riprovare",
@@ -315,7 +356,7 @@ async function ensureWebSession(api: any, forceRefresh = false) {
 async function syncWebEnvironment(api: any) {
     const target = SchoolYear.webEnvironment()
     if (!target || webEnvYear === target) return
-    await api.web.setEnvironment(target)
+    await api.web.setEnvironment(await indiceOpzione(api, "anni", target))
     webEnvYear = target
     Logger.log("api", "anno scolastico web: " + target)
 }
@@ -423,7 +464,19 @@ export const ApiService = {
             )
         }
         alunnoCaricato = true
-        api.selezionaAlunno(alunnoScelto)
+        if (api.alunnoId !== alunnoScelto) {
+            try {
+                await impostaAlunno(api, alunnoScelto)
+            } catch (e) {
+                // Studente non piu' nell'account: si torna al primo.
+                if (!/^Opzione non valida/.test(String((e as any)?.message))) {
+                    throw e
+                }
+                await AsyncStorage.removeItem(ALUNNO_KEY).catch(() => {})
+                alunnoScelto = null
+                await impostaAlunno(api, null)
+            }
+        }
         DataCache.set("profile", {
             owner,
             studentInfo: api.studentInfo,
@@ -476,9 +529,9 @@ export const ApiService = {
 
     /** Cambia studente: i dati salvati erano dell'altro. null = il primo. */
     async selezionaStudente(idAlunno: string | null): Promise<void> {
+        await call((api) => impostaAlunno(api, idAlunno))
         alunnoScelto = idAlunno
         cachedIdAlunno = null
-        this.getInstance().selezionaAlunno(idAlunno)
         if (idAlunno) await AsyncStorage.setItem(ALUNNO_KEY, idAlunno)
         else await AsyncStorage.removeItem(ALUNNO_KEY)
         const profile = DataCache.peek("profile")
@@ -663,10 +716,13 @@ export const ApiService = {
         )
     },
 
-    /** Risposta a una circolare: la libreria controlla che sia valida. */
+    /**
+     * Risposta a una circolare: la libreria controlla che sia valida.
+     * scelta: indice in item.risposta.opzioniRisposta.
+     */
     async rispondiComunicazione(
         item: any,
-        risposta: { scelta?: string; testo?: string },
+        risposta: { scelta?: number; testo?: string },
     ): Promise<void> {
         Logger.log("action", "risposta circolare", { id: item?.id })
         await tracked("rispondi circolare", () =>
@@ -821,33 +877,28 @@ export const ApiService = {
         })
     },
 
-    async inserisciPermesso(request: {
-        tipo: "E" | "U" | "A"
-        data: string
-        orario?: string
-        ora?: string
-        motivo?: string
-    }) {
+    async inserisciPermesso(request: RichiestaPermesso) {
         Logger.log("action", "inserisci permesso", request)
-        return await tracked("inserisci permesso", () =>
-            callOnce((api) => api.inserisciPermesso(request)),
-        )
+        return await tracked("inserisci permesso", async () => {
+            const tipo = await call((api) =>
+                indiceOpzione(api, "permessi", request.tipo),
+            )
+            return callOnce((api) =>
+                api.inserisciPermesso({ ...request, tipo }),
+            )
+        })
     },
 
-    async modificaPermesso(
-        id: string,
-        request: {
-            tipo: "E" | "U" | "A"
-            data: string
-            orario?: string
-            ora?: string
-            motivo?: string
-        },
-    ) {
+    async modificaPermesso(id: string, request: RichiestaPermesso) {
         Logger.log("action", "modifica permesso", { id, ...request })
-        return await tracked("modifica permesso", () =>
-            callOnce((api) => api.modificaPermesso(id, request)),
-        )
+        return await tracked("modifica permesso", async () => {
+            const tipo = await call((api) =>
+                indiceOpzione(api, "permessi", request.tipo),
+            )
+            return callOnce((api) =>
+                api.modificaPermesso(id, { ...request, tipo }),
+            )
+        })
     },
 
     async eliminaPermesso(id: string) {
@@ -1014,24 +1065,26 @@ export const ApiService = {
         )
     },
 
-    /** Motivi di giustificazione decisi dalla scuola. */
-    async getMotivi(): Promise<{ id: string; motivo: string }[]> {
-        const data = await cached("motivi", (api) => api.get("motivi"))
-        return Array.isArray(data) ? data : []
+    /** Testi tra cui scegliere, solo quelli attivi per la scuola. */
+    async getOpzioni(nome: "motivi" | "permessi"): Promise<string[]> {
+        return cached("opzioni:" + nome, (api) => api.getOpzioni(nome))
     },
 
-    // motivo: id di getMotivi(), "" = non indicato.
-    async giustificaAssenza(
-        id: string | number,
-        motivo: string,
-        tipo: string,
-    ): Promise<any> {
-        Logger.log("action", "giustifica assenza", { id, motivo, tipo })
-        return await tracked("giustifica assenza", () =>
-            callOnce((api) =>
-                api.giustificaAssenza(id, motivo, null, null, tipo),
-            ),
-        )
+    /** motivo: una delle getOpzioni("motivi"), null se la scuola non lo chiede. */
+    async giustificaAssenza(assenza: any, motivo: string | null): Promise<any> {
+        Logger.log("action", "giustifica assenza", {
+            id: assenza?.id,
+            tipo: assenza?.tipo,
+            motivo,
+        })
+        return await tracked("giustifica assenza", async () => {
+            // L'elenco va letto comunque: la libreria ricontrolla la scelta.
+            const indice = await call(async (api) => {
+                const i = await indiceOpzione(api, "motivi", motivo ?? "")
+                return motivo === null ? undefined : i
+            })
+            return callOnce((api) => api.giustificaAssenza(assenza, indice))
+        })
     },
 
     async getArgomenti(): Promise<any[]> {
@@ -1154,19 +1207,9 @@ export const ApiService = {
 
     /** Anni scolastici disponibili (dal curriculum), il piu' recente prima. */
     async getSchoolYears(): Promise<string[]> {
-        const list = await this.getCurriculumMobile().catch(() => [])
-        const years = Array.from(
-            new Set(
-                list
-                    .map((c: any) => {
-                        const y = c?.annoScolastico
-                        return (
-                            Array.isArray(y) ? y.join("/") : String(y ?? "")
-                        ).trim()
-                    })
-                    .filter((y: string) => /^\d{4}\/\d{4}$/.test(y)),
-            ),
-        ).sort((a, b) => b.localeCompare(a))
+        const years = await call<string[]>((api) =>
+            api.getOpzioni("anni"),
+        ).catch((): string[] => [])
         if (years[0]) SchoolYear.setKnownCurrent(years[0])
         return years
     },

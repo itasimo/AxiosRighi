@@ -5,10 +5,7 @@
 // aprono direttamente, dopo averli rinnovati se sono scaduti.
 import { Linking, Platform } from "react-native"
 import { ApiService } from "./apiService"
-import {
-    isExpired,
-    needsWebSession,
-} from "../utils/documentLinks"
+import { isExpired, needsWebSession } from "../utils/documentLinks"
 
 const MIME_TYPES: Record<string, string> = {
     pdf: "application/pdf",
@@ -134,7 +131,17 @@ export async function openDocument(link: string, name = "") {
 /** PDF della pagella: link di Axios se c'e', altrimenti stampa dal portale. */
 export async function openPagella(periodo: string, url: string | null) {
     if (url) return openDocument(url)
-    return downloadAndOpen((api) => api.web.getPagellaPdfUrl(periodo))
+    return downloadAndOpen(async (api) => {
+        const nome = (t: string) =>
+            t
+                .replace(/\(.*\)/, "")
+                .trim()
+                .toUpperCase()
+        const pagelle: string[] = await api.getOpzioni("pagelle")
+        const i = pagelle.findIndex((p) => nome(p) === nome(periodo))
+        if (i < 0) throw new Error("Stampa della pagella non disponibile")
+        return api.web.getPagellaPdfUrl(i)
+    })
 }
 
 export const documentError = (e: unknown): string => {

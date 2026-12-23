@@ -53,9 +53,9 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [, setError] = useState<string | null>(null)
     const [filter, setFilter] = useState<FilterKey>("tutte")
     const [selected, setSelected] = useState<any | null>(null)
-    // Id del motivo: null = ancora da scegliere, "" = non specificato.
     const [motivo, setMotivo] = useState<string | null>(null)
-    const [motivi, setMotivi] = useState<{ id: string; motivo: string }[]>([])
+    // null = non ancora caricati, [] = la scuola non chiede il motivo.
+    const [motivi, setMotivi] = useState<string[] | null>(null)
     const [submitting, setSubmitting] = useState(false)
     const [regole, setRegole] = useState<SchoolRules | null>(null)
     const colors = getColors(theme)
@@ -77,7 +77,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         ApiService.getRegole()
             .then(setRegole)
             .catch(() => {})
-        ApiService.getMotivi()
+        ApiService.getOpzioni("motivi")
             .then(setMotivi)
             .catch(() => {})
     }, [loadData])
@@ -144,22 +144,17 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const openGiustifica = (item: any) => {
         if (item?.giustificata === true || bloccata(item)) return
         setSelected(item)
-        setMotivo(
-            regole?.motivo === "nascosto" || regole?.motivo === "facoltativo"
-                ? ""
-                : null,
-        )
+        // Preselezionato solo se la scuola lo rende facoltativo.
+        setMotivo(motivi?.find((m) => m === "Non specificato") ?? null)
     }
 
+    const pronta = motivi !== null && (motivi.length === 0 || motivo !== null)
+
     const submitGiustifica = async () => {
-        if (!selected || motivo === null) return
+        if (!selected || !pronta) return
         setSubmitting(true)
         try {
-            await ApiService.giustificaAssenza(
-                selected.id,
-                motivo,
-                selected.tipo || "Assenza",
-            )
+            await ApiService.giustificaAssenza(selected, motivo)
             setData((prev) =>
                 prev.map((a) =>
                     a.id === selected.id
@@ -396,16 +391,15 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            {regole?.motivo === "nascosto"
+                            {motivi?.length === 0
                                 ? "La scuola non chiede il motivo"
-                                : motivi.length === 0
+                                : motivi === null
                                   ? "Motivi non disponibili: controlla la connessione e riapri la pagina"
                                   : "Scegli il motivo"}
                         </Text>
                         <ScrollView
                             style={[
-                                (regole?.motivo === "nascosto" ||
-                                    motivi.length === 0) && {
+                                !motivi?.length && {
                                     display: "none",
                                 },
                                 styles.dropdown,
@@ -416,17 +410,12 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                             ]}
                             nestedScrollEnabled
                         >
-                            {[
-                                ...(regole?.motivo === "facoltativo"
-                                    ? [{ id: "", motivo: "Non specificato" }]
-                                    : []),
-                                ...motivi,
-                            ].map((m) => {
-                                const active = motivo === m.id
+                            {(motivi ?? []).map((m) => {
+                                const active = motivo === m
                                 return (
                                     <TouchableOpacity
-                                        key={m.id}
-                                        onPress={() => setMotivo(m.id)}
+                                        key={m}
+                                        onPress={() => setMotivo(m)}
                                         style={[
                                             styles.option,
                                             active && {
@@ -444,7 +433,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                 },
                                             ]}
                                         >
-                                            {m.motivo}
+                                            {m}
                                         </Text>
                                     </TouchableOpacity>
                                 )
@@ -476,10 +465,10 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 style={[
                                     styles.btn,
                                     { backgroundColor: colors.accent },
-                                    motivo === null && { opacity: 0.4 },
+                                    !pronta && { opacity: 0.4 },
                                 ]}
                                 onPress={submitGiustifica}
-                                disabled={submitting || motivo === null}
+                                disabled={submitting || !pronta}
                             >
                                 {submitting ? (
                                     <ActivityIndicator

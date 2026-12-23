@@ -14857,6 +14857,31 @@ var ActionSpecialHandlers = class {
     );
     return parsedPagella;
   }
+  /** [INTERNAL] Pagelle dell'anno impostato: nome del periodo (senza date) e token del portale */
+  async #paginePagelle() {
+    const root = htmlParser(await this.webclient.get("FAMILY_PAGELLA"));
+    return querySelectorAll(root, "#fiFrazId option").map((option) => ({
+      nome: option.textContent.replace(/\(.*\)/, "").trim(),
+      token: option.getAttribute("value")
+    })).filter(({ token }) => token);
+  }
+  /** [INTERNAL] Pulsante di stampa di una pagella, assente se non è disponibile */
+  async #pulsanteStampa({ token }) {
+    const page = await this.webclient.post(
+      "FAMILY_PAGELLA",
+      JSON.stringify({ iFrazId: token })
+    );
+    return querySelector(htmlParser(page.html), ".export-family-stampa");
+  }
+  /** [INTERNAL] Nomi delle pagelle che il portale permette di stampare */
+  async getPagelleStampabili() {
+    const nomi = [];
+    for (const pagella of await this.#paginePagelle()) {
+      if (await this.#pulsanteStampa(pagella))
+        nomi.push(pagella.nome);
+    }
+    return nomi;
+  }
   /**
    * [INTERNAL] Asks the portal to print a report card and returns the URL of the PDF.
    * The URL needs the session cookie and works only once.
@@ -14867,22 +14892,13 @@ var ActionSpecialHandlers = class {
    * @returns {Promise<string>} URL of the PDF
    */
   async getPagellaPdfUrl(quadrimestre) {
-    const normalize = (text) => String(text ?? "").replace(/\(.*\)/, "").trim().toUpperCase();
-    const root = htmlParser(await this.webclient.get("FAMILY_PAGELLA"));
-    const option = querySelectorAll(root, "#fiFrazId option").find(
-      (o) => o.getAttribute("value") && normalize(o.textContent) === normalize(quadrimestre)
+    const pagella = (await this.#paginePagelle()).find(
+      ({ nome }) => nome === quadrimestre
     );
-    if (!option) {
+    if (!pagella) {
       throw new Error("Pagella non trovata: " + quadrimestre);
     }
-    const page = await this.webclient.post(
-      "FAMILY_PAGELLA",
-      JSON.stringify({ iFrazId: option.getAttribute("value") })
-    );
-    const button = querySelector(
-      htmlParser(page.html),
-      ".export-family-stampa"
-    );
+    const button = await this.#pulsanteStampa(pagella);
     if (!button) {
       throw new Error("Stampa della pagella non disponibile");
     }
@@ -15421,7 +15437,12 @@ var AxiosWEBClient = class {
 var AxiosWEB = class {
   // Private field to store the no-login handler
   #handleNoLogin = null;
-  constructor(axiosAPI, handleNoLogin = null) {
+  #scegli;
+  // Converte un indice di getOpzioni nel valore di Axios
+  #pagelle = null;
+  // Pagelle stampabili dell'anno impostato
+  constructor(axiosAPI, handleNoLogin = null, scegli = null) {
+    this.#scegli = scegli;
     this.axiosAPI = axiosAPI;
     this.webclient = new AxiosWEBClient(this);
     this.sessionID = null;
@@ -15482,6 +15503,7 @@ var AxiosWEB = class {
     this.sessionID = sessionID;
     this.redirectUrl = redirectUrl;
     this.axToken = axToken;
+    this.#pagelle = null;
     return {
       sessionID: this.sessionID,
       redirectUrl: this.redirectUrl,
@@ -15490,7 +15512,7 @@ var AxiosWEB = class {
   }
   /**
    * Imposta l'ambiente (anno scolastico) per le richieste web
-   * @param {String} environment - L'anno scolastico da impostare (es. "2024/2025")
+   * @param {Number} anno - Indice in `api.getOpzioni("anni")`
    * @param {Object} [options] - Opzioni aggiuntive per la richiesta con sessione custom (opzionale se già loggato nella sessione web)
    * @param {String} [options.sessionID] - ID della sessione web (se non già impostato)
    * @param {String} [options.axToken] - AXToken per le richieste web (se non già impostato)
@@ -15502,13 +15524,16 @@ var AxiosWEB = class {
    * await api.login(CODICE_FISCALE, CODICE_UTENTE, PASSWORD);
    * await api.web.toWEBSession();
    * // Impostare l'anno scolastico a 2024/2025
-   * await api.web.setEnvironment("2024/2025");
+   * const anni = await api.getOpzioni("anni");
+   * await api.web.setEnvironment(anni.indexOf("2024/2025"));
    */
-  async setEnvironment(environment, { sessionID, axToken, redirectUrl } = {}) {
+  async setEnvironment(anno, { sessionID, axToken, redirectUrl } = {}) {
     if (!this.isWebLoggedIn && !(sessionID && axToken && redirectUrl)) {
       this.#handleNoWEBSession();
     }
     const customSessionParams = { sessionID, axToken, redirectUrl };
+    const environment = await this.#scegli("anni", anno);
+    this.#pagelle = null;
     return this.webclient.setEnvironment(environment, customSessionParams);
   }
   /**
@@ -15889,17 +15914,26 @@ var AxiosWEB = class {
    * L'URL richiede il cookie di sessione e funziona una volta sola.
    * L'anno scolastico è quello impostato con `setEnvironment`.
    *
-   * @param {string} quadrimestre - Nome del quadrimestre, come restituito da `get("pagella")`
+   * @param {number} pagella - Indice in `api.getOpzioni("pagelle")`
    * @returns {Promise<string>} URL del PDF
    * @throws {Error} Se non loggato nella sessione web o se la stampa non è disponibile
    */
-  async getPagellaPdfUrl(quadrimestre) {
+  async getPagellaPdfUrl(pagella) {
     if (!this.isWebLoggedIn) {
       this.#handleNoWEBSession();
     }
+    const quadrimestre = await this.#scegli("pagelle", pagella);
     return this.webclient.ActionSpecialHandlers.getPagellaPdfUrl(
       quadrimestre
     );
+  }
+  /** [INTERNAL] Elenco di `api.getOpzioni("pagelle")` */
+  async elencoPagelle() {
+    if (!this.isWebLoggedIn) {
+      this.#handleNoWEBSession();
+    }
+    this.#pagelle ??= await this.webclient.ActionSpecialHandlers.getPagelleStampabili();
+    return this.#pagelle.map((nome) => ({ testo: nome, valore: nome }));
   }
   /**
    * Chiede a ScuolaPay il link per pagare un avviso di `get("pagoscuola")`.
@@ -15970,9 +16004,12 @@ function parseArgomenti2(rawData) {
 }
 
 // src/parsing/parseAssenze.js
+var tipoLett = ["T", "A", "U", "R", "E"];
+var tipoStr = ["Tutte", "Assenza", "Uscita anticipata", "Ritardo", "Rientri"];
+function codiceTipoAssenza(tipo) {
+  return tipoLett.slice(1)[tipoStr.slice(1).indexOf(tipo)];
+}
 function parseAssenze2(rawData) {
-  const tipoLett2 = ["T", "A", "U", "R", "E"];
-  const tipoStr2 = ["Tutte", "Assenza", "Uscita anticipata", "Ritardo", "Rientri"];
   const giustNum = ["1", "2", "3", "4"];
   const giustStr = ["Genitore/Tutore", "Docente", "Permanente", "Periodica"];
   const result = [];
@@ -15984,7 +16021,7 @@ function parseAssenze2(rawData) {
         // ID univoco dell'assenza
         data: assenza.data,
         // Data dell'assenza
-        tipo: convertLookup(assenza.tipo, tipoLett2, tipoStr2),
+        tipo: convertLookup(assenza.tipo, tipoLett, tipoStr),
         ora: assenza.oralez ? assenza.oralez : "",
         // Se è presente ora di lezione e orario (caso di ritardo o uscita anticipata) li metto altrimenti (caso di assenze) li lascio vuoti
         orario: assenza.ora ? removeSeconds(assenza.ora) : "",
@@ -16034,7 +16071,7 @@ function parseCompiti2(rawData) {
 // src/parsing/parseComunicazioni.js
 function parseComunicazioni2(rawData, alunnoID) {
   const tipoNum = ["1", "2", "3", "4", "5"];
-  const tipoStr2 = ["Scuola/Famiglia", "Avviso", "Modulistica", "Circolare", "Comunicazione"];
+  const tipoStr3 = ["Scuola/Famiglia", "Avviso", "Modulistica", "Circolare", "Comunicazione"];
   const tipiRisposta = { 1: "Scelta", 2: "Testo", 3: "Scelta e testo" };
   const result = [];
   for (const item of rawData) {
@@ -16057,7 +16094,7 @@ function parseComunicazioni2(rawData, alunnoID) {
       // Non implementato nella API Mobile (DISPONIBILE NELL'API WEB)
       id: item.id,
       idAlunno: alunnoID,
-      tipo: convertLookup(item.tipo, tipoNum, tipoStr2),
+      tipo: convertLookup(item.tipo, tipoNum, tipoStr3),
       // Converte la lettera in un tipo di voto leggibile
       letta: ["S", "P"].includes(item.letta),
       obbligatoria: toBool(item.flgObbl, "S"),
@@ -16109,8 +16146,8 @@ function parseTestoNota(item) {
   return { tipoNota, testo: testo.trim() };
 }
 function parseNote2(rawData) {
-  const tipoLett2 = ["C", "S"];
-  const tipoStr2 = ["Classe", "Studente"];
+  const tipoLett3 = ["C", "S"];
+  const tipoStr3 = ["Classe", "Studente"];
   const result = [];
   for (const quadrimestre of rawData) {
     const note = [];
@@ -16118,7 +16155,7 @@ function parseNote2(rawData) {
       const { tipoNota, testo } = parseTestoNota(item);
       note.push({
         data: item.data,
-        tipo: convertLookup(item.tipo, tipoLett2, tipoStr2),
+        tipo: convertLookup(item.tipo, tipoLett3, tipoStr3),
         tipoNota,
         docente: item.descDoc,
         nota: testo,
@@ -16218,16 +16255,20 @@ function parsePagella2(rawData) {
 }
 
 // src/parsing/parsePermessi.js
-var tipoLett = ["A", "U", "E", "G", "D", "R", "V", "L"];
-var tipoStr = ["Assenza", "Uscita Anticipata", "Entrata Posticipata", "Uscita Didattica", "DaD (Didattica a distanza)", "Rientro", "Viaggio di istruzione", "Altro"];
-function createPermessoStructure(item) {
+var tipoLett2 = ["A", "U", "E", "G", "D", "R", "V", "L"];
+var tipoStr2 = ["Assenza", "Uscita Anticipata", "Entrata Posticipata", "Uscita Didattica", "DaD (Didattica a distanza)", "Rientro", "Viaggio di istruzione", "Altro"];
+function nomeTipoPermesso(lettera, strutturali) {
+  const dellaScuola = strutturali?.tipoAutorizzazioni?.find((tipo) => tipo.tipo === lettera)?.desc;
+  return dellaScuola?.trim() || convertLookup(lettera, tipoLett2, tipoStr2);
+}
+function createPermessoStructure(item, strutturali) {
   return {
     id: item.idPermesso ?? item.id,
     data: [
       item.dataInizio,
       item.dataFine
     ],
-    tipo: convertLookup(item.tipo, tipoLett, tipoStr),
+    tipo: nomeTipoPermesso(item.tipo, strutturali),
     ora: item.ora,
     // ora di lezione (non una durata); 0 = tutto il giorno
     orario: removeSeconds(item.orario),
@@ -16243,7 +16284,7 @@ function createPermessoStructure(item) {
     }
   };
 }
-function parsePermessi2(rawData) {
+function parsePermessi2(rawData, strutturali = null) {
   const result = {
     richiesteDaAutorizzare: [],
     richiesteNonAutorizzate: [],
@@ -16251,16 +16292,16 @@ function parsePermessi2(rawData) {
     permessiAutorizzati: []
   };
   for (const item of rawData.richiesteDaAutorizzare ?? []) {
-    result.richiesteDaAutorizzare.push(createPermessoStructure(item));
+    result.richiesteDaAutorizzare.push(createPermessoStructure(item, strutturali));
   }
   for (const item of rawData.richiesteNonAutorizzate ?? []) {
-    result.richiesteNonAutorizzate.push(createPermessoStructure(item));
+    result.richiesteNonAutorizzate.push(createPermessoStructure(item, strutturali));
   }
   for (const item of rawData.permessiDaAutorizzare ?? []) {
-    result.permessiDaAutorizzare.push(createPermessoStructure(item));
+    result.permessiDaAutorizzare.push(createPermessoStructure(item, strutturali));
   }
   for (const item of rawData.permessiAutorizzati ?? []) {
-    result.permessiAutorizzati.push(createPermessoStructure(item));
+    result.permessiAutorizzati.push(createPermessoStructure(item, strutturali));
   }
   return result;
 }
@@ -16278,11 +16319,28 @@ function parsePeriodi(rawData) {
   );
 }
 
-// src/parsing/parseMotivi.js
-function parseMotivi(rawData) {
-  return (rawData?.motiviAssenza ?? []).map((motivo) => ({
-    id: motivo.id,
-    motivo: motivo.desc.replace(/\s+/g, " ").trim()
+// src/parsing/opzioni.js
+var flag = (studente, posizione) => String(studente?.security ?? "").charAt(posizione);
+function opzioniMotivi(studente, strutturali) {
+  if (studente?.flagGiustifica === false) {
+    throw new Error("Questo account non \xE8 autorizzato a giustificare.");
+  }
+  if (flag(studente, 33) === "0")
+    return [];
+  const motivi = (strutturali?.motiviAssenza ?? []).map((motivo) => ({
+    testo: motivo.desc.replace(/\u0096/g, "\u2013").replace(/\s+/g, " ").trim(),
+    // \u0096: trattino di Windows
+    valore: String(motivo.id)
+  }));
+  const facoltativo = flag(studente, 33) === "2";
+  return facoltativo ? [{ testo: "Non specificato", valore: "" }, ...motivi] : motivi;
+}
+function opzioniPermessi(studente, strutturali) {
+  if (flag(studente, 14) === "1" || flag(studente, 29) === "0")
+    return [];
+  return ["E", "U", "A"].map((lettera) => ({
+    testo: nomeTipoPermesso(lettera, strutturali),
+    valore: lettera
   }));
 }
 
@@ -16308,8 +16366,8 @@ function parseStudente(rawData) {
 
 // src/parsing/parseTimeline.js
 function parseTimeline2(rawData) {
-  const tipoLett2 = ["C", "L", "M", "N", "A", "V"];
-  const tipoStr2 = ["Comunicazione", "Argomento", "Compito", "Nota", "Assenza", "Voto"];
+  const tipoLett3 = ["C", "L", "M", "N", "A", "V"];
+  const tipoStr3 = ["Comunicazione", "Argomento", "Compito", "Nota", "Assenza", "Voto"];
   const sottoTipoAssenzaLett = ["T", "A", "U", "R", "E"];
   const sottoTipoAssenzaStr = ["Tutte", "Assenza", "Uscita anticipata", "Ritardo", "Rientro"];
   const sottoTipoVotoLett = ["T", "S", "G", "O", "P", "A"];
@@ -16341,7 +16399,7 @@ function parseTimeline2(rawData) {
     }
     const currEvento = {
       data: item.data,
-      tipo: convertLookup(item.type, tipoLett2, tipoStr2),
+      tipo: convertLookup(item.type, tipoLett3, tipoStr3),
       subTipo: sottoTipo,
       id: item.id,
       ora: [
@@ -16433,7 +16491,7 @@ function parseVoti2(rawData, periodi = []) {
 var package_default = {
   name: "registro-elettronico-axios-api",
   author: "itasimo",
-  version: "1.0.2",
+  version: "2.0.0",
   description: "",
   type: "module",
   main: "dist/index.js",
@@ -16461,12 +16519,14 @@ var package_default = {
 
 // src/AxiosAPI.js
 var AxiosAPI = class {
-  #strutturali = null;
-  // { sessione, richiesta } di GET_STRUCTURAL
+  #memoria = { sessione: null, risposte: {} };
+  // Risposte che non cambiano durante la sessione
+  #opzioni = {};
+  // Elenchi restituiti da getOpzioni: gli indici si riferiscono a questi
   constructor() {
     this.apiVersion = package_default.version;
     this.client = new AxiosClient();
-    this.web = new AxiosWEB(this, this.#handleNoLogin.bind(this));
+    this.web = new AxiosWEB(this, this.#handleNoLogin.bind(this), this.#scegli.bind(this));
     this.codiceFiscale = null;
     this.usersession = null;
     this.studentInfo = null;
@@ -16500,12 +16560,41 @@ var AxiosAPI = class {
     return result;
   }
   /**
+   * Opzioni tra cui scegliere, già filtrate: solo quelle attive per la scuola e lo studente.
+   * I metodi che richiedono una scelta vogliono l'indice (da 0) in questo elenco.
+   * @param {String} nome - Elenco richiesto (vedi sotto)
+   * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
+   * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
+   * @returns {Promise<Array<String>>} Testi delle opzioni; vuoto se la scuola non ne prevede
+   *
+   * @description
+   * - motivi: per `giustificaAssenza`; vuoto se la scuola non chiede il motivo
+   * - permessi: tipi per `inserisciPermesso` e `modificaPermesso`; vuoto se la scuola non accetta richieste
+   * - studenti: per `selezionaAlunno`, nello stesso ordine di `get("studenti")`
+   * - anni: per `web.setEnvironment`, dal più recente
+   * - pagelle: per `web.getPagellaPdfUrl`; solo quelle stampabili dell'anno impostato (richiede la sessione web)
+   *
+   * Le opzioni di risposta a una comunicazione sono in `comunicazione.risposta.opzioniRisposta`.
+   *
+   * Usare l'indice subito dopo aver letto l'elenco: se nel frattempo l'elenco cambia,
+   * il metodo che lo riceve lancia un errore senza inviare niente.
+   *
+   * @example
+   * const motivi = await api.getOpzioni("motivi");
+   * await api.giustificaAssenza(assenza, motivi.indexOf("Visita medica"));
+   */
+  async getOpzioni(nome, codiceFiscale = null, usersession = null) {
+    const elenco = await this.#elencoOpzioni(nome, codiceFiscale, usersession);
+    this.#opzioni[nome] = { elenco, codiceFiscale, usersession };
+    return elenco.map((opzione) => opzione.testo);
+  }
+  /**
    * Sceglie lo studente a cui si riferiscono le richieste e i comandi mobile,
    * per gli account con più figli. Le richieste WEB non sono influenzate.
-   * @param {String|Number|null} idAlunno - `idAlunno` di `get("studenti")`; null per tornare al primo
+   * @param {Number|null} indice - Indice in `getOpzioni("studenti")`; null per tornare al primo
    */
-  selezionaAlunno(idAlunno) {
-    this.alunnoId = idAlunno == null || idAlunno === "" ? null : String(idAlunno);
+  async selezionaAlunno(indice) {
+    this.alunnoId = indice === null ? null : String(await this.#scegli("studenti", indice));
   }
   /**
    * Verifica se l'utente è loggato
@@ -16646,7 +16735,6 @@ var AxiosAPI = class {
    * - studente (Mobile)
    * - studenti (Mobile): tutti gli studenti dell'account
    * - periodi (Mobile): quadrimestri con le date
-   * - motivi (Mobile): motivi di giustificazione della scuola
    * 
    * Azioni disponibili solo in WEB:
    * - anagrafico (WEB)
@@ -16740,10 +16828,6 @@ var AxiosAPI = class {
       periodi: {
         strutturali: true,
         parser: parsePeriodi
-      },
-      motivi: {
-        strutturali: true,
-        parser: parseMotivi
       }
     };
     const normalizedAction = azione.toLowerCase().replace(/\s/g, "");
@@ -16754,7 +16838,7 @@ var AxiosAPI = class {
     if (config.strutturali) {
       return config.parser(await this.#getStrutturali(studentSessionData));
     }
-    const strutturali = normalizedAction === "voti" ? this.#getStrutturali(studentSessionData).catch(() => null) : null;
+    const strutturali = ["voti", "permessi"].includes(normalizedAction) ? this.#getStrutturali(studentSessionData).catch(() => null) : null;
     const tutti = normalizedAction === "studenti";
     const risposta = await this.client.get(
       config.action,
@@ -16767,8 +16851,11 @@ var AxiosAPI = class {
     if (config.customParse) {
       return config.parser(blocchi[0]?.comunicazioni ?? [], blocchi[0]?.idAlunno);
     }
-    if (strutturali) {
+    if (normalizedAction === "voti") {
       return config.parser(blocchi, parsePeriodi(await strutturali));
+    }
+    if (normalizedAction === "permessi") {
+      return config.parser(blocchi[0] ?? {}, await strutturali);
     }
     if (!config.path) {
       return config.parser(blocchi);
@@ -16824,7 +16911,7 @@ var AxiosAPI = class {
    * Risponde a una comunicazione
    * @param {Object} comunicazione - Comunicazione restituita da `get("comunicazioni")`
    * @param {Object} risposta - Risposta, secondo `comunicazione.risposta.tipoRisposta` ("Scelta", "Testo" o "Scelta e testo")
-   * @param {String} [risposta.scelta] - Una delle `comunicazione.risposta.opzioniRisposta`
+   * @param {Number} [risposta.scelta] - Indice (da 0) in `comunicazione.risposta.opzioniRisposta`
    * @param {String} [risposta.testo] - Testo libero
    * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
@@ -16835,7 +16922,8 @@ var AxiosAPI = class {
    * (`api.pin.RE`): il controllo spetta a chi usa la libreria, Axios non lo riceve.
    *
    * @example
-   * await api.rispondiComunicazione(comunicazione, { scelta: "Sì" });
+   * const { opzioniRisposta } = comunicazione.risposta;
+   * await api.rispondiComunicazione(comunicazione, { scelta: opzioniRisposta.indexOf("Sì") });
    */
   async rispondiComunicazione(comunicazione, { scelta, testo } = {}, codiceFiscale = null, usersession = null) {
     const richiesta = this.#idComunicazione(comunicazione);
@@ -16847,11 +16935,8 @@ var AxiosAPI = class {
       throw new Error("Risposta gi\xE0 inviata: non \xE8 pi\xF9 modificabile.");
     }
     if (tipoRisposta.startsWith("Scelta")) {
-      const posizione = opzioniRisposta.indexOf(String(scelta ?? "").trim());
-      if (posizione === -1) {
-        throw new Error(`Scelta non valida: "${scelta}" (opzioni: ${opzioniRisposta.join(", ")})`);
-      }
-      richiesta.scelta = String(posizione + 1);
+      this.#controllaIndice(scelta, opzioniRisposta);
+      richiesta.scelta = String(scelta + 1);
     }
     if (/testo/i.test(tipoRisposta)) {
       if (!String(testo ?? "").trim()) {
@@ -16870,10 +16955,10 @@ var AxiosAPI = class {
   /**
    * Inserisce un permesso (entrata, uscita o assenza)
    * @param {Object} permesso - Dati del permesso da inserire
-   * @param {String} permesso.tipo - Tipo di permesso: "E" (entrata posticipata), "U" (uscita anticipata), "A" (assenza)
+   * @param {Number} permesso.tipo - Indice in `getOpzioni("permessi")` (entrata, uscita o assenza)
    * @param {String} permesso.data - Data del permesso in formato "dd/mm/yyyy" o "yyyy-mm-dd"
-   * @param {String} [permesso.orario] - Orario "HH:MM" del permesso, solo per "E" e "U" (per "A" viene forzato a vuoto)
-   * @param {String|Number} [permesso.ora] - Ora di lezione (1 = prima ora), non una durata; solo per "E" e "U" (per "A" viene forzato a vuoto)
+   * @param {String} [permesso.orario] - Orario "HH:MM" del permesso, solo per entrate e uscite (per le assenze viene ignorato)
+   * @param {String|Number} [permesso.ora] - Ora di lezione (1 = prima ora), non una durata; solo per entrate e uscite (per le assenze viene ignorato)
    * @param {String} [permesso.motivo] - Motivo del permesso
    * @param {String|Number} [permesso.idAlunno] - ID dell'alunno (usa quello della sessione se non fornito)
    * @param {String} [permesso.pin] - PIN dell'alunno (usa quello RE della sessione se non fornito)
@@ -16881,20 +16966,15 @@ var AxiosAPI = class {
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
    * @returns {Object} Risposta di Axios: `{ response: "success", result: { fiId } }`
    *
-   * @description
-   * Tipi supportati:
-   * - E: entrata posticipata (ritardo)
-   * - U: uscita anticipata
-   * - A: assenza (orario e ora vengono ignorati)
-   *
    * @example
    * const api = new AxiosAPI();
    * await api.login(CODICE_FISCALE, CODICE_UTENTE, PASSWORD);
+   * const tipi = await api.getOpzioni("permessi");
    * const esito = await api.inserisciPermesso({
-   *     tipo: "E",
+   *     tipo: tipi.indexOf("Uscita anticipata"),
    *     data: "07/10/2026",
-   *     orario: "08:30",
-   *     ora: "1",
+   *     orario: "12:30",
+   *     ora: "5",
    *     motivo: "Visita medica"
    * });
    */
@@ -16942,62 +17022,32 @@ var AxiosAPI = class {
     return this.#comandoPermesso("PERMESSO_ACCEPT", idPermesso, codiceFiscale, usersession);
   }
   /**
-   * Giustifica un'assenza
-   * @param {String|Number} id - ID dell'assenza da giustificare (campo `id` restituito da `get("assenze")`)
-   * @param {String} motivo - `id` di uno dei `get("motivi")`, oppure un nome dell'elenco sotto (maiuscole/minuscole ignorate). `""` per non indicarlo, se la scuola lo permette
+   * Giustifica un'assenza, un ritardo, un'uscita o un rientro
+   * @param {Object} assenza - Evento restituito da `get("assenze")`
+   * @param {Number} [motivo] - Indice in `getOpzioni("motivi")`; da omettere se l'elenco è vuoto
    * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
-   * @param {String} tipo - Tipo dell'evento: il campo `tipo` di `get("assenze")` ("Assenza", "Ritardo", "Uscita anticipata", "Rientri") o la lettera di Axios (A, R, U, E). Default "A"
    * @returns {String} Risposta di Axios (`"OK"` se la giustificazione è stata accodata)
    *
-   * @description
-   * I motivi e i loro ID sono decisi dalla scuola: per averli aggiornati usare `get("motivi")`.
-   * Nomi riconosciuti: "Covid19", "Motivi familiari", "Visita medica", "Motivi di salute",
-   * "Ricovero ospedaliero", "Motivi personali", "Motivi sportivi", "Mezzi di trasporto", "Altro".
-   *
    * @example
-   * const api = new AxiosAPI();
-   * await api.login(CODICE_FISCALE, CODICE_UTENTE, PASSWORD);
-   * await api.giustificaAssenza("67141345", "Motivi di salute");
+   * const [{ assenze }] = await api.get("assenze");
+   * const motivi = await api.getOpzioni("motivi");
+   * await api.giustificaAssenza(assenze[0], motivi.indexOf("Motivi di salute"));
    */
-  async giustificaAssenza(id, motivo, codiceFiscale = null, usersession = null, tipo = "A") {
-    const motiviMap = {
-      "covid19": "3937",
-      "motivi familiari": "3511",
-      "visita medica": "3512",
-      "motivi di salute": "3885",
-      "ricovero ospedaliero": "3886",
-      "motivi personali": "3887",
-      "motivi sportivi": "3888",
-      "mezzi di trasporto": "3889",
-      "altro": "3890"
-    };
-    const motivoTesto = String(motivo ?? "").trim().toLowerCase();
-    const motivoId = motivo === "" || /^\d+$/.test(motivoTesto) ? motivoTesto : motiviMap[motivoTesto];
-    if (motivoId === void 0) {
-      throw new Error(
-        `Motivo di giustificazione non valido: "${motivo}" (valori ammessi: ${Object.keys(motiviMap).join(", ")})`
-      );
+  async giustificaAssenza(assenza, motivo, codiceFiscale = null, usersession = null) {
+    const tipo = codiceTipoAssenza(assenza?.tipo);
+    if (!assenza?.id || !tipo) {
+      throw new Error('Assenza non valida: serve un elemento di `get("assenze")`.');
     }
-    const tipiMap = {
-      "a": "A",
-      "assenza": "A",
-      "r": "R",
-      "ritardo": "R",
-      "u": "U",
-      "uscita anticipata": "U",
-      "e": "E",
-      "rientri": "E"
-    };
-    const tipoLettera = tipiMap[String(tipo ?? "").trim().toLowerCase()];
-    if (!tipoLettera) {
-      throw new Error(`Tipo di assenza non valido: "${tipo}" (valori ammessi: A, R, U, E)`);
+    if (assenza.giustificata || assenza.giustificabile === false) {
+      throw new Error(assenza.giustificata ? "Assenza gi\xE0 giustificata." : "Assenza non giustificabile.");
     }
+    const motivoId = await this.#scegli("motivi", motivo, codiceFiscale, usersession);
     const { idAlunno, pin } = await this.#credenzialiComando(codiceFiscale, usersession);
     return this.#comando(
       "APP_PROCESS_QUEUE",
       "ASSENZE_GIUSTIFICA",
-      { id: String(id), pin, alunnoId: idAlunno, tipo: tipoLettera, motivoId },
+      { id: String(assenza.id), pin, alunnoId: idAlunno, tipo, motivoId },
       codiceFiscale,
       usersession
     );
@@ -17044,12 +17094,6 @@ var AxiosAPI = class {
     if (!((codiceFiscale || this.codiceFiscale) && (usersession || this.usersession))) {
       this.#handleNoLogin();
     }
-    const tipo = String(permesso.tipo || "").toUpperCase();
-    if (!["E", "U", "A"].includes(tipo)) {
-      throw new Error(
-        `Tipo di permesso non valido: "${permesso.tipo}" (usa "E" per l'entrata, "U" per l'uscita, "A" per l'assenza)`
-      );
-    }
     const rawData = permesso.data ?? permesso.dataPermesso;
     const dataPermesso = this.#toIsoDate(rawData);
     if (!dataPermesso) {
@@ -17057,6 +17101,7 @@ var AxiosAPI = class {
         `Data del permesso non valida: "${rawData}" (usa il formato "dd/mm/yyyy" o "yyyy-mm-dd")`
       );
     }
+    const tipo = await this.#scegli("permessi", permesso.tipo, codiceFiscale, usersession);
     const { idAlunno, pin } = await this.#credenzialiComando(
       codiceFiscale,
       usersession,
@@ -17087,7 +17132,7 @@ var AxiosAPI = class {
     }
     return { idAlunno: String(idAlunno), pin: String(pin) };
   }
-  /** Axios ignora i comandi con nomi diversi da `comunicazioneId` e `alunnoId` */
+  /** Identificativi di una comunicazione con i nomi usati dall'app ufficiale */
   #idComunicazione(data) {
     const comunicazioneId = data?.comunicazioneId ?? data?.id;
     const alunnoId = data?.alunnoId ?? data?.idAlunno;
@@ -17096,16 +17141,94 @@ var AxiosAPI = class {
     }
     return { comunicazioneId: String(comunicazioneId), alunnoId: String(alunnoId) };
   }
-  /** Dati della scuola uguali per tutta la sessione: chiesti ad Axios una volta sola */
-  async #getStrutturali(studentSessionData) {
-    const sessione = studentSessionData.SessionGuid;
-    if (this.#strutturali?.sessione !== sessione) {
-      const richiesta = this.client.get("GET_STRUCTURAL", studentSessionData, "FAM");
-      this.#strutturali = { sessione, richiesta };
-      richiesta.catch(() => this.#strutturali = null);
+  /** Elenco di opzioni con i valori che vuole Axios: [{ testo, valore }] */
+  async #elencoOpzioni(nome, codiceFiscale, usersession) {
+    if (nome === "pagelle") {
+      return this.web.elencoPagelle();
     }
-    const dati = await this.#strutturali.richiesta;
+    const sessione = this.#getStudentSessionData(codiceFiscale, usersession);
+    if (!sessione.CodiceFiscale || !sessione.SessionGuid) {
+      this.#handleNoLogin();
+    }
+    const leggi = (azione) => this.#unaVolta(`${azione}@${this.alunnoId}`, sessione, () => this.get(azione, codiceFiscale, usersession));
+    switch (nome) {
+      case "motivi": {
+        const [studente, strutturali] = await Promise.all([leggi("studente"), this.#getStrutturali(sessione)]);
+        return opzioniMotivi(studente, strutturali);
+      }
+      case "permessi": {
+        const [studente, strutturali] = await Promise.all([
+          leggi("studente"),
+          this.#getStrutturali(sessione).catch(() => null)
+        ]);
+        return opzioniPermessi(studente, strutturali);
+      }
+      case "studenti":
+        return (await leggi("studenti")).map((studente) => ({
+          testo: `${studente.nome} ${studente.cognome}`,
+          valore: studente.idAlunno
+        }));
+      case "anni": {
+        const [curriculum, strutturali] = await Promise.all([leggi("curriculum"), this.#getStrutturali(sessione)]);
+        const anni = curriculum.map((anno) => anno.annoScolastico.join("/"));
+        if (strutturali?.annoScolastico)
+          anni.push(strutturali.annoScolastico);
+        return [...new Set(anni)].sort().reverse().map((anno) => ({ testo: anno, valore: anno }));
+      }
+      default:
+        throw new Error(`Opzioni non disponibili: "${nome}" (usa motivi, permessi, studenti, anni o pagelle)`);
+    }
+  }
+  /**
+   * Valore di Axios per l'opzione scelta
+   */
+  async #scegli(nome, indice, codiceFiscale = null, usersession = null) {
+    const letto = this.#opzioni[nome];
+    if (!letto) {
+      throw new Error(`Leggere le opzioni con getOpzioni("${nome}") prima di sceglierne una.`);
+    }
+    const elenco = await this.#elencoOpzioni(
+      nome,
+      codiceFiscale ?? letto.codiceFiscale,
+      usersession ?? letto.usersession
+    );
+    if (JSON.stringify(elenco) !== JSON.stringify(letto.elenco)) {
+      throw new Error(`Le opzioni sono cambiate: rileggerle con getOpzioni("${nome}").`);
+    }
+    if (nome === "motivi" && elenco.length === 0 && indice == null) {
+      return "";
+    }
+    this.#controllaIndice(indice, elenco.map((opzione) => opzione.testo));
+    return elenco[indice].valore;
+  }
+  #controllaIndice(indice, testi) {
+    if (!Number.isInteger(indice) || !testi[indice]) {
+      const elenco = testi.map((testo, i2) => `${i2} = ${testo}`).join(", ");
+      throw new Error(`Opzione non valida: ${indice} (${elenco || "nessuna opzione disponibile"})`);
+    }
+  }
+  /** Dati della scuola, uguali per tutta la sessione */
+  async #getStrutturali(studentSessionData) {
+    const dati = await this.#unaVolta(
+      "strutturali",
+      studentSessionData,
+      () => this.client.get("GET_STRUCTURAL", studentSessionData, "FAM")
+    );
     return Array.isArray(dati) ? dati[0] : dati;
+  }
+  /** Esegue una richiesta una volta sola per sessione; se fallisce la prossima volta riprova */
+  async #unaVolta(chiave, { SessionGuid }, richiesta) {
+    if (this.#memoria.sessione !== SessionGuid) {
+      this.#memoria = { sessione: SessionGuid, risposte: {} };
+    }
+    const { risposte } = this.#memoria;
+    risposte[chiave] ??= richiesta();
+    try {
+      return await risposte[chiave];
+    } catch (error) {
+      delete risposte[chiave];
+      throw error;
+    }
   }
   #datiAlunno() {
     return this.alunnoId ? { alunnoId: this.alunnoId } : {};

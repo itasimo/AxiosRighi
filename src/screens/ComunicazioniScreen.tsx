@@ -53,7 +53,8 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [unreadKeys, setUnreadKeys] = useState<Set<string>>(new Set())
 
     // Risposta alla circolare aperta.
-    const [scelta, setScelta] = useState<string | null>(null)
+    // Indice in risposta.opzioniRisposta.
+    const [scelta, setScelta] = useState<number | null>(null)
     const [testoRisposta, setTestoRisposta] = useState("")
     const [pin, setPin] = useState("")
     const [sending, setSending] = useState(false)
@@ -101,7 +102,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             "Inviare la risposta?",
             [
                 [
-                    conScelta ? scelta : null,
+                    conScelta && scelta !== null
+                        ? selectedItem.risposta.opzioniRisposta[scelta]
+                        : null,
                     conTesto ? testoRisposta.trim() : null,
                 ]
                     .filter(Boolean)
@@ -258,7 +261,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const openItem = (item: any) => {
         setAttachmentError(null)
-        setScelta(item?.risposta?.scelta ?? null)
+        const opzioni: string[] = item?.risposta?.opzioniRisposta ?? []
+        const gia = opzioni.indexOf(item?.risposta?.scelta)
+        setScelta(gia === -1 ? null : gia)
         setTestoRisposta(item?.risposta?.rispostaTesto ?? "")
         setPin("")
         setSelectedItem(item)
@@ -448,23 +453,20 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 <TouchableOpacity
                                                     key={i}
                                                     disabled={!puoRispondere}
-                                                    onPress={() =>
-                                                        setScelta(opzione)
-                                                    }
+                                                    onPress={() => setScelta(i)}
                                                     accessibilityRole="radio"
                                                     accessibilityState={{
-                                                        selected:
-                                                            scelta === opzione,
+                                                        selected: scelta === i,
                                                     }}
                                                     style={[
                                                         styles.replyOption,
-                                                        scelta === opzione &&
+                                                        scelta === i &&
                                                             styles.replyOptionOn,
                                                     ]}
                                                 >
                                                     <Text
                                                         style={
-                                                            scelta === opzione
+                                                            scelta === i
                                                                 ? styles.closeButtonText
                                                                 : isDark
                                                                   ? styles.textLight

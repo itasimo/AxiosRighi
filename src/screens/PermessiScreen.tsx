@@ -62,11 +62,8 @@ const GROUPS: {
     },
 ]
 
-const TIPI: { key: "E" | "U" | "A"; label: string; short: string }[] = [
-    { key: "E", label: "Entrata posticipata", short: "Entrata" },
-    { key: "U", label: "Uscita anticipata", short: "Uscita" },
-    { key: "A", label: "Assenza", short: "Assenza" },
-]
+// I nomi dei tipi li decide la scuola: si riconoscono dalle parole.
+const isAssenza = (tipo: string | null) => /assenza/i.test(tipo ?? "")
 
 const pad = (value: number) => String(value).padStart(2, "0")
 
@@ -93,7 +90,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [error, setError] = useState<string | null>(null)
     const [formOpen, setFormOpen] = useState(false)
 
-    const [tipo, setTipo] = useState<"E" | "U" | "A">("E")
+    const [tipo, setTipo] = useState<string | null>(null)
+    // null = non ancora caricati, [] = la scuola non accetta richieste.
+    const [tipi, setTipi] = useState<string[] | null>(null)
     const [dataPermesso, setDataPermesso] = useState(todayIT())
     const [orario, setOrario] = useState("")
     const [ore, setOre] = useState("")
@@ -123,6 +122,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         ApiService.getRegole()
             .then(setRegole)
             .catch(() => {})
+        ApiService.getOpzioni("permessi")
+            .then(setTipi)
+            .catch(() => {})
     }, [loadData])
 
     const blocco = SchoolYear.isPast()
@@ -130,7 +132,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         : (regole?.permessiBloccati ?? null)
     const nuovaBloccata =
         blocco ??
-        (regole?.nuovePermessi === false
+        (regole?.nuovePermessi === false || tipi?.length === 0
             ? "La scuola non accetta nuove richieste dall'app."
             : null)
 
@@ -142,7 +144,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const openForm = () => {
         setEditId(null)
-        setTipo("E")
+        setTipo(tipi?.[0] ?? null)
         setDataPermesso(todayIT())
         setOrario("")
         setOre("")
@@ -151,11 +153,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }
 
     const openEdit = (item: any) => {
-        const lettera = TIPI.find(
-            (t) => t.label.toLowerCase() === String(item?.tipo).toLowerCase(),
-        )
         setEditId(String(item.id))
-        setTipo(lettera?.key ?? "E")
+        setTipo(tipi?.find((t) => t === item?.tipo) ?? null)
         setDataPermesso(item?.data?.[0] ?? todayIT())
         setOrario(item?.orario === "00:00" ? "" : (item?.orario ?? ""))
         setOre(item?.ora && item.ora !== "0" ? String(item.ora) : "")
@@ -219,7 +218,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         }
         if (group !== "richiesteDaAutorizzare") return []
         return [
-            { label: "Modifica", onPress: () => openEdit(item) },
+            ...(nuovaBloccata
+                ? []
+                : [{ label: "Modifica", onPress: () => openEdit(item) }]),
             {
                 label: "Elimina",
                 onPress: () =>
@@ -235,6 +236,10 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }
 
     const validateForm = (): string | null => {
+        if (!tipi) {
+            return "Tipi di permesso non disponibili: controlla la connessione e riapri la pagina."
+        }
+        if (!tipo) return "Scegli il tipo di permesso."
         if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPermesso.trim())) {
             return "La data deve essere nel formato gg/mm/aaaa."
         }
@@ -247,7 +252,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         ) {
             return "La data inserita non è valida."
         }
-        if (tipo !== "A") {
+        if (!isAssenza(tipo)) {
             if (!/^\d{1,2}:\d{2}$/.test(orario.trim())) {
                 return "Inserisci l'orario nel formato hh:mm."
             }
@@ -278,13 +283,14 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }
 
     const sendRequest = async () => {
+        if (!tipo) return
         setSending(true)
         try {
             const richiesta = {
                 tipo,
                 data: dataPermesso.trim(),
-                orario: tipo === "A" ? undefined : orario.trim(),
-                ora: tipo === "A" ? undefined : ore.trim() || undefined,
+                orario: isAssenza(tipo) ? undefined : orario.trim(),
+                ora: isAssenza(tipo) ? undefined : ore.trim() || undefined,
                 motivo: motivo.trim(),
             }
             if (editId) await ApiService.modificaPermesso(editId, richiesta)
@@ -320,9 +326,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         const hasOra = ora !== "" && ora !== "0"
         const parts: string[] = []
         if (hasTime) {
-            const verb = tipo.startsWith("Uscita")
+            const verb = /uscita/i.test(tipo)
                 ? "Esce alle"
-                : /Entrata|Rientro/.test(tipo)
+                : /entrata|ritardo|rientro/i.test(tipo)
                   ? "Entra alle"
                   : "Alle"
             parts.push(`${verb} ${orario}`)
@@ -589,13 +595,13 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     Tipo
                                 </Text>
                                 <View style={styles.tipoRow}>
-                                    {TIPI.map((t) => {
-                                        const active = tipo === t.key
+                                    {(tipi ?? []).map((t) => {
+                                        const active = tipo === t
                                         return (
                                             <TouchableOpacity
-                                                key={t.key}
+                                                key={t}
                                                 activeOpacity={0.8}
-                                                onPress={() => setTipo(t.key)}
+                                                onPress={() => setTipo(t)}
                                                 style={[
                                                     styles.tipoBtn,
                                                     {
@@ -618,7 +624,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                         },
                                                     ]}
                                                 >
-                                                    {t.short}
+                                                    {t}
                                                 </Text>
                                             </TouchableOpacity>
                                         )
@@ -634,7 +640,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     10,
                                 )}
 
-                                {tipo !== "A" &&
+                                {!isAssenza(tipo) &&
                                     renderField(
                                         "Orario (hh:mm)",
                                         orario,
@@ -644,7 +650,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         5,
                                     )}
 
-                                {tipo !== "A" &&
+                                {!isAssenza(tipo) &&
                                     renderField(
                                         "Ora di lezione (facoltativa, es. 5 = quinta ora)",
                                         ore,
@@ -816,9 +822,8 @@ const styles = StyleSheet.create({
         paddingVertical: 10,
         fontSize: 14,
     },
-    tipoRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+    tipoRow: { gap: 8, marginBottom: 14 },
     tipoBtn: {
-        flex: 1,
         paddingVertical: 10,
         borderRadius: 10,
         borderWidth: 1,

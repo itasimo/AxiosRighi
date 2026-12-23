@@ -5,8 +5,6 @@
 export interface SchoolRules {
     /** Puo' giustificare le assenze. */
     giustifica: boolean
-    /** Motivo della giustificazione: non chiesto, facoltativo o da scegliere. */
-    motivo: "nascosto" | "facoltativo" | "obbligatorio"
     /** Perche' non si possono inviare o autorizzare permessi (null = si puo'). */
     permessiBloccati: string | null
     /** La scuola accetta nuove richieste di permesso. */
@@ -29,12 +27,6 @@ export function schoolRules(studente: any, today = new Date()): SchoolRules {
     const age = ageFrom(studente?.dataNascita, today)
     return {
         giustifica: studente?.flagGiustifica !== false,
-        motivo:
-            flag(33) === "0"
-                ? "nascosto"
-                : flag(33) === "2"
-                  ? "facoltativo"
-                  : "obbligatorio",
         permessiBloccati:
             flag(14) === "1"
                 ? "La scuola ha disattivato i permessi per questo account."

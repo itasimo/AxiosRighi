@@ -1820,9 +1820,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         <TouchableOpacity
                                             key={String(st.idAlunno)}
                                             onPress={async () => {
-                                                await ApiService.selezionaStudente(
-                                                    id,
-                                                )
+                                                try {
+                                                    await ApiService.selezionaStudente(
+                                                        id,
+                                                    )
+                                                } catch {
+                                                    toast.error(
+                                                        "Studente non cambiato: controlla la connessione",
+                                                    )
+                                                    return
+                                                }
                                                 setStudenteScelto(id)
                                                 toast.info(st.nome)
                                             }}
