@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react"
-import { View, Text, StyleSheet, ScrollView, Linking } from "react-native"
+import React, { useEffect, useRef, useState } from "react"
+import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
+import { toast } from "../components/ui"
+import { documentError, openDocument } from "../services/documents"
 
 export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
@@ -12,6 +14,7 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     )
     const [refreshing, setRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const opening = useRef(false)
     const isDark = theme === "dark"
 
     const loadData = async () => {
@@ -22,6 +25,20 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         } catch (e) {
             console.warn("Error loading Documenti:", e)
             setError("Impossibile caricare i documenti.")
+        }
+    }
+
+    const open = async (link: string) => {
+        if (opening.current) return
+        opening.current = true
+        toast.info("Apro il documento...")
+        try {
+            await openDocument(link)
+        } catch (e) {
+            console.warn("documento:", e)
+            toast.error(documentError(e))
+        } finally {
+            opening.current = false
         }
     }
 
@@ -76,7 +93,7 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                           theme={theme}
                           onPress={() =>
                               item?.downloadLink
-                                  ? Linking.openURL(item.downloadLink)
+                                  ? open(item.downloadLink)
                                   : null
                           }
                       />

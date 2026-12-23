@@ -12,6 +12,10 @@ import {
     pagelleFromWeb,
     type Pagella,
 } from "../utils/pagella"
+import { fileNameFrom, signedFileAttributes } from "../utils/documentLinks"
+
+const PORTAL_URL =
+    "https://registrofamiglie.axioscloud.it/Pages/SD/SD_Dashboard.aspx"
 
 // Log every Axios request/response (decoded) for error reports.
 instrumentAxiosClient(AxiosClient)
@@ -374,6 +378,8 @@ export const ApiService = {
         webEnvYear = null
         SchoolYear.reset()
         await DataCache.clear()
+        // Import dinamico: documents.ts usa ApiService.
+        await import("./documents").then((d) => d.clearDocuments())
         // Logs contain data of this account: don't keep them after logout.
         await ErrorReporter.deleteAll().catch(() => {})
         await AgendaEdits.clear().catch(() => {})
@@ -897,6 +903,61 @@ export const ApiService = {
                 )
             }
         })
+    },
+
+    /** Scarica un file del portale usando la sessione web. */
+    async downloadFile(
+        getUrl: (api: any) => Promise<string>,
+    ): Promise<{ bytes: ArrayBuffer; name: string; type: string | null }> {
+        return tracked("scarica documento", () =>
+            call((api) =>
+                webRequest(api, async () => {
+                    const url = await getUrl(api)
+                    const { sessionID, redirectUrl } = api.web.getSessionProps
+                    const res = await fetch(url, {
+                        headers: {
+                            cookie: "ASP.NET_SessionId=" + sessionID,
+                            referer: redirectUrl,
+                        },
+                    })
+                    const type = res.headers.get("content-type")
+                    // Gli errori arrivano come pagina HTML con stato 200.
+                    if (!res.ok || /text\/html/i.test(type ?? "")) {
+                        throw new Error("Il file non è disponibile sul portale")
+                    }
+                    return {
+                        bytes: await res.arrayBuffer(),
+                        name: fileNameFrom(
+                            res.headers.get("content-disposition"),
+                        ),
+                        type: type?.split(";")[0].trim() || null,
+                    }
+                }),
+            ),
+        )
+    },
+
+    /**
+     * Nuovo link per un allegato scaduto. Non ricarica le circolari:
+     * leggerle dal portale le segnerebbe come lette.
+     */
+    async renewFileLink(url: string): Promise<string> {
+        const attributes = signedFileAttributes(url)
+        if (!attributes) return url
+        return tracked("rinnova link allegato", () =>
+            call((api) =>
+                webRequest(api, async () => {
+                    const link = await api.web.webclient.handleFileDownload(
+                        attributes,
+                        PORTAL_URL,
+                        { suppressErrorLogging: true },
+                    )
+                    if (!link)
+                        throw new Error("Il file non è disponibile sul portale")
+                    return link as string
+                }),
+            ),
+        )
     },
 
     /** Conferma alla scuola la lettura (come l'app ufficiale). */

@@ -6,42 +6,14 @@ import {
     ScrollView,
     TouchableOpacity,
     Modal,
-    Linking,
     ActivityIndicator,
-    Platform,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
-import * as IntentLauncher from "expo-intent-launcher"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
 import { LinkifiedText } from "../components/LinkifiedText"
-
-const MIME_TYPES: Record<string, string> = {
-    pdf: "application/pdf",
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    gif: "image/gif",
-    webp: "image/webp",
-    bmp: "image/bmp",
-    svg: "image/svg+xml",
-    txt: "text/plain",
-    csv: "text/csv",
-    html: "text/html",
-    htm: "text/html",
-    xml: "text/xml",
-    doc: "application/msword",
-    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    xls: "application/vnd.ms-excel",
-    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ppt: "application/vnd.ms-powerpoint",
-    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    zip: "application/zip",
-    mp3: "audio/mpeg",
-    mp4: "video/mp4",
-    m4a: "audio/mp4",
-}
+import { documentError, openDocument } from "../services/documents"
 
 // Limite di caratteri per la preview della descrizione nelle card.
 const PREVIEW_MAX_CHARS = 140
@@ -67,67 +39,29 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [archiveLoaded, setArchiveLoaded] = useState(false)
     const [refreshing, setRefreshing] = useState(false)
     const [selectedItem, setSelectedItem] = useState<any | null>(null)
+    const [openingIdx, setOpeningIdx] = useState<number | null>(null)
+    const [attachmentError, setAttachmentError] = useState<string | null>(null)
     const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
     const [unreadKeys, setUnreadKeys] = useState<Set<string>>(new Set())
 
     const isDark = theme === "dark"
 
-    const safeDecode = (value: string) => {
-        try {
-            return decodeURIComponent(value)
-        } catch {
-            return value
-        }
-    }
-
-    const guessMimeType = (att: any, url: string): string | null => {
-        const decodedUrl = safeDecode(url || "")
-        const queryFile = /(?:^|[?&])filename=([^&]+)/i.exec(url || "")
-        const candidates = [
-            String(att?.nome || ""),
-            decodedUrl.split("?")[0],
-            queryFile ? safeDecode(queryFile[1]) : "",
-        ]
-        for (const candidate of candidates) {
-            const ext = candidate.split(".").pop()?.toLowerCase() || ""
-            if (MIME_TYPES[ext]) return MIME_TYPES[ext]
-        }
-        return null
-    }
-
-    const openAttachment = async (att: any) => {
+    const openAttachment = async (att: any, index: number) => {
+        if (openingIdx !== null) return
         const url = att?.downloadLink || att?.link
         if (!url) {
-            console.warn("No download link for attachment:", att?.nome)
+            setAttachmentError("Il file non è più disponibile sul registro")
             return
         }
-
-        const mimeType = guessMimeType(att, url)
-
-        if (Platform.OS === "android" && mimeType) {
-            try {
-                await IntentLauncher.startActivityAsync(
-                    "android.intent.action.VIEW",
-                    {
-                        data: url,
-                        type: mimeType,
-                    },
-                )
-                return
-            } catch (e) {
-                console.warn(
-                    "No app available for",
-                    mimeType,
-                    "- falling back:",
-                    e,
-                )
-            }
-        }
-
+        setAttachmentError(null)
+        setOpeningIdx(index)
         try {
-            await Linking.openURL(url)
+            await openDocument(url, String(att?.nome ?? ""))
         } catch (e) {
-            console.warn("Unable to open attachment:", e)
+            console.warn("allegato:", e)
+            setAttachmentError(documentError(e))
+        } finally {
+            setOpeningIdx(null)
         }
     }
 
@@ -252,6 +186,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     }
 
     const openItem = (item: any) => {
+        setAttachmentError(null)
         setSelectedItem(item)
         if (!isRead(item)) markAsRead(item)
     }
@@ -417,14 +352,21 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     <TouchableOpacity
                                         key={aIdx}
                                         style={styles.attachmentButton}
-                                        onPress={() => openAttachment(att)}
+                                        onPress={() => openAttachment(att, aIdx)}
                                     >
                                         <Text style={styles.attachmentText}>
-                                            Visualizza
+                                            {openingIdx === aIdx
+                                                ? "Apertura..."
+                                                : "Visualizza"}
                                         </Text>
                                     </TouchableOpacity>
                                 ),
                             )}
+                        {attachmentError && (
+                            <Text style={styles.attachmentError}>
+                                {attachmentError}
+                            </Text>
+                        )}
 
                         <TouchableOpacity
                             style={styles.closeButton}
@@ -487,6 +429,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         width: "100%",
     },
+    attachmentError: { color: "#EF4444", fontSize: 13, marginTop: 10 },
     attachmentText: { color: "#FFF", fontWeight: "bold", fontSize: 12 },
     closeButton: {
         backgroundColor: "#333333",

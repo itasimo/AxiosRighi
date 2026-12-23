@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react"
 import {
-    Linking,
     ScrollView,
     StyleSheet,
     Text,
@@ -13,6 +12,7 @@ import { RefreshControl } from "../components/RefreshControl"
 import { ActionButton, SkeletonList, toast } from "../components/ui"
 import { getColors, type ThemeMode } from "../constants/colors"
 import { ApiService } from "../services/apiService"
+import { documentError, openPagella } from "../services/documents"
 import { SchoolYear } from "../services/schoolYear"
 import {
     isSufficiente,
@@ -50,6 +50,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const [open, setOpen] = useState<Record<string, boolean>>({})
     const [marking, setMarking] = useState(false)
+    const [downloading, setDownloading] = useState(false)
 
     const loadData = useCallback(async () => {
         try {
@@ -91,6 +92,18 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
             toast.error("Non è stato possibile segnarla come letta")
         } finally {
             setMarking(false)
+        }
+    }
+
+    const download = async (pagella: Pagella) => {
+        setDownloading(true)
+        try {
+            await openPagella(pagella.periodo, pagella.url)
+        } catch (e) {
+            console.warn("pagella pdf:", e)
+            toast.error(documentError(e))
+        } finally {
+            setDownloading(false)
         }
     }
 
@@ -282,19 +295,15 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 <View style={[card, styles.listCard]}>
                     {p.materie.map((m, i) => renderMateria(m, i, p))}
                 </View>
-                {!!p.url && (
-                    <ActionButton
-                        theme={theme}
-                        icon="download"
-                        label="Scarica la pagella"
-                        style={styles.action}
-                        onPress={() => {
-                            Linking.openURL(p.url as string).catch(() =>
-                                toast.error("Impossibile aprire la pagella"),
-                            )
-                        }}
-                    />
-                )}
+                <ActionButton
+                    theme={theme}
+                    icon="download"
+                    label="Apri il PDF"
+                    loadingLabel="Scarico..."
+                    loading={downloading}
+                    style={styles.action}
+                    onPress={() => download(p)}
+                />
                 {p.letta === false && !!p.ref?.idAlunno && (
                     <ActionButton
                         theme={theme}
