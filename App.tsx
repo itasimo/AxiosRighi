@@ -38,6 +38,8 @@ import { PagellaScreen } from "./src/screens/Stubs"
 import { ApiService, isAxiosError } from "./src/services/apiService"
 import { DataCache } from "./src/services/cache"
 import { OfflineBanner } from "./src/components/OfflineBanner"
+import { SchoolYearBanner } from "./src/components/SchoolYearBanner"
+import { SchoolYear } from "./src/services/schoolYear"
 import {
     SecureAuthService,
     DEFAULT_CODICE_FISCALE,
@@ -105,6 +107,11 @@ function AppInner() {
         showTabLabels: true,
     })
     const [currentTab, setCurrentTab] = useState<Tab>("Home")
+    // Anno scolastico passato in visualizzazione (null = corrente).
+    const [schoolYear, setSchoolYear] = useState<string | null>(
+        SchoolYear.selected(),
+    )
+    useEffect(() => SchoolYear.subscribe(setSchoolYear), [])
     const [theme, setTheme] = useState<"dark" | "light">("dark")
     const [showQrModal, setShowQrModal] = useState(false)
     const [showMoreMenu, setShowMoreMenu] = useState(false)
@@ -501,10 +508,12 @@ function AppInner() {
             />
 
             <OfflineBanner theme={theme} />
+            <SchoolYearBanner theme={theme} year={schoolYear} />
             <View style={styles.contentView}>
-                {/* key: each tab change replays the entrance animation */}
+                {/* key: each tab change replays the entrance animation;
+                    changing school year reloads the screen */}
                 <FadeInView
-                    key={currentTab}
+                    key={currentTab + "|" + (schoolYear ?? "")}
                     style={styles.contentView}
                     distance={6}
                     duration={180}

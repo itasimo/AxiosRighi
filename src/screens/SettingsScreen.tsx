@@ -24,6 +24,7 @@ import {
     UserSettings,
 } from "../services/storage"
 import { ApiService } from "../services/apiService"
+import { SchoolYear } from "../services/schoolYear"
 import { ErrorReporter, type ReportMeta } from "../services/diagnostics"
 import { LogContentsNotice } from "../components/ErrorReportDialog"
 import { getColors, ThemeMode, ACCENT_PALETTE } from "../constants/colors"
@@ -197,6 +198,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [customIconUri, setCustomIconUri] = useState<string | null>(null)
     const [savingIdentity, setSavingIdentity] = useState(false)
     const [checkingUpdates, setCheckingUpdates] = useState(false)
+    // Anno scolastico (solo build development)
+    const [schoolYears, setSchoolYears] = useState<string[] | null>(null)
+    const [selectedYear, setSelectedYear] = useState<string | null>(
+        SchoolYear.selected(),
+    )
+    useEffect(() => {
+        if (!SchoolYear.enabled) return
+        const unsub = SchoolYear.subscribe(setSelectedYear)
+        ApiService.getSchoolYears()
+            .then(setSchoolYears)
+            .catch(() => setSchoolYears([]))
+        return () => {
+            unsub()
+        }
+    }, [])
     const [logAutoSend, setLogAutoSend] = useState(false)
     const [logReports, setLogReports] = useState<ReportMeta[]>([])
     const [sendingLogs, setSendingLogs] = useState(false)
@@ -1759,6 +1775,106 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         />
                     </>,
                 )}
+
+                {/* ANNO SCOLASTICO (solo development) */}
+                {SchoolYear.enabled &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="history"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Anno scolastico
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginBottom: 12,
+                                    },
+                                ]}
+                            >
+                                Guarda i dati degli anni passati (dal portale
+                                web di Axios): voti, compiti, verifiche,
+                                argomenti, assenze, documenti e circolari
+                                d'archivio. Note, orario, permessi e la Home
+                                restano solo per l'anno corrente.
+                            </Text>
+                            {schoolYears === null ? (
+                                <Text
+                                    style={[
+                                        styles.settingDesc,
+                                        { color: colors.textSecondary },
+                                    ]}
+                                >
+                                    Caricamento anni...
+                                </Text>
+                            ) : schoolYears.length === 0 ? (
+                                <Text
+                                    style={[
+                                        styles.settingDesc,
+                                        { color: colors.textSecondary },
+                                    ]}
+                                >
+                                    Nessun anno trovato nel curriculum.
+                                </Text>
+                            ) : (
+                                <View style={styles.chipWrap}>
+                                    {schoolYears.map((year, i) => {
+                                        const isCurrent = i === 0
+                                        const active = isCurrent
+                                            ? selectedYear === null
+                                            : selectedYear === year
+                                        return (
+                                            <TouchableOpacity
+                                                key={year}
+                                                onPress={() => {
+                                                    SchoolYear.select(
+                                                        isCurrent ? null : year,
+                                                    )
+                                                    toast.info(
+                                                        isCurrent
+                                                            ? "Anno corrente"
+                                                            : "Anno " + year,
+                                                    )
+                                                }}
+                                                style={[
+                                                    styles.chip,
+                                                    {
+                                                        backgroundColor: active
+                                                            ? colors.accent
+                                                            : colors.cardAlt,
+                                                        borderColor: active
+                                                            ? colors.accent
+                                                            : colors.border,
+                                                    },
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.chipText,
+                                                        {
+                                                            color: active
+                                                                ? "#FFFFFF"
+                                                                : colors.textPrimary,
+                                                        },
+                                                    ]}
+                                                >
+                                                    {year}
+                                                    {isCurrent
+                                                        ? " (corrente)"
+                                                        : ""}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        )
+                                    })}
+                                </View>
+                            )}
+                        </>,
+                    )}
 
                 {/* AGGIORNAMENTI */}
                 {Platform.OS === "android" &&

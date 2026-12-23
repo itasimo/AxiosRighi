@@ -6,12 +6,15 @@ import { StorageService } from "./storage"
 import { DataCache } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
 import { axiosEncode } from "../push/axiosEncode"
+import { SchoolYear } from "./schoolYear"
 
 // Log every Axios request/response (decoded) for error reports.
 instrumentAxiosClient(AxiosClient)
 
 let apiInstance: any = null
 let webSessionInitialized = false
+// Anno impostato sulla sessione web attuale (null = mai impostato).
+let webEnvYear: string | null = null
 let cachedIdAlunno: string | null = null
 
 // Credentials kept in memory so an expired session (or an app started
@@ -129,8 +132,9 @@ function webMaxAge(key: string): { maxAgeMs: number } | undefined {
 
 /** Cached, retried request: see DataCache.withCache. */
 function cached<T>(key: string, fn: (api: any) => Promise<T>): Promise<T> {
-    return tracked(key, () =>
-        DataCache.withCache(key, () => call(fn), webMaxAge(key)),
+    const cacheKey = SchoolYear.cacheKey(key)
+    return tracked(cacheKey, () =>
+        DataCache.withCache(cacheKey, () => call(fn), webMaxAge(key)),
     )
 }
 
@@ -214,6 +218,7 @@ function restoreWebSession(api: any): boolean {
         api.web.sessionID = saved.sessionID
         api.web.axToken = saved.axToken
         api.web.redirectUrl = saved.redirectUrl
+        webEnvYear = null
         return true
     } catch {
         return false
@@ -235,6 +240,7 @@ async function ensureWebSession(api: any, forceRefresh = false) {
     if (!webSessionInitialized || !healthy || forceRefresh) {
         try {
             await api.web.toWEBSession(api.codiceFiscale, api.usersession)
+            webEnvYear = null
             webSessionInitialized = true
             saveWebSession(api)
         } catch (e) {
@@ -246,17 +252,67 @@ async function ensureWebSession(api: any, forceRefresh = false) {
     }
 }
 
+/** Imposta sulla sessione web l'anno scolastico scelto (vedi schoolYear.ts). */
+async function syncWebEnvironment(api: any) {
+    const target = SchoolYear.webEnvironment()
+    if (!target || webEnvYear === target) return
+    await api.web.setEnvironment(target)
+    webEnvYear = target
+    Logger.log("api", "anno scolastico web: " + target)
+}
+
 /** Web-portal request: opens the web session, retries once with a new one. */
 async function webRequest<T>(api: any, fn: () => Promise<T>): Promise<T> {
     try {
         await ensureWebSession(api)
+        await syncWebEnvironment(api)
         const result = await fn()
         touchWebSession()
         return result
     } catch (e) {
         await ensureWebSession(api, true)
+        await syncWebEnvironment(api)
         return await fn()
     }
+}
+
+// --- Anni passati: solo richieste web, adattate al formato mobile ---
+const pastYear = () => SchoolYear.isPast()
+
+const webGet = (api: any, action: string) =>
+    webRequest(api, () => api.web.get(action))
+
+const asList = (data: any): any[] => (Array.isArray(data) ? data : [])
+
+/** Web: la data e' [giorno, ora]; mobile: solo il giorno. */
+const withDay = (list: any[]) =>
+    list.map((x) => ({
+        ...x,
+        perGiorno: Array.isArray(x?.perGiorno) ? x.perGiorno[0] : x?.perGiorno,
+    }))
+
+function flattenAssenze(data: any): any[] {
+    const groups = Array.isArray(data) ? data : data ? [data] : []
+    const flat: any[] = []
+    for (const q of groups) {
+        if (Array.isArray(q?.assenze)) {
+            for (const a of q.assenze) {
+                flat.push({ ...a, quadrimestre: q.quadrimestre })
+            }
+        } else if (q?.data) {
+            flat.push(q)
+        }
+    }
+    return flat
+}
+
+function flattenArgomenti(data: any): any[] {
+    const flat: any[] = []
+    for (const day of asList(data)) {
+        if (Array.isArray(day)) flat.push(...day)
+        else if (day) flat.push(day)
+    }
+    return flat
 }
 
 export const ApiService = {
@@ -310,6 +366,8 @@ export const ApiService = {
         webSessionInitialized = false
         forgetWebSession()
         cachedIdAlunno = null
+        webEnvYear = null
+        SchoolYear.reset()
         await DataCache.clear()
         // Logs contain data of this account: don't keep them after logout.
         await ErrorReporter.deleteAll().catch(() => {})
@@ -379,6 +437,11 @@ export const ApiService = {
     },
 
     async getCompiti() {
+        if (pastYear()) {
+            return cached("compiti", async (api) =>
+                withDay(asList(await webGet(api, "compiti"))),
+            )
+        }
         return cached("compiti", async (api) => {
             const data = await api.get("compiti")
             return Array.isArray(data) ? data : []
@@ -386,6 +449,11 @@ export const ApiService = {
     },
 
     async getVerifiche() {
+        if (pastYear()) {
+            return cached("verifiche", async (api) =>
+                withDay(asList(await webGet(api, "verifiche"))),
+            )
+        }
         return cached("verifiche", async (api) => {
             const data = await api.get("verifiche")
             return Array.isArray(data) ? data : []
@@ -393,6 +461,16 @@ export const ApiService = {
     },
 
     async getVoti() {
+        if (pastYear()) {
+            return cached("voti", async (api) =>
+                asList(await webGet(api, "voti")).map((v: any) => ({
+                    ...v,
+                    professore: v?.professore ?? v?.info?.professore ?? "",
+                    vistoDa: v?.info?.vistoDa ?? null,
+                    vistoIl: v?.info?.vistoIl ?? null,
+                })),
+            )
+        }
         return cached("voti", async (api) => {
             const data = await api.get("voti")
             return Array.isArray(data) ? data : []
@@ -400,6 +478,8 @@ export const ApiService = {
     },
 
     async getNote() {
+        // Il parser web delle note non e' ancora completo.
+        if (pastYear()) return []
         const raw: any = await cached("note", (api) => api.get("note"))
         const allNotes: any[] = []
         if (Array.isArray(raw)) {
@@ -426,6 +506,7 @@ export const ApiService = {
     },
 
     async getAnnotazioni() {
+        if (pastYear()) return []
         const raw: any = await cached("note", (api) => api.get("note"))
         const allNotes: any[] = []
         if (Array.isArray(raw)) {
@@ -450,6 +531,8 @@ export const ApiService = {
     },
 
     async getComunicazioniMobile() {
+        // Solo anno corrente: per gli anni passati resta l'archivio web.
+        if (pastYear()) return []
         const data = await cached("comunicazioni", (api) =>
             api.get("comunicazioni"),
         )
@@ -507,6 +590,7 @@ export const ApiService = {
     },
 
     async getTimelineForDates(dates: Date[]): Promise<any[]> {
+        if (pastYear()) return []
         const day = (d: Date) =>
             d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
         const key = "timeline:" + dates.map(day).join(",")
@@ -537,6 +621,8 @@ export const ApiService = {
     },
 
     async getOrario() {
+        // Il formato web dell'orario e' diverso: non disponibile per ora.
+        if (pastYear()) return []
         return cached("orario", async (api) => {
             const data = await api.get("orario")
             return Array.isArray(data) ? data : []
@@ -544,25 +630,22 @@ export const ApiService = {
     },
 
     async getAssenze(): Promise<any[]> {
+        if (pastYear()) {
+            return cached("assenze", async (api) =>
+                flattenAssenze(await webGet(api, "assenze")),
+            )
+        }
         return cached("assenze", async (api) => {
             const data = await api.get("assenze")
             if (!Array.isArray(data)) return []
-            const flat: any[] = []
-            for (const q of data) {
-                if (Array.isArray(q?.assenze)) {
-                    for (const a of q.assenze) {
-                        flat.push({ ...a, quadrimestre: q.quadrimestre })
-                    }
-                } else if (q?.data) {
-                    flat.push(q)
-                }
-            }
-            return flat
+            return flattenAssenze(data)
         })
     },
 
     async getPermessi() {
-        const data: any = await cached("permessi", (api) => api.get("permessi"))
+        const data: any = pastYear()
+            ? null
+            : await cached("permessi", (api) => api.get("permessi"))
         const empty = {
             richiesteDaAutorizzare: [],
             richiesteNonAutorizzate: [],
@@ -765,16 +848,32 @@ export const ApiService = {
     },
 
     async getArgomenti(): Promise<any[]> {
-        return cached("argomenti", async (api) => {
-            const data = await api.get("argomenti")
-            const flat: any[] = []
-            if (Array.isArray(data)) {
-                for (const day of data) {
-                    if (Array.isArray(day)) flat.push(...day)
-                    else if (day) flat.push(day)
-                }
-            }
-            return flat
-        })
+        if (pastYear()) {
+            return cached("argomenti", async (api) =>
+                flattenArgomenti(await webGet(api, "argomenti")).map(
+                    (a: any) => ({ ...a, ore: Array.isArray(a?.ore) ? a.ore : [] }),
+                ),
+            )
+        }
+        return cached("argomenti", async (api) =>
+            flattenArgomenti(await api.get("argomenti")),
+        )
+    },
+
+    /** Anni scolastici disponibili (dal curriculum), il piu' recente prima. */
+    async getSchoolYears(): Promise<string[]> {
+        const list = await this.getCurriculumMobile().catch(() => [])
+        const years = Array.from(
+            new Set(
+                list
+                    .map((c: any) => {
+                        const y = c?.annoScolastico
+                        return (Array.isArray(y) ? y.join("/") : String(y ?? "")).trim()
+                    })
+                    .filter((y: string) => /^\d{4}\/\d{4}$/.test(y)),
+            ),
+        ).sort((a, b) => b.localeCompare(a))
+        if (years[0]) SchoolYear.setKnownCurrent(years[0])
+        return years
     },
 }
