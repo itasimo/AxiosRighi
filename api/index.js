@@ -12952,8 +12952,40 @@ var AxiosClient = class {
           RE: studenteInfo.response.userPinRe
         }
       },
-      utenteAttivo: studenteInfo.response.utenteAttivo
+      utenteAttivo: studenteInfo.response.utenteAttivo,
+      // Primo accesso, password scaduta o temporanea: va cambiata con cambiaPassword
+      deveCambiarePassword: studenteInfo.response.bUserMustChangePassword === true
     };
+  }
+  /**
+   * Chiede ad Axios di inviare per email una password temporanea
+   * @param {String} codiceFiscale - School fiscal code
+   * @param {String} codiceUtente - User code
+   * @param {String} email - Email registrata nell'anagrafica dello studente
+   * @returns {String} Messaggio di conferma di Axios
+   */
+  async resetPassword(codiceFiscale, codiceUtente, email) {
+    const richiesta = {
+      sCodiceFiscale: codiceFiscale,
+      sUserName: codiceUtente,
+      sPrivateMail: email,
+      sVendorToken: this.vendorToken
+    };
+    const response = await fetch(
+      `${this.baseURL}/resetPassword?${AxiosEncode(richiesta)}&_=${Date.now()}`,
+      {
+        method: "GET",
+        headers: new Headers({ "X-Requested-With": "com.axiositalia.re.students" }),
+        redirect: "follow"
+      }
+    );
+    const json = AxiosDecode(await response.text());
+    checkResponse(json);
+    const { errorcode, errormsg, result } = json.response ?? {};
+    if (Number(errorcode || 0) !== 0 || !/inviat/i.test(result ?? "")) {
+      throw new Error(`Axios ha risposto con un errore: "${errormsg || result || "password non inviata"}"`);
+    }
+    return result;
   }
 };
 
@@ -16518,7 +16550,7 @@ function parseVoti2(rawData, periodi = []) {
 var package_default = {
   name: "registro-elettronico-axios-api",
   author: "itasimo",
-  version: "2.1.1",
+  version: "2.2.0",
   description: "",
   type: "module",
   main: "dist/index.js",
@@ -16585,6 +16617,33 @@ var AxiosAPI = class {
     this.pin = result.studente.pin;
     this.isAccountActive = result.utenteAttivo;
     return result;
+  }
+  /**
+   * Password dimenticata: Axios invia per email una password temporanea e quella
+   * attuale smette di funzionare. Non serve il login. Al primo accesso con la
+   * password temporanea `login` restituisce `deveCambiarePassword: true`.
+   * @param {String} codiceFiscale - Codice fiscale della scuola
+   * @param {String} codiceUtente - Codice utente
+   * @param {String} email - Email registrata dalla scuola (scolastica o personale)
+   * @returns {String} Messaggio di conferma di Axios
+   */
+  async resetPassword(codiceFiscale, codiceUtente, email) {
+    return this.client.resetPassword(codiceFiscale, codiceUtente, email);
+  }
+  /**
+   * Cambia la password dell'utente collegato. Dopo il cambio va rifatto il login.
+   * @param {String} passwordAttuale - Password attuale (o temporanea)
+   * @param {String} nuovaPassword - Nuova password
+   */
+  async cambiaPassword(passwordAttuale, nuovaPassword) {
+    await this.#comando(
+      "UPDATE_PASSWORD",
+      "",
+      { fsOldPsw: passwordAttuale, fsPsw: nuovaPassword },
+      null,
+      null,
+      { application: "SD", prepara: (dati) => dati }
+    );
   }
   /**
    * Opzioni tra cui scegliere, già filtrate: solo quelle attive per la scuola e lo studente.
@@ -17081,7 +17140,7 @@ var AxiosAPI = class {
     );
   }
   /** Invia un comando a ExecuteCommand e restituisce `response`, o lancia l'errore di Axios */
-  async #comando(service, module, data, codiceFiscale = null, usersession = null) {
+  async #comando(service, module, data, codiceFiscale = null, usersession = null, { application = "FAM", prepara = toLatin1 } = {}) {
     if (!((codiceFiscale || this.codiceFiscale) && (usersession || this.usersession))) {
       this.#handleNoLogin();
     }
@@ -17089,10 +17148,10 @@ var AxiosAPI = class {
       sCodiceFiscale: codiceFiscale || this.codiceFiscale,
       sSessionGuid: usersession || this.usersession,
       sCommandJSON: {
-        sApplication: "FAM",
+        sApplication: application,
         sService: service,
         sModule: module,
-        data: toLatin1(data)
+        data: prepara(data)
       },
       sVendorToken: this.client.vendorToken
     }, 0);

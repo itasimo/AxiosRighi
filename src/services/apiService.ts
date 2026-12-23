@@ -8,6 +8,7 @@ import { DataCache } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
 import { axiosEncode } from "../push/axiosEncode"
 import { SchoolYear } from "./schoolYear"
+import { DEFAULT_CODICE_FISCALE } from "./secureAuth"
 import {
     pagelleFromMobile,
     pagelleFromWeb,
@@ -488,6 +489,29 @@ export const ApiService = {
             qr: api.qrCode ?? null,
         })
         return response
+    },
+
+    /**
+     * Password dimenticata: Axios ne invia una temporanea per email. Mai
+     * ripetuta da sola: ogni invio annulla la password precedente.
+     */
+    async resetPassword(username: string, email: string): Promise<void> {
+        await withTimeout(
+            this.getInstance().resetPassword(
+                DEFAULT_CODICE_FISCALE,
+                username,
+                email,
+            ),
+            40000,
+        )
+    },
+
+    /** Cambia la password dell'utente appena entrato; poi va rifatto il login. */
+    async cambiaPassword(attuale: string, nuova: string): Promise<void> {
+        await withTimeout(
+            this.getInstance().cambiaPassword(attuale, nuova),
+            40000,
+        )
     },
 
     /** Remembers credentials without logging in (app started offline). */

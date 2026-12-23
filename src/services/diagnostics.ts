@@ -47,11 +47,14 @@ const RETRY_STEPS_MS = [
 // --------------------------------------------------------------- redaction
 
 const SECRET_KEY =
-    /pass(word)?|pwd|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$/i
+    /pass(word)?|pwd|psw|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$/i
 const CODICE_FISCALE = /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi
 const REDACTED = "[redatto]"
 
-const PASSWORD_KEY = /pass(word)?|pwd/i
+const PASSWORD_KEY = /pass(word)?|pwd|psw/i
+// La chiave con cui Axios cifra i dati e' pubblica: da questi indirizzi si
+// ricaverebbero password, codice utente ed email.
+const CREDENTIAL_URL = /(\/webservice\/.*\/(?:Login2?|resetPassword))\?.*/i
 
 /** Build development: solo le password vengono tolte. */
 function redactPasswords(value: any, depth = 0): any {
@@ -89,6 +92,8 @@ export function redact(value: any, depth = 0): any {
 }
 
 function redactUrl(raw: string): string {
+    if (CREDENTIAL_URL.test(raw))
+        return raw.replace(CREDENTIAL_URL, "$1?" + REDACTED)
     if (VERBOSE) return redactPasswords(String(raw))
     try {
         const url = new URL(raw)
@@ -225,6 +230,7 @@ export function instrumentAxiosClient(ClientClass: any) {
     // the operation and its arguments are logged by ApiService.
     wrap("post", () => ({ label: "comando" }))
     wrap("login", () => ({ label: "login" }))
+    wrap("resetPassword", () => ({ label: "reset password" }))
 }
 
 let netSeq = 0

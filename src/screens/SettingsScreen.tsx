@@ -24,6 +24,11 @@ import {
 } from "../services/storage"
 import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
+import { SecureAuthService } from "../services/secureAuth"
+import {
+    canConfirmDeviceOwner,
+    confirmDeviceOwner,
+} from "../services/deviceAuth"
 import { SchoolYear } from "../services/schoolYear"
 import { ErrorReporter, type ReportMeta } from "../services/diagnostics"
 import { LogContentsNotice } from "../components/ErrorReportDialog"
@@ -227,6 +232,39 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [logReports, setLogReports] = useState<ReportMeta[]>([])
     const [sendingLogs, setSendingLogs] = useState(false)
     const [showLogInfo, setShowLogInfo] = useState(false)
+
+    const showPassword = async () => {
+        try {
+            const confirmed = await confirmDeviceOwner(
+                "Mostra la password",
+                "Conferma che sei tu per vedere la password di Axios.",
+            )
+            if (!confirmed) return
+        } catch {
+            showDialog(
+                "Conferma non disponibile",
+                "Non è stato possibile aprire lo sblocco del telefono. Imposta un PIN o un'impronta e riprova.",
+            )
+            return
+        }
+        const { username, password } = await SecureAuthService.getCredentials()
+        if (!password) {
+            showDialog(
+                "Password",
+                "Nessuna password salvata su questo telefono.",
+            )
+            return
+        }
+        showDialog(
+            "Le tue credenziali Axios",
+            undefined,
+            [{ text: "Chiudi", style: "cancel" }],
+            [
+                { label: "Codice utente", value: username },
+                { label: "Password", value: password },
+            ],
+        )
+    }
 
     const refreshLogs = async () => {
         setLogAutoSend(await ErrorReporter.getAutoSend())
@@ -2105,6 +2143,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         Account
                     </>,
                     <>
+                        {canConfirmDeviceOwner && (
+                            <ActionButton
+                                label="Mostra la password di Axios"
+                                icon="eye"
+                                variant="secondary"
+                                theme={theme}
+                                onPress={showPassword}
+                                style={{ marginBottom: 10 }}
+                            />
+                        )}
                         <TouchableOpacity
                             style={styles.logoutButton}
                             onPress={onLogout}

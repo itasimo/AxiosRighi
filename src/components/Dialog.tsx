@@ -11,7 +11,9 @@ import {
     Text,
     View,
 } from "react-native"
+import { setStringAsync } from "expo-clipboard"
 import { getColors, type ThemeMode } from "../constants/colors"
+import { AppIcon } from "./AppIcon"
 import { ModalOverlay } from "./ModalOverlay"
 import { PressableScale } from "./ui"
 
@@ -20,11 +22,17 @@ export interface DialogButton {
     style?: "default" | "cancel" | "destructive"
     onPress?: () => void
 }
+/** Valore in sola lettura con il tasto per copiarlo. */
+export interface DialogField {
+    label: string
+    value: string
+}
 interface DialogMessage {
     id: number
     title: string
     message?: string
     buttons: DialogButton[]
+    fields: DialogField[]
 }
 
 // Fuori dal componente: il messaggio resta anche passando dall'app al login.
@@ -38,9 +46,10 @@ export function showDialog(
     title: string,
     message?: string,
     buttons: DialogButton[] = [{ text: "OK" }],
+    fields: DialogField[] = [],
 ) {
     Keyboard.dismiss()
-    queue = [...queue, { id: nextId++, title, message, buttons }]
+    queue = [...queue, { id: nextId++, title, message, buttons, fields }]
     notify()
 }
 
@@ -50,6 +59,61 @@ function close(id: number, button?: DialogButton) {
     queue = queue.slice(1)
     notify()
     button?.onPress?.()
+}
+
+const CopyField: React.FC<DialogField & { theme: ThemeMode }> = ({
+    label,
+    value,
+    theme,
+}) => {
+    const colors = getColors(theme)
+    const [copied, setCopied] = useState(false)
+    useEffect(() => {
+        if (!copied) return
+        const timer = setTimeout(() => setCopied(false), 2000)
+        return () => clearTimeout(timer)
+    }, [copied])
+    return (
+        <View style={styles.field}>
+            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                {label}
+            </Text>
+            <View
+                style={[
+                    styles.fieldBox,
+                    {
+                        backgroundColor: colors.cardAlt,
+                        borderColor: colors.border,
+                    },
+                ]}
+            >
+                <Text
+                    selectable
+                    style={[styles.fieldValue, { color: colors.textPrimary }]}
+                >
+                    {value}
+                </Text>
+                <Pressable
+                    onPress={() => {
+                        setStringAsync(value)
+                            .then(() => setCopied(true))
+                            .catch(() => {})
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                        copied ? `${label}: copiato` : `Copia ${label}`
+                    }
+                    style={styles.fieldCopy}
+                >
+                    <AppIcon
+                        name={copied ? "check" : "copy"}
+                        size={18}
+                        color={copied ? colors.success : colors.tint}
+                    />
+                </Pressable>
+            </View>
+        </View>
+    )
 }
 
 export const DialogHost: React.FC<{ theme?: ThemeMode }> = ({
@@ -69,7 +133,7 @@ export const DialogHost: React.FC<{ theme?: ThemeMode }> = ({
     // Montata solo quando serve: cosi' sta sopra le finestre gia' aperte.
     if (!current) return null
     const colors = getColors(theme)
-    const { id, title, message, buttons } = current
+    const { id, title, message, buttons, fields } = current
     const dismiss = () =>
         close(
             id,
@@ -115,6 +179,9 @@ export const DialogHost: React.FC<{ theme?: ThemeMode }> = ({
                             </Text>
                         </ScrollView>
                     )}
+                    {fields.map((field) => (
+                        <CopyField key={field.label} theme={theme} {...field} />
+                    ))}
                     <View style={styles.buttons}>
                         {buttons.map((button) => {
                             const cancel = button.style === "cancel"
@@ -172,6 +239,21 @@ const styles = StyleSheet.create({
     title: { fontSize: 18, fontWeight: "bold" },
     body: { flexGrow: 0, flexShrink: 1, marginTop: 10 },
     message: { fontSize: 14, lineHeight: 21 },
+    field: { marginTop: 14 },
+    fieldLabel: { fontSize: 12, fontWeight: "600", marginBottom: 6 },
+    fieldBox: {
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: 10,
+        borderWidth: 1,
+    },
+    fieldValue: {
+        flex: 1,
+        fontSize: 16,
+        paddingVertical: 12,
+        paddingLeft: 14,
+    },
+    fieldCopy: { paddingVertical: 12, paddingHorizontal: 16 },
     buttons: { flexDirection: "row", gap: 10, marginTop: 20 },
     button: {
         flex: 1,

@@ -145,7 +145,9 @@ export function installWebProxy() {
                 }
                 // Un comando (permesso, risposta...) puo' essere arrivato anche
                 // se la risposta si e' persa: rimandarlo lo farebbe due volte.
-                if (method !== "GET") throw e
+                // Anche il reset, che e' una GET: il secondo annullerebbe la
+                // password appena inviata.
+                if (method !== "GET" || /\/resetPassword\?/i.test(url)) throw e
                 console.warn(
                     "Axios diretto non raggiungibile, provo il proxy:",
                     e,
