@@ -163,7 +163,11 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                             )}
                             {debito && (
                                 <Text style={[styles.meta, styles.debito]}>
-                                    Da recuperare
+                                    {/* Axios non dice sul web se e' gia'
+                                        stata recuperata: solo la modalita'. */}
+                                    {m.recupero
+                                        ? "Recupero: " + m.recupero
+                                        : "Carenza"}
                                 </Text>
                             )}
                         </View>
@@ -213,7 +217,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
         const stats: { label: string; value: string }[] = []
         if (assenze !== null)
             stats.push({ label: "Ore di assenza", value: String(assenze) })
-        stats.push({ label: "Da recuperare", value: String(debiti) })
+        stats.push({ label: "Carenze", value: String(debiti) })
         if (p.crediti !== null)
             stats.push({ label: "Crediti", value: String(p.crediti) })
         return (

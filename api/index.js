@@ -14200,6 +14200,7 @@ async function parsePagella(pagesArray, quadrimestriTokens, webclient) {
         struct.materie.push({
           materia,
           voto,
+          modRecupero,
           debito: isDebito ? debito : null,
           giudizio,
           assenze

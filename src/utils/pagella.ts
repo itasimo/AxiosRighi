@@ -217,7 +217,7 @@ export function pagelleFromWeb(parsed: unknown): Pagella[] {
                 ...grade(m?.voto),
                 assenze: hours(m?.assenze),
                 giudizio: text(m?.giudizio),
-                recupero: "",
+                recupero: text(m?.modRecupero),
                 dettagli: [],
                 carenza: carenza(m?.debito, CARENZA_WEB),
             }),
