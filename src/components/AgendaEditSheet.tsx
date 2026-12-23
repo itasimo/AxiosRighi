@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from "react"
 import {
     KeyboardAvoidingView,
     Modal,
-    Platform,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -486,10 +485,7 @@ export const AgendaEditSheet: React.FC<{
             animationType="slide"
             onRequestClose={onClose}
         >
-            <KeyboardAvoidingView
-                style={styles.backdrop}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-            >
+            <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
                 <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
                 <View style={[styles.sheet, { backgroundColor: colors.card }]}>
                     <View style={styles.header}>

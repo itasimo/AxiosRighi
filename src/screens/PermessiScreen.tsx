@@ -12,7 +12,6 @@ import {
     TextInput,
     Alert,
     KeyboardAvoidingView,
-    Platform,
     Dimensions,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -552,11 +551,11 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 animationType="fade"
                 onRequestClose={() => !sending && setFormOpen(false)}
             >
-                <View style={styles.modalOverlay}>
-                    <KeyboardAvoidingView
-                        behavior={Platform.OS === "ios" ? "padding" : undefined}
-                        style={{ width: "100%", alignItems: "center" }}
-                    >
+                <KeyboardAvoidingView
+                    style={styles.modalKeyboard}
+                    behavior="padding"
+                >
+                    <View style={styles.modalOverlay}>
                         <View
                             style={[
                                 styles.modalCard,
@@ -736,8 +735,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 </TouchableOpacity>
                             </View>
                         </View>
-                    </KeyboardAvoidingView>
-                </View>
+                    </View>
+                </KeyboardAvoidingView>
             </Modal>
         </ScrollView>
     )
@@ -791,14 +790,16 @@ const styles = StyleSheet.create({
         fontSize: 13,
         paddingHorizontal: 20,
     },
+    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
+    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0,0,0,0.85)",
         justifyContent: "center",
         alignItems: "center",
         padding: 16,
     },
     modalCard: {
+        flexShrink: 1,
         width: "100%",
         maxWidth: 420,
         borderRadius: 18,

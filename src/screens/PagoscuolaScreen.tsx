@@ -9,6 +9,7 @@ import {
     TouchableOpacity,
     Modal,
     TextInput,
+    KeyboardAvoidingView,
     ActivityIndicator,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -287,106 +288,116 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     transparent={true}
                     onRequestClose={() => setSelectedPayment(null)}
                 >
-                    <View style={styles.modalOverlay}>
-                        <View
-                            style={[
-                                styles.modalContent,
-                                isDark ? styles.darkCard : styles.lightCard,
-                            ]}
-                        >
-                            <Text
+                    <KeyboardAvoidingView
+                        style={styles.modalKeyboard}
+                        behavior="padding"
+                    >
+                        <View style={styles.modalOverlay}>
+                            <View
                                 style={[
-                                    styles.modalTitle,
-                                    isDark ? styles.textLight : styles.textDark,
+                                    styles.modalContent,
+                                    isDark ? styles.darkCard : styles.lightCard,
                                 ]}
                             >
-                                {selectedPayment.item.descrizione ||
-                                    "Pagamento"}
-                            </Text>
-                            <Text style={styles.modalKind}>
-                                {selectedPayment.kind === "pagamento"
-                                    ? "Pagamento PagoScuola"
-                                    : "Evento liberale"}
-                            </Text>
-                            <ScrollView style={styles.modalBody}>
-                                {detailRows(selectedPayment).map((row) => (
-                                    <View
-                                        key={row.label}
-                                        style={styles.detailRow}
-                                    >
-                                        <Text style={styles.detailLabel}>
-                                            {row.label}
-                                        </Text>
-                                        <Text
-                                            style={[
-                                                styles.detailValue,
-                                                isDark
-                                                    ? styles.textLight
-                                                    : styles.textDark,
-                                            ]}
-                                        >
-                                            {row.value}
-                                        </Text>
-                                    </View>
-                                ))}
-                            </ScrollView>
-                            {canPay && selectedPayment.kind === "pagamento" && (
-                                <TextInput
+                                <Text
                                     style={[
-                                        styles.emailInput,
+                                        styles.modalTitle,
                                         isDark
                                             ? styles.textLight
                                             : styles.textDark,
                                     ]}
-                                    value={email}
-                                    onChangeText={setEmail}
-                                    placeholder="Email per la ricevuta"
-                                    placeholderTextColor="#888"
-                                    keyboardType="email-address"
-                                    autoCapitalize="none"
-                                    autoCorrect={false}
-                                />
-                            )}
-                            {payError && (
-                                <Text style={styles.payError}>{payError}</Text>
-                            )}
-                            {canPay ? (
-                                <TouchableOpacity
-                                    style={styles.payButton}
-                                    onPress={pay}
-                                    disabled={paying}
                                 >
-                                    {paying && (
-                                        <ActivityIndicator
-                                            color="#FFFFFF"
-                                            size="small"
+                                    {selectedPayment.item.descrizione ||
+                                        "Pagamento"}
+                                </Text>
+                                <Text style={styles.modalKind}>
+                                    {selectedPayment.kind === "pagamento"
+                                        ? "Pagamento PagoScuola"
+                                        : "Evento liberale"}
+                                </Text>
+                                <ScrollView style={styles.modalBody}>
+                                    {detailRows(selectedPayment).map((row) => (
+                                        <View
+                                            key={row.label}
+                                            style={styles.detailRow}
+                                        >
+                                            <Text style={styles.detailLabel}>
+                                                {row.label}
+                                            </Text>
+                                            <Text
+                                                style={[
+                                                    styles.detailValue,
+                                                    isDark
+                                                        ? styles.textLight
+                                                        : styles.textDark,
+                                                ]}
+                                            >
+                                                {row.value}
+                                            </Text>
+                                        </View>
+                                    ))}
+                                </ScrollView>
+                                {canPay &&
+                                    selectedPayment.kind === "pagamento" && (
+                                        <TextInput
+                                            style={[
+                                                styles.emailInput,
+                                                isDark
+                                                    ? styles.textLight
+                                                    : styles.textDark,
+                                            ]}
+                                            value={email}
+                                            onChangeText={setEmail}
+                                            placeholder="Email per la ricevuta"
+                                            placeholderTextColor="#888"
+                                            keyboardType="email-address"
+                                            autoCapitalize="none"
+                                            autoCorrect={false}
                                         />
                                     )}
-                                    <Text style={styles.payButtonText}>
-                                        <AppIcon
-                                            name="credit-card"
-                                            size={14}
-                                            color="#FFFFFF"
-                                        />{" "}
-                                        Paga ora
+                                {payError && (
+                                    <Text style={styles.payError}>
+                                        {payError}
+                                    </Text>
+                                )}
+                                {canPay ? (
+                                    <TouchableOpacity
+                                        style={styles.payButton}
+                                        onPress={pay}
+                                        disabled={paying}
+                                    >
+                                        {paying && (
+                                            <ActivityIndicator
+                                                color="#FFFFFF"
+                                                size="small"
+                                            />
+                                        )}
+                                        <Text style={styles.payButtonText}>
+                                            <AppIcon
+                                                name="credit-card"
+                                                size={14}
+                                                color="#FFFFFF"
+                                            />{" "}
+                                            Paga ora
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <Text style={styles.noPayText}>
+                                        Nessun collegamento di pagamento
+                                        disponibile.
+                                    </Text>
+                                )}
+                                <TouchableOpacity
+                                    style={styles.closeButton}
+                                    onPress={() => setSelectedPayment(null)}
+                                >
+                                    <Text style={styles.closeButtonText}>
+                                        Chiudi
                                     </Text>
                                 </TouchableOpacity>
-                            ) : (
-                                <Text style={styles.noPayText}>
-                                    Nessun collegamento di pagamento
-                                    disponibile.
-                                </Text>
-                            )}
-                            <TouchableOpacity
-                                style={styles.closeButton}
-                                onPress={() => setSelectedPayment(null)}
-                            >
-                                <Text style={styles.closeButtonText}>
-                                    Chiudi
-                                </Text>
-                            </TouchableOpacity>
+                            </View>
                         </View>
-                    </View>
+                    </KeyboardAvoidingView>
                 </Modal>
             )}
         </>
@@ -428,9 +439,10 @@ const styles = StyleSheet.create({
         marginHorizontal: 20,
         fontStyle: "italic",
     },
+    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
+    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0,0,0,0.85)",
         justifyContent: "center",
         padding: 20,
     },

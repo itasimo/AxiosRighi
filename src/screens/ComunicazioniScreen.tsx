@@ -9,6 +9,7 @@ import {
     ActivityIndicator,
     Alert,
     TextInput,
+    KeyboardAvoidingView,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
@@ -402,178 +403,196 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 transparent={true}
                 onRequestClose={() => setSelectedItem(null)}
             >
-                <View style={styles.modalOverlay}>
-                    <View
-                        style={[
-                            styles.modalContent,
-                            isDark ? styles.darkCard : styles.lightCard,
-                        ]}
-                    >
-                        <Text style={styles.modalSubject}>
-                            {selectedItem?.autore}
-                        </Text>
-                        <Text
+                <KeyboardAvoidingView
+                    style={styles.modalKeyboard}
+                    behavior="padding"
+                >
+                    <View style={styles.modalOverlay}>
+                        <View
                             style={[
-                                styles.modalTitle,
-                                isDark ? styles.textLight : styles.textDark,
+                                styles.modalContent,
+                                isDark ? styles.darkCard : styles.lightCard,
                             ]}
                         >
-                            {selectedItem?.titolo}
-                        </Text>
-                        <Text style={styles.modalDate}>
-                            {selectedItem?.data}
-                        </Text>
-
-                        <ScrollView style={styles.modalBodyScroll}>
-                            <LinkifiedText
-                                text={selectedItem?.testo}
+                            <Text style={styles.modalSubject}>
+                                {selectedItem?.autore}
+                            </Text>
+                            <Text
                                 style={[
-                                    styles.modalBodyText,
+                                    styles.modalTitle,
                                     isDark ? styles.textLight : styles.textDark,
                                 ]}
-                                linkColor={isDark ? "#38BDF8" : "#0284C7"}
-                            />
-                            {!!tipoRisposta && (
-                                <View style={styles.replyBox}>
-                                    <Text
-                                        style={[
-                                            styles.replyTitle,
-                                            isDark
-                                                ? styles.textLight
-                                                : styles.textDark,
-                                        ]}
-                                    >
-                                        {daRispondere(selectedItem)
-                                            ? "La scuola chiede una risposta"
-                                            : "Hai già risposto"}
-                                    </Text>
-                                    {conScelta &&
-                                        selectedItem.risposta.opzioniRisposta.map(
-                                            (opzione: string, i: number) => (
-                                                <TouchableOpacity
-                                                    key={i}
-                                                    disabled={!puoRispondere}
-                                                    onPress={() => setScelta(i)}
-                                                    accessibilityRole="radio"
-                                                    accessibilityState={{
-                                                        selected: scelta === i,
-                                                    }}
-                                                    style={[
-                                                        styles.replyOption,
-                                                        scelta === i &&
-                                                            styles.replyOptionOn,
-                                                    ]}
-                                                >
-                                                    <Text
-                                                        style={
-                                                            scelta === i
-                                                                ? styles.closeButtonText
-                                                                : isDark
-                                                                  ? styles.textLight
-                                                                  : styles.textDark
-                                                        }
-                                                    >
-                                                        {opzione}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            ),
-                                        )}
-                                    {conTesto && (
-                                        <TextInput
+                            >
+                                {selectedItem?.titolo}
+                            </Text>
+                            <Text style={styles.modalDate}>
+                                {selectedItem?.data}
+                            </Text>
+
+                            <ScrollView style={styles.modalBodyScroll}>
+                                <LinkifiedText
+                                    text={selectedItem?.testo}
+                                    style={[
+                                        styles.modalBodyText,
+                                        isDark
+                                            ? styles.textLight
+                                            : styles.textDark,
+                                    ]}
+                                    linkColor={isDark ? "#38BDF8" : "#0284C7"}
+                                />
+                                {!!tipoRisposta && (
+                                    <View style={styles.replyBox}>
+                                        <Text
                                             style={[
-                                                styles.replyInput,
+                                                styles.replyTitle,
                                                 isDark
                                                     ? styles.textLight
                                                     : styles.textDark,
                                             ]}
-                                            value={testoRisposta}
-                                            onChangeText={setTestoRisposta}
-                                            editable={puoRispondere}
-                                            placeholder="Scrivi la risposta"
-                                            placeholderTextColor="#888"
-                                            multiline
-                                        />
-                                    )}
-                                    {puoRispondere && (
-                                        <>
-                                            {selectedItem.pin == "1" && (
-                                                <TextInput
-                                                    style={[
-                                                        styles.replyInput,
-                                                        isDark
-                                                            ? styles.textLight
-                                                            : styles.textDark,
-                                                    ]}
-                                                    value={pin}
-                                                    onChangeText={setPin}
-                                                    placeholder="PIN del registro"
-                                                    placeholderTextColor="#888"
-                                                    keyboardType="number-pad"
-                                                    secureTextEntry
-                                                />
-                                            )}
-                                            <TouchableOpacity
-                                                style={[
-                                                    styles.attachmentButton,
-                                                    !rispostaCompleta && {
-                                                        opacity: 0.4,
-                                                    },
-                                                ]}
-                                                disabled={
-                                                    sending || !rispostaCompleta
-                                                }
-                                                onPress={confermaRisposta}
-                                            >
-                                                <Text
-                                                    style={
-                                                        styles.attachmentText
-                                                    }
-                                                >
-                                                    {sending
-                                                        ? "Invio..."
-                                                        : "Invia risposta"}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        </>
-                                    )}
-                                </View>
-                            )}
-                        </ScrollView>
-
-                        {/* Inline Attachment Viewer Trigger */}
-                        {selectedItem?.allegati &&
-                            selectedItem.allegati.length > 0 &&
-                            selectedItem.allegati.map(
-                                (att: any, aIdx: number) => (
-                                    <TouchableOpacity
-                                        key={aIdx}
-                                        style={styles.attachmentButton}
-                                        onPress={() =>
-                                            openAttachment(att, aIdx)
-                                        }
-                                    >
-                                        <Text style={styles.attachmentText}>
-                                            {openingIdx === aIdx
-                                                ? "Apertura..."
-                                                : "Visualizza"}
+                                        >
+                                            {daRispondere(selectedItem)
+                                                ? "La scuola chiede una risposta"
+                                                : "Hai già risposto"}
                                         </Text>
-                                    </TouchableOpacity>
-                                ),
-                            )}
-                        {attachmentError && (
-                            <Text style={styles.attachmentError}>
-                                {attachmentError}
-                            </Text>
-                        )}
+                                        {conScelta &&
+                                            selectedItem.risposta.opzioniRisposta.map(
+                                                (
+                                                    opzione: string,
+                                                    i: number,
+                                                ) => (
+                                                    <TouchableOpacity
+                                                        key={i}
+                                                        disabled={
+                                                            !puoRispondere
+                                                        }
+                                                        onPress={() =>
+                                                            setScelta(i)
+                                                        }
+                                                        accessibilityRole="radio"
+                                                        accessibilityState={{
+                                                            selected:
+                                                                scelta === i,
+                                                        }}
+                                                        style={[
+                                                            styles.replyOption,
+                                                            scelta === i &&
+                                                                styles.replyOptionOn,
+                                                        ]}
+                                                    >
+                                                        <Text
+                                                            style={
+                                                                scelta === i
+                                                                    ? styles.closeButtonText
+                                                                    : isDark
+                                                                      ? styles.textLight
+                                                                      : styles.textDark
+                                                            }
+                                                        >
+                                                            {opzione}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ),
+                                            )}
+                                        {conTesto && (
+                                            <TextInput
+                                                style={[
+                                                    styles.replyInput,
+                                                    isDark
+                                                        ? styles.textLight
+                                                        : styles.textDark,
+                                                ]}
+                                                value={testoRisposta}
+                                                onChangeText={setTestoRisposta}
+                                                editable={puoRispondere}
+                                                placeholder="Scrivi la risposta"
+                                                placeholderTextColor="#888"
+                                                multiline
+                                            />
+                                        )}
+                                        {puoRispondere && (
+                                            <>
+                                                {selectedItem.pin == "1" && (
+                                                    <TextInput
+                                                        style={[
+                                                            styles.replyInput,
+                                                            isDark
+                                                                ? styles.textLight
+                                                                : styles.textDark,
+                                                        ]}
+                                                        value={pin}
+                                                        onChangeText={setPin}
+                                                        placeholder="PIN del registro"
+                                                        placeholderTextColor="#888"
+                                                        keyboardType="number-pad"
+                                                        secureTextEntry
+                                                    />
+                                                )}
+                                                <TouchableOpacity
+                                                    style={[
+                                                        styles.attachmentButton,
+                                                        !rispostaCompleta && {
+                                                            opacity: 0.4,
+                                                        },
+                                                    ]}
+                                                    disabled={
+                                                        sending ||
+                                                        !rispostaCompleta
+                                                    }
+                                                    onPress={confermaRisposta}
+                                                >
+                                                    <Text
+                                                        style={
+                                                            styles.attachmentText
+                                                        }
+                                                    >
+                                                        {sending
+                                                            ? "Invio..."
+                                                            : "Invia risposta"}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </>
+                                        )}
+                                    </View>
+                                )}
+                            </ScrollView>
 
-                        <TouchableOpacity
-                            style={styles.closeButton}
-                            onPress={() => setSelectedItem(null)}
-                        >
-                            <Text style={styles.closeButtonText}>Chiudi</Text>
-                        </TouchableOpacity>
+                            {/* Inline Attachment Viewer Trigger */}
+                            {selectedItem?.allegati &&
+                                selectedItem.allegati.length > 0 &&
+                                selectedItem.allegati.map(
+                                    (att: any, aIdx: number) => (
+                                        <TouchableOpacity
+                                            key={aIdx}
+                                            style={styles.attachmentButton}
+                                            onPress={() =>
+                                                openAttachment(att, aIdx)
+                                            }
+                                        >
+                                            <Text style={styles.attachmentText}>
+                                                {openingIdx === aIdx
+                                                    ? "Apertura..."
+                                                    : "Visualizza"}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ),
+                                )}
+                            {attachmentError && (
+                                <Text style={styles.attachmentError}>
+                                    {attachmentError}
+                                </Text>
+                            )}
+
+                            <TouchableOpacity
+                                style={styles.closeButton}
+                                onPress={() => setSelectedItem(null)}
+                            >
+                                <Text style={styles.closeButtonText}>
+                                    Chiudi
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         </View>
     )
@@ -597,9 +616,10 @@ const styles = StyleSheet.create({
     darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
     lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
     loadMoreText: { color: "#38BDF8", fontWeight: "bold" },
+    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
+    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0,0,0,0.85)",
         justifyContent: "center",
         padding: 20,
     },
