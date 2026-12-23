@@ -53,16 +53,17 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [unreadKeys, setUnreadKeys] = useState<Set<string>>(new Set())
 
     // Risposta alla circolare aperta.
-    const [scelta, setScelta] = useState<number | null>(null)
+    const [scelta, setScelta] = useState<string | null>(null)
     const [testoRisposta, setTestoRisposta] = useState("")
     const [pin, setPin] = useState("")
     const [sending, setSending] = useState(false)
 
     const isDark = theme === "dark"
 
-    const tipoRisposta: number = selectedItem?.risposta?.tipoRisposta ?? 0
-    const conScelta = tipoRisposta === 1 || tipoRisposta === 3
-    const conTesto = tipoRisposta === 2 || tipoRisposta === 3
+    // "Scelta", "Testo" o "Scelta e testo"
+    const tipoRisposta: string = selectedItem?.risposta?.tipoRisposta ?? ""
+    const conScelta = tipoRisposta.startsWith("Scelta")
+    const conTesto = /testo/i.test(tipoRisposta)
     const puoRispondere =
         !!tipoRisposta &&
         !SchoolYear.isPast() &&
@@ -77,7 +78,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         setSending(true)
         try {
             await ApiService.rispondiComunicazione(item, {
-                scelta: conScelta ? scelta : null,
+                scelta: conScelta ? (scelta ?? undefined) : undefined,
                 testo: conTesto ? testoRisposta : undefined,
             })
             toast.success("Risposta inviata alla scuola")
@@ -96,14 +97,13 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             Alert.alert("PIN errato", "Inserisci il PIN del registro.")
             return
         }
-        const opzione =
-            conScelta && scelta !== null
-                ? selectedItem.risposta.opzioniRisposta[scelta - 1]
-                : null
         Alert.alert(
             "Inviare la risposta?",
             [
-                [opzione, conTesto ? testoRisposta.trim() : null]
+                [
+                    conScelta ? scelta : null,
+                    conTesto ? testoRisposta.trim() : null,
+                ]
                     .filter(Boolean)
                     .join("\n"),
                 selectedItem?.modificabile
@@ -449,22 +449,22 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     key={i}
                                                     disabled={!puoRispondere}
                                                     onPress={() =>
-                                                        setScelta(i + 1)
+                                                        setScelta(opzione)
                                                     }
                                                     accessibilityRole="radio"
                                                     accessibilityState={{
                                                         selected:
-                                                            scelta === i + 1,
+                                                            scelta === opzione,
                                                     }}
                                                     style={[
                                                         styles.replyOption,
-                                                        scelta === i + 1 &&
+                                                        scelta === opzione &&
                                                             styles.replyOptionOn,
                                                     ]}
                                                 >
                                                     <Text
                                                         style={
-                                                            scelta === i + 1
+                                                            scelta === opzione
                                                                 ? styles.closeButtonText
                                                                 : isDark
                                                                   ? styles.textLight

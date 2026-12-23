@@ -52,22 +52,17 @@ export function parseGrade(value: unknown): {
     return invalid
 }
 
-/**
- * Numeric score of a grade: the value decided by Axios when it sends one
- * (`valore`, mobile only), otherwise the text of the grade.
- */
+/** Numeric score of a grade: `valore` from the library, else its text. */
 export function gradeScore(v: any): { score: number; isValid: boolean } {
-    if (typeof v?.valore === "number" && v.valore > 0) {
+    if (typeof v?.valore === "number") {
         return { score: v.valore, isValid: true }
     }
     return parseGrade(v?.voto)
 }
 
-/** Label of the period of a grade, as key (null when Axios does not say). */
-const periodKey = (v: any): string | null => {
-    const key = v?.idFrazione ?? v?.quadrimestre
-    return key ? String(key) : null
-}
+/** Period of a grade (null when Axios does not say). */
+const periodKey = (v: any): string | null =>
+    v?.quadrimestre ? String(v.quadrimestre) : null
 
 export interface GradePeriod {
     key: string
@@ -81,9 +76,9 @@ const dayValue = (date: unknown): number => {
 
 /**
  * Periods that have grades, oldest first. The official app averages one
- * period at a time. `periodi`: names from ApiService.getPeriodi().
+ * period at a time.
  */
-export function gradePeriods(voti: any[], periodi: any[] = []): GradePeriod[] {
+export function gradePeriods(voti: any[]): GradePeriod[] {
     const latest = new Map<string, number>()
     for (const v of voti) {
         const key = periodKey(v)
@@ -92,11 +87,8 @@ export function gradePeriods(voti: any[], periodi: any[] = []): GradePeriod[] {
     }
     return [...latest.entries()]
         .sort((a, b) => a[1] - b[1])
-        .map(([key], i) => {
-            const raw =
-                periodi.find((p) => String(p?.id) === key)?.nome ??
-                (/\D/.test(key) ? key : "Periodo " + (i + 1))
-            const nome = String(raw)
+        .map(([key]) => {
+            const nome = key
                 .replace(/\(.*\)/, "")
                 .trim()
                 .toLowerCase()
@@ -139,7 +131,9 @@ export function isGradeEligibleForMedia(v: any): boolean {
     ) {
         return false
     }
-    if (gradeWeight(v) === 0 || v?.valore === 0) return false
+    // Decided by the library when Axios sends the weights (mobile).
+    if (typeof v?.faMedia === "boolean") return v.faMedia
+    if (gradeWeight(v) === 0) return false
     return gradeScore(v).isValid
 }
 

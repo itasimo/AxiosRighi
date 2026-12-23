@@ -663,21 +663,14 @@ export const ApiService = {
         )
     },
 
-    /** Risposta a una circolare: opzione (da 1) e/o testo, secondo il tipo. */
+    /** Risposta a una circolare: la libreria controlla che sia valida. */
     async rispondiComunicazione(
         item: any,
-        risposta: { scelta?: number | null; testo?: string },
+        risposta: { scelta?: string; testo?: string },
     ): Promise<void> {
         Logger.log("action", "risposta circolare", { id: item?.id })
         await tracked("rispondi circolare", () =>
-            callOnce((api) =>
-                api.rispondiComunicazione({
-                    id: item?.id,
-                    idAlunno: item?.idAlunno,
-                    scelta: risposta.scelta ?? undefined,
-                    risposta: risposta.testo?.trim() || undefined,
-                }),
-            ),
+            callOnce((api) => api.rispondiComunicazione(item, risposta)),
         )
     },
 
@@ -1021,15 +1014,13 @@ export const ApiService = {
         )
     },
 
-    /** Periodi dell'anno e motivi di giustificazione della scuola. */
-    async getStrutturali(): Promise<{
-        periodi: { id: string; nome: string }[]
-        motiviGiustifica: { id: string; nome: string }[]
-    }> {
-        return cached("strutturali", (api) => api.get("strutturali"))
+    /** Motivi di giustificazione decisi dalla scuola. */
+    async getMotivi(): Promise<{ id: string; motivo: string }[]> {
+        const data = await cached("motivi", (api) => api.get("motivi"))
+        return Array.isArray(data) ? data : []
     },
 
-    // motivo: id di getStrutturali().motiviGiustifica, "" = non indicato.
+    // motivo: id di getMotivi(), "" = non indicato.
     async giustificaAssenza(
         id: string | number,
         motivo: string,

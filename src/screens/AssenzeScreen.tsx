@@ -55,7 +55,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [selected, setSelected] = useState<any | null>(null)
     // Id del motivo: null = ancora da scegliere, "" = non specificato.
     const [motivo, setMotivo] = useState<string | null>(null)
-    const [motivi, setMotivi] = useState<{ id: string; nome: string }[]>([])
+    const [motivi, setMotivi] = useState<{ id: string; motivo: string }[]>([])
     const [submitting, setSubmitting] = useState(false)
     const [regole, setRegole] = useState<SchoolRules | null>(null)
     const colors = getColors(theme)
@@ -77,15 +77,8 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         ApiService.getRegole()
             .then(setRegole)
             .catch(() => {})
-        ApiService.getStrutturali()
-            .then((s) =>
-                setMotivi(
-                    (s?.motiviGiustifica ?? []).map((m) => ({
-                        id: String(m.id),
-                        nome: String(m.nome).replace(/\s+/g, " ").trim(),
-                    })),
-                ),
-            )
+        ApiService.getMotivi()
+            .then(setMotivi)
             .catch(() => {})
     }, [loadData])
 
@@ -425,7 +418,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                         >
                             {[
                                 ...(regole?.motivo === "facoltativo"
-                                    ? [{ id: "", nome: "Non specificato" }]
+                                    ? [{ id: "", motivo: "Non specificato" }]
                                     : []),
                                 ...motivi,
                             ].map((m) => {
@@ -451,7 +444,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                 },
                                             ]}
                                         >
-                                            {m.nome}
+                                            {m.motivo}
                                         </Text>
                                     </TouchableOpacity>
                                 )

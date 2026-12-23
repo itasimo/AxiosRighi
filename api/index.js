@@ -12818,6 +12818,22 @@ function toLatin1(value) {
   return value;
 }
 
+// src/utils/valoreVoto.js
+function numero(testo) {
+  const pulito = String(testo ?? "").trim().replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(pulito) ? Number(pulito) : null;
+}
+function valoreVoto(voto, votoValore) {
+  const valore = numero(votoValore);
+  if (valore)
+    return valore;
+  const [, base, segno] = /^(.*?)([+-]?)$/.exec(String(voto ?? "").trim()) ?? [];
+  const intero = numero(base);
+  if (intero === null)
+    return null;
+  return intero + (segno === "+" ? 0.25 : segno === "-" ? -0.25 : 0);
+}
+
 // src/AxiosClient.js
 function checkResponse(json) {
   const code = json?.errorcode;
@@ -14071,6 +14087,7 @@ function parseVoti(jsonData) {
   const result = [];
   for (const [quadrimestre, dataTable] of Object.entries(jsonData)) {
     for (const item of dataTable.data) {
+      const voto = [...item.voto.matchAll(/>([^<\s]+)</g)].pop()?.[1] ?? null;
       result.push({
         // Grade identifier - unique across all grades for a student
         id: item.id,
@@ -14084,7 +14101,10 @@ function parseVoti(jsonData) {
         // Grade value - remove HTML markup (e.g., "<span class='label'>8</span>" => "8")
         // The WEB API wraps grades in HTML for styling; we extract just the numeric/text value
         // Se voto è vuoto, matchAll non trova nulla e pop() restituisce undefined, quindi usiamo ?. per sicurezza
-        voto: [...item.voto.matchAll(/>([^<\s]+)</g)].pop()?.[1] ?? null,
+        voto,
+        valore: valoreVoto(voto),
+        faMedia: null,
+        // Non disponibile nell'API WEB, che non indica il peso
         // Grade weight/significance - not available in WEB API (only in mobile API)
         // Marked as null to maintain compatibility with mobile parser output
         peso: null,
@@ -16015,9 +16035,11 @@ function parseCompiti2(rawData) {
 function parseComunicazioni2(rawData, alunnoID) {
   const tipoNum = ["1", "2", "3", "4", "5"];
   const tipoStr2 = ["Scuola/Famiglia", "Avviso", "Modulistica", "Circolare", "Comunicazione"];
+  const tipiRisposta = { 1: "Scelta", 2: "Testo", 3: "Scelta e testo" };
   const result = [];
   for (const item of rawData) {
     const allegatiCircolare = [];
+    const opzioni = item.opzioni ? item.opzioni.split("|").map((opzione) => opzione.trim()) : [];
     for (const allegato of item.allegati ?? []) {
       allegatiCircolare.push({
         nome: allegato.sourceName,
@@ -16044,11 +16066,11 @@ function parseComunicazioni2(rawData, alunnoID) {
       allegati: allegatiCircolare,
       risposta: {
         prevedeRisposta: !["", "0"].includes(String(item.tipo_risposta ?? "")),
-        tipoRisposta: Number(item.tipo_risposta) || 0,
-        // 0 nessuna, 1 scelta, 2 testo libero, 3 scelta e testo
-        opzioniRisposta: (item.opzioni ?? "").split("|").filter((opzione) => opzione.trim()),
-        scelta: Number(item.risposta) || null,
-        // Posizione dell'opzione scelta, da 1
+        tipoRisposta: tipiRisposta[item.tipo_risposta] ?? null,
+        // null se non è prevista
+        opzioniRisposta: opzioni,
+        scelta: opzioni[Number(item.risposta) - 1] ?? null,
+        // Axios manda la posizione, da 1
         isRisposta: !!Number(item.risposta) || !!item.risposta_testo,
         rispostaTesto: item.risposta_testo || null
       },
@@ -16243,24 +16265,25 @@ function parsePermessi2(rawData) {
   return result;
 }
 
-// src/parsing/parseStrutturali.js
-function parseStrutturali(rawData) {
-  const dati = (Array.isArray(rawData) ? rawData[0] : rawData) ?? {};
-  return {
-    periodi: (dati.frazioniTemporali ?? []).flatMap(
-      (plesso) => (plesso.frazioni ?? []).map((frazione) => ({
-        id: frazione.idFrazione,
-        idPlesso: plesso.idPlesso,
-        nome: frazione.descFrazione,
-        inizio: frazione.dataInizio,
-        fine: frazione.dataFine
-      }))
-    ),
-    motiviGiustifica: (dati.motiviAssenza ?? []).map((motivo) => ({
-      id: motivo.id,
-      nome: motivo.desc
+// src/parsing/parsePeriodi.js
+function parsePeriodi(rawData) {
+  return (rawData?.frazioniTemporali ?? []).flatMap(
+    (plesso) => (plesso.frazioni ?? []).map((frazione) => ({
+      id: frazione.idFrazione,
+      idPlesso: plesso.idPlesso,
+      quadrimestre: frazione.descFrazione,
+      inizio: frazione.dataInizio,
+      fine: frazione.dataFine
     }))
-  };
+  );
+}
+
+// src/parsing/parseMotivi.js
+function parseMotivi(rawData) {
+  return (rawData?.motiviAssenza ?? []).map((motivo) => ({
+    id: motivo.id,
+    motivo: motivo.desc.replace(/\s+/g, " ").trim()
+  }));
 }
 
 // src/parsing/parseStudente.js
@@ -16371,17 +16394,16 @@ function parseVerifiche2(rawData) {
 }
 
 // src/parsing/parseVoti.js
-function parseValore(votoValore) {
-  if (votoValore == null || votoValore === "")
-    return null;
-  const valore = Number(String(votoValore).replace(",", "."));
-  return Number.isNaN(valore) ? null : valore;
+function faMedia(item) {
+  const valore = item.votoValore ?? item.voto;
+  return valoreVoto(valore) > 0 && valoreVoto(item.peso) > 0;
 }
-function parseVoti2(rawData) {
+function parseVoti2(rawData, periodi = []) {
   const result = [];
   const tipoVotoLettere = ["T", "S", "G", "O", "P", "A"];
   const tipoVotoDesc = ["Tutti", "Scritto", "Grafico", "Orale", "Pratico", "Unico"];
   for (const quadrimestre of rawData) {
+    const nome = periodi.find((p) => String(p.id) === String(quadrimestre.idFrazione))?.quadrimestre ?? null;
     for (const item of quadrimestre.voti ?? []) {
       result.push({
         id: item.idVoto,
@@ -16389,10 +16411,10 @@ function parseVoti2(rawData) {
         tipo: convertLookup(item.tipo, tipoVotoLettere, tipoVotoDesc),
         // Converte la lettera in un tipo di voto leggibile
         voto: item.voto,
-        valore: parseValore(item.votoValore),
-        // Valore numerico deciso da Axios: 0 = non fa media
-        idFrazione: quadrimestre.idFrazione ?? null,
-        // Periodo: nomi e date in get("strutturali")
+        valore: valoreVoto(item.voto, item.votoValore),
+        // null se il voto non è numerico (es. "+")
+        faMedia: faMedia(item),
+        quadrimestre: nome,
         peso: item.peso,
         data: item.data,
         commento: item.commento,
@@ -16439,6 +16461,8 @@ var package_default = {
 
 // src/AxiosAPI.js
 var AxiosAPI = class {
+  #strutturali = null;
+  // { sessione, richiesta } di GET_STRUCTURAL
   constructor() {
     this.apiVersion = package_default.version;
     this.client = new AxiosClient();
@@ -16621,7 +16645,8 @@ var AxiosAPI = class {
    * - permessi (Mobile)
    * - studente (Mobile)
    * - studenti (Mobile): tutti gli studenti dell'account
-   * - strutturali (Mobile): periodi dell'anno e motivi di giustificazione della scuola
+   * - periodi (Mobile): quadrimestri con le date
+   * - motivi (Mobile): motivi di giustificazione della scuola
    * 
    * Azioni disponibili solo in WEB:
    * - anagrafico (WEB)
@@ -16712,9 +16737,13 @@ var AxiosAPI = class {
         action: "GET_STUDENTI",
         parser: (lista) => lista.map(parseStudente)
       },
-      strutturali: {
-        action: "GET_STRUCTURAL",
-        parser: parseStrutturali
+      periodi: {
+        strutturali: true,
+        parser: parsePeriodi
+      },
+      motivi: {
+        strutturali: true,
+        parser: parseMotivi
       }
     };
     const normalizedAction = azione.toLowerCase().replace(/\s/g, "");
@@ -16722,6 +16751,10 @@ var AxiosAPI = class {
     if (!config) {
       throw new Error("Azione non supportata");
     }
+    if (config.strutturali) {
+      return config.parser(await this.#getStrutturali(studentSessionData));
+    }
+    const strutturali = normalizedAction === "voti" ? this.#getStrutturali(studentSessionData).catch(() => null) : null;
     const tutti = normalizedAction === "studenti";
     const risposta = await this.client.get(
       config.action,
@@ -16730,12 +16763,12 @@ var AxiosAPI = class {
       tutti ? {} : this.#datiAlunno()
     );
     const rawData = tutti ? risposta : this.#soloAlunno(risposta);
-    if (normalizedAction === "strutturali") {
-      return config.parser(rawData);
-    }
     const blocchi = Array.isArray(rawData) ? rawData : [];
     if (config.customParse) {
       return config.parser(blocchi[0]?.comunicazioni ?? [], blocchi[0]?.idAlunno);
+    }
+    if (strutturali) {
+      return config.parser(blocchi, parsePeriodi(await strutturali));
     }
     if (!config.path) {
       return config.parser(blocchi);
@@ -16789,23 +16822,42 @@ var AxiosAPI = class {
   }
   /**
    * Risponde a una comunicazione
-   * @param {Object} data - Dati della risposta
-   * @param {String|Number} data.id - ID della comunicazione (accettato anche `comunicazioneId`)
-   * @param {String|Number} data.idAlunno - ID dell'alunno (accettato anche `alunnoId`)
-   * @param {Number} [data.scelta] - Posizione dell'opzione scelta, a partire da 1 (`tipoRisposta` 1 e 3)
-   * @param {String} [data.risposta] - Testo della risposta (`tipoRisposta` 2 e 3)
+   * @param {Object} comunicazione - Comunicazione restituita da `get("comunicazioni")`
+   * @param {Object} risposta - Risposta, secondo `comunicazione.risposta.tipoRisposta` ("Scelta", "Testo" o "Scelta e testo")
+   * @param {String} [risposta.scelta] - Una delle `comunicazione.risposta.opzioniRisposta`
+   * @param {String} [risposta.testo] - Testo libero
    * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
    * @returns {Object} Risposta dal server
+   *
+   * @description
+   * Se `comunicazione.pin` è "1" la scuola vuole che l'utente confermi con il PIN del registro
+   * (`api.pin.RE`): il controllo spetta a chi usa la libreria, Axios non lo riceve.
+   *
+   * @example
+   * await api.rispondiComunicazione(comunicazione, { scelta: "Sì" });
    */
-  async rispondiComunicazione(data, codiceFiscale = null, usersession = null) {
-    const richiesta = this.#idComunicazione(data);
-    if (data.scelta != null && data.scelta !== "")
-      richiesta.scelta = String(data.scelta);
-    if (data.risposta != null && data.risposta !== "")
-      richiesta.risposta = String(data.risposta);
-    if (!richiesta.scelta && !richiesta.risposta) {
-      throw new Error("Risposta vuota: indicare `scelta` o `risposta`.");
+  async rispondiComunicazione(comunicazione, { scelta, testo } = {}, codiceFiscale = null, usersession = null) {
+    const richiesta = this.#idComunicazione(comunicazione);
+    const { tipoRisposta, opzioniRisposta = [], isRisposta } = comunicazione.risposta ?? {};
+    if (!tipoRisposta) {
+      throw new Error("Questa comunicazione non prevede una risposta.");
+    }
+    if (isRisposta && !comunicazione.modificabile) {
+      throw new Error("Risposta gi\xE0 inviata: non \xE8 pi\xF9 modificabile.");
+    }
+    if (tipoRisposta.startsWith("Scelta")) {
+      const posizione = opzioniRisposta.indexOf(String(scelta ?? "").trim());
+      if (posizione === -1) {
+        throw new Error(`Scelta non valida: "${scelta}" (opzioni: ${opzioniRisposta.join(", ")})`);
+      }
+      richiesta.scelta = String(posizione + 1);
+    }
+    if (/testo/i.test(tipoRisposta)) {
+      if (!String(testo ?? "").trim()) {
+        throw new Error("Questa comunicazione richiede una risposta scritta (`testo`).");
+      }
+      richiesta.risposta = String(testo).trim();
     }
     return this.#comando(
       "APP_PROCESS_QUEUE",
@@ -16892,14 +16944,14 @@ var AxiosAPI = class {
   /**
    * Giustifica un'assenza
    * @param {String|Number} id - ID dell'assenza da giustificare (campo `id` restituito da `get("assenze")`)
-   * @param {String} motivo - `id` di uno dei `motiviGiustifica` di `get("strutturali")`, oppure un nome dell'elenco sotto (maiuscole/minuscole ignorate). `""` per non indicarlo, se la scuola lo permette
+   * @param {String} motivo - `id` di uno dei `get("motivi")`, oppure un nome dell'elenco sotto (maiuscole/minuscole ignorate). `""` per non indicarlo, se la scuola lo permette
    * @param {String} codiceFiscale - Codice fiscale opzionale (usa quello memorizzato se non fornito)
    * @param {String} usersession - Usersession opzionale (usa quella memorizzata se non fornita)
    * @param {String} tipo - Tipo dell'evento: il campo `tipo` di `get("assenze")` ("Assenza", "Ritardo", "Uscita anticipata", "Rientri") o la lettera di Axios (A, R, U, E). Default "A"
    * @returns {String} Risposta di Axios (`"OK"` se la giustificazione è stata accodata)
    *
    * @description
-   * I motivi e i loro ID sono decisi dalla scuola: per averli aggiornati usare `get("strutturali")`.
+   * I motivi e i loro ID sono decisi dalla scuola: per averli aggiornati usare `get("motivi")`.
    * Nomi riconosciuti: "Covid19", "Motivi familiari", "Visita medica", "Motivi di salute",
    * "Ricovero ospedaliero", "Motivi personali", "Motivi sportivi", "Mezzi di trasporto", "Altro".
    *
@@ -17043,6 +17095,17 @@ var AxiosAPI = class {
       throw new Error("Comunicazione non valida: servono `id` e `idAlunno`.");
     }
     return { comunicazioneId: String(comunicazioneId), alunnoId: String(alunnoId) };
+  }
+  /** Dati della scuola uguali per tutta la sessione: chiesti ad Axios una volta sola */
+  async #getStrutturali(studentSessionData) {
+    const sessione = studentSessionData.SessionGuid;
+    if (this.#strutturali?.sessione !== sessione) {
+      const richiesta = this.client.get("GET_STRUCTURAL", studentSessionData, "FAM");
+      this.#strutturali = { sessione, richiesta };
+      richiesta.catch(() => this.#strutturali = null);
+    }
+    const dati = await this.#strutturali.richiesta;
+    return Array.isArray(dati) ? dati[0] : dati;
   }
   #datiAlunno() {
     return this.alunnoId ? { alunnoId: this.alunnoId } : {};

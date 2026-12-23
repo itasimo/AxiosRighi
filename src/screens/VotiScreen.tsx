@@ -30,9 +30,6 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }) => {
     const { width: windowWidth } = useWindowDimensions()
     const [anno, setVoti] = useState<any[]>(() => ApiService.peek("voti") ?? [])
-    const [periodi, setPeriodi] = useState<any[]>(
-        () => ApiService.peek("strutturali")?.periodi ?? [],
-    )
     // Periodo scelto: undefined = quello in corso, null = tutto l'anno.
     const [scelta, setScelta] = useState<string | null | undefined>(undefined)
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
@@ -61,13 +58,10 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     useEffect(() => {
         loadData()
-        ApiService.getStrutturali()
-            .then((s) => setPeriodi(s?.periodi ?? []))
-            .catch(() => {})
     }, [])
 
     // Come l'app ufficiale, le medie riguardano un periodo alla volta.
-    const periods = gradePeriods(anno, periodi)
+    const periods = gradePeriods(anno)
     const periodo =
         scelta === undefined
             ? (periods[periods.length - 1]?.key ?? null)
