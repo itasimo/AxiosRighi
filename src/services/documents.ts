@@ -5,6 +5,7 @@
 // aprono direttamente, dopo averli rinnovati se sono scaduti.
 import { Linking, Platform } from "react-native"
 import { ApiService } from "./apiService"
+import { openLinkAfterWait } from "./openLink"
 import { isExpired, needsWebSession } from "../utils/documentLinks"
 
 const MIME_TYPES: Record<string, string> = {
@@ -108,7 +109,8 @@ export async function clearDocuments() {
 /** Apre un link restituito da Axios. */
 export async function openDocument(link: string, name = "") {
     let url = link
-    if (isExpired(url)) url = await ApiService.renewFileLink(url)
+    const expired = isExpired(url)
+    if (expired) url = await ApiService.renewFileLink(url)
     if (needsWebSession(url)) return downloadAndOpen(async () => url)
 
     const queryName = /[?&]filename=([^&]+)/i.exec(url)
@@ -125,7 +127,8 @@ export async function openDocument(link: string, name = "") {
             console.warn("Nessuna app per", type, "- apro il browser:", e)
         }
     }
-    await Linking.openURL(url)
+    if (expired) await openLinkAfterWait(url, "Documento pronto")
+    else await Linking.openURL(url)
 }
 
 /** PDF della pagella: link di Axios se c'e', altrimenti stampa dal portale. */

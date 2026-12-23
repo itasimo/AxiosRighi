@@ -7,10 +7,10 @@ import {
     ScrollView,
     Linking,
     TouchableOpacity,
-    Alert,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { setStringAsync } from "expo-clipboard"
+import { toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
@@ -50,15 +50,15 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const handleCopy = async (label: string, text: any) => {
         const value = String(text ?? "").trim()
         if (!value) {
-            Alert.alert("Errore", `Nessun valore da copiare per ${label}.`)
+            toast.error(`Nessun valore da copiare per ${label}.`)
             return
         }
         try {
             await setStringAsync(value)
-            Alert.alert("Copiato", `${label} copiato negli appunti.`)
+            toast.success(`${label} copiato negli appunti`)
         } catch (e) {
             console.warn("Copy failed:", e)
-            Alert.alert("Errore", `Impossibile copiare ${label}.`)
+            toast.error(`Impossibile copiare ${label}.`)
         }
     }
 

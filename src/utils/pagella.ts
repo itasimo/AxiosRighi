@@ -17,6 +17,8 @@ export interface PagellaMateria {
     dettagli: { label: string; voto: string }[]
     /** Scheda carenza: solo le voci compilate. */
     carenza: { label: string; testo: string }[]
+    /** Assente nelle pagelle web e in quelle salvate da versioni precedenti. */
+    obiettivi?: { descrizione: string; livello: string }[]
 }
 
 export interface Pagella {
@@ -30,6 +32,8 @@ export interface Pagella {
     crediti: number | null
     giudizio: string
     materie: PagellaMateria[]
+    /** Significato dei livelli degli obiettivi, se la scuola li usa. */
+    livelli?: { nome: string; definizione: string }[]
     url: string | null
     /** null = non noto (portale web). */
     letta: boolean | null
@@ -173,19 +177,27 @@ export function pagelleFromMobile(raw: unknown): Pagella[] {
         const showAssenze =
             q?.flagAssenzeVisibili === undefined ||
             str(q.flagAssenzeVisibili).toLowerCase() === "on"
-        const materie = list(q?.materie).map(
-            (m): PagellaMateria => ({
-                nome: str(m?.descMat),
-                ...grade(m?.mediaVoti),
-                assenze: showAssenze ? hours(m?.assenze) : null,
-                giudizio: text(m?.giudizio),
-                recupero: text(m?.tipoRecupero),
-                dettagli: list(m?.detail)
-                    .map((d) => ({ label: str(d?.label), voto: str(d?.voto) }))
-                    .filter((d) => d.voto),
-                carenza: carenza(m?.schedaCarenza, CARENZA_MOBILE),
-            }),
-        )
+        const materie = list(q?.materie).map((m): PagellaMateria => ({
+            nome: str(m?.descMat),
+            ...grade(m?.mediaVoti),
+            // tipoMat 4: l'app ufficiale non mostra le assenze.
+            assenze:
+                showAssenze && str(m?.tipoMat) !== "4"
+                    ? hours(m?.assenze)
+                    : null,
+            giudizio: text(m?.giudizio),
+            recupero: text(m?.tipoRecupero),
+            dettagli: list(m?.detail)
+                .map((d) => ({ label: str(d?.label), voto: str(d?.voto) }))
+                .filter((d) => d.voto),
+            carenza: carenza(m?.schedaCarenza, CARENZA_MOBILE),
+            obiettivi: list(m?.obiettivi)
+                .map((o) => ({
+                    descrizione: text(o?.descrizione),
+                    livello: text(o?.livelloDescrizione),
+                }))
+                .filter((o) => o.descrizione || o.livello),
+        }))
         const url = str(q?.URL)
         return {
             ...base,
@@ -195,6 +207,12 @@ export function pagelleFromMobile(raw: unknown): Pagella[] {
             crediti: credits(q?.crediti),
             giudizio: text(q?.giudizio),
             materie,
+            livelli: list(q?.livelli)
+                .map((l) => ({
+                    nome: text(l?.descrizione),
+                    definizione: text(l?.definizione),
+                }))
+                .filter((l) => l.nome && l.definizione),
             url: /^https?:\/\//i.test(url) ? url : null,
         }
     })
@@ -211,17 +229,15 @@ export function pagelleFromWeb(parsed: unknown): Pagella[] {
             ref: null,
         }
         // Sul web "visibile" non e' indicato: ci sono materie = pubblicata.
-        const materie = list(q?.materie).map(
-            (m): PagellaMateria => ({
-                nome: str(m?.materia),
-                ...grade(m?.voto),
-                assenze: hours(m?.assenze),
-                giudizio: text(m?.giudizio),
-                recupero: text(m?.modRecupero),
-                dettagli: [],
-                carenza: carenza(m?.debito, CARENZA_WEB),
-            }),
-        )
+        const materie = list(q?.materie).map((m): PagellaMateria => ({
+            nome: str(m?.materia),
+            ...grade(m?.voto),
+            assenze: hours(m?.assenze),
+            giudizio: text(m?.giudizio),
+            recupero: text(m?.modRecupero),
+            dettagli: [],
+            carenza: carenza(m?.debito, CARENZA_WEB),
+        }))
         if (materie.length === 0) {
             return {
                 ...base,

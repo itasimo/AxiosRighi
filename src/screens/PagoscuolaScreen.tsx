@@ -9,12 +9,13 @@ import {
     TouchableOpacity,
     Modal,
     TextInput,
-    KeyboardAvoidingView,
     ActivityIndicator,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
+import { openLinkAfterWait } from "../services/openLink"
 import { UniversalCard } from "../components/UniversalCard"
+import { ModalOverlay } from "../components/ModalOverlay"
 
 export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
@@ -52,8 +53,9 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         setPayError(null)
         setPaying(true)
         try {
-            await Linking.openURL(
+            await openLinkAfterWait(
                 await ApiService.getLinkPagamento(item.pagamento, email.trim()),
+                "Pagamento pronto",
             )
         } catch (e) {
             console.warn("pagamento:", e)
@@ -288,116 +290,106 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     transparent={true}
                     onRequestClose={() => setSelectedPayment(null)}
                 >
-                    <KeyboardAvoidingView
-                        style={styles.modalKeyboard}
-                        behavior="padding"
-                    >
-                        <View style={styles.modalOverlay}>
-                            <View
+                    <ModalOverlay>
+                        <View
+                            style={[
+                                styles.modalContent,
+                                isDark ? styles.darkCard : styles.lightCard,
+                            ]}
+                        >
+                            <Text
                                 style={[
-                                    styles.modalContent,
-                                    isDark ? styles.darkCard : styles.lightCard,
+                                    styles.modalTitle,
+                                    isDark ? styles.textLight : styles.textDark,
                                 ]}
                             >
-                                <Text
-                                    style={[
-                                        styles.modalTitle,
-                                        isDark
-                                            ? styles.textLight
-                                            : styles.textDark,
-                                    ]}
-                                >
-                                    {selectedPayment.item.descrizione ||
-                                        "Pagamento"}
-                                </Text>
-                                <Text style={styles.modalKind}>
-                                    {selectedPayment.kind === "pagamento"
-                                        ? "Pagamento PagoScuola"
-                                        : "Evento liberale"}
-                                </Text>
-                                <ScrollView style={styles.modalBody}>
-                                    {detailRows(selectedPayment).map((row) => (
-                                        <View
-                                            key={row.label}
-                                            style={styles.detailRow}
-                                        >
-                                            <Text style={styles.detailLabel}>
-                                                {row.label}
-                                            </Text>
-                                            <Text
-                                                style={[
-                                                    styles.detailValue,
-                                                    isDark
-                                                        ? styles.textLight
-                                                        : styles.textDark,
-                                                ]}
-                                            >
-                                                {row.value}
-                                            </Text>
-                                        </View>
-                                    ))}
-                                </ScrollView>
-                                {canPay &&
-                                    selectedPayment.kind === "pagamento" && (
-                                        <TextInput
+                                {selectedPayment.item.descrizione ||
+                                    "Pagamento"}
+                            </Text>
+                            <Text style={styles.modalKind}>
+                                {selectedPayment.kind === "pagamento"
+                                    ? "Pagamento PagoScuola"
+                                    : "Evento liberale"}
+                            </Text>
+                            <ScrollView style={styles.modalBody}>
+                                {detailRows(selectedPayment).map((row) => (
+                                    <View
+                                        key={row.label}
+                                        style={styles.detailRow}
+                                    >
+                                        <Text style={styles.detailLabel}>
+                                            {row.label}
+                                        </Text>
+                                        <Text
                                             style={[
-                                                styles.emailInput,
+                                                styles.detailValue,
                                                 isDark
                                                     ? styles.textLight
                                                     : styles.textDark,
                                             ]}
-                                            value={email}
-                                            onChangeText={setEmail}
-                                            placeholder="Email per la ricevuta"
-                                            placeholderTextColor="#888"
-                                            keyboardType="email-address"
-                                            autoCapitalize="none"
-                                            autoCorrect={false}
+                                        >
+                                            {row.value}
+                                        </Text>
+                                    </View>
+                                ))}
+                            </ScrollView>
+                            {canPay && selectedPayment.kind === "pagamento" && (
+                                <TextInput
+                                    style={[
+                                        styles.emailInput,
+                                        isDark
+                                            ? styles.textLight
+                                            : styles.textDark,
+                                    ]}
+                                    value={email}
+                                    onChangeText={setEmail}
+                                    placeholder="Email per la ricevuta"
+                                    placeholderTextColor="#888"
+                                    keyboardType="email-address"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                />
+                            )}
+                            {payError && (
+                                <Text style={styles.payError}>{payError}</Text>
+                            )}
+                            {canPay ? (
+                                <TouchableOpacity
+                                    style={styles.payButton}
+                                    onPress={pay}
+                                    disabled={paying}
+                                >
+                                    {paying && (
+                                        <ActivityIndicator
+                                            color="#FFFFFF"
+                                            size="small"
                                         />
                                     )}
-                                {payError && (
-                                    <Text style={styles.payError}>
-                                        {payError}
-                                    </Text>
-                                )}
-                                {canPay ? (
-                                    <TouchableOpacity
-                                        style={styles.payButton}
-                                        onPress={pay}
-                                        disabled={paying}
-                                    >
-                                        {paying && (
-                                            <ActivityIndicator
-                                                color="#FFFFFF"
-                                                size="small"
-                                            />
-                                        )}
-                                        <Text style={styles.payButtonText}>
-                                            <AppIcon
-                                                name="credit-card"
-                                                size={14}
-                                                color="#FFFFFF"
-                                            />{" "}
-                                            Paga ora
-                                        </Text>
-                                    </TouchableOpacity>
-                                ) : (
-                                    <Text style={styles.noPayText}>
-                                        Nessun collegamento di pagamento
-                                        disponibile.
-                                    </Text>
-                                )}
-                                <TouchableOpacity
-                                    style={styles.closeButton}
-                                    onPress={() => setSelectedPayment(null)}
-                                >
-                                    <Text style={styles.closeButtonText}>
-                                        Chiudi
+                                    <Text style={styles.payButtonText}>
+                                        <AppIcon
+                                            name="credit-card"
+                                            size={14}
+                                            color="#FFFFFF"
+                                        />{" "}
+                                        Paga ora
                                     </Text>
                                 </TouchableOpacity>
-                            </View>
+                            ) : (
+                                <Text style={styles.noPayText}>
+                                    Nessun collegamento di pagamento
+                                    disponibile.
+                                </Text>
+                            )}
+                            <TouchableOpacity
+                                style={styles.closeButton}
+                                onPress={() => setSelectedPayment(null)}
+                            >
+                                <Text style={styles.closeButtonText}>
+                                    Chiudi
+                                </Text>
+                            </TouchableOpacity>
                         </View>
-                    </KeyboardAvoidingView>
+                    </ModalOverlay>
                 </Modal>
             )}
         </>
@@ -438,13 +430,6 @@ const styles = StyleSheet.create({
         marginTop: 24,
         marginHorizontal: 20,
         fontStyle: "italic",
-    },
-    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
-    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
-    modalOverlay: {
-        flex: 1,
-        justifyContent: "center",
-        padding: 20,
     },
     modalContent: {
         borderRadius: 16,

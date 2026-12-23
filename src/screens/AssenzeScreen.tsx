@@ -7,7 +7,6 @@ import {
     TouchableOpacity,
     ActivityIndicator,
     Modal,
-    Alert,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { SkeletonList, toast } from "../components/ui"
@@ -167,7 +166,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 ),
             )
             setSelected(null)
-            Alert.alert("Fatto", "Giustificazione inviata correttamente.")
+            toast.success("Giustificazione inviata alla scuola")
         } catch (e: any) {
             // The error dialog (with the log) opens from ApiService; the toast
             // covers network errors, which don't produce a report.

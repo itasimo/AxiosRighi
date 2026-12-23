@@ -1,7 +1,7 @@
 // Thin bar shown while the app is showing saved data because the registro
 // could not be reached. It disappears on the next successful request.
 import React, { useEffect, useRef, useState } from "react"
-import { Animated, StyleSheet, Text } from "react-native"
+import { Animated, StyleSheet, Text, View } from "react-native"
 import { DataCache, type ConnectionStatus } from "../services/cache"
 import { getColors, type ThemeMode } from "../constants/colors"
 import { AppIcon } from "./AppIcon"
@@ -44,10 +44,8 @@ export const OfflineBanner: React.FC<{ theme?: ThemeMode }> = ({
             pointerEvents="none"
             accessibilityLiveRegion="polite"
             style={[
-                styles.bar,
+                styles.clip,
                 {
-                    backgroundColor: colors.warning + "26",
-                    borderColor: colors.warning,
                     maxHeight: height.interpolate({
                         inputRange: [0, 1],
                         outputRange: [0, 40],
@@ -56,21 +54,33 @@ export const OfflineBanner: React.FC<{ theme?: ThemeMode }> = ({
                 },
             ]}
         >
-            <AppIcon name="wifi" size={13} color={colors.warning} />
-            <Text style={[styles.text, { color: colors.textPrimary }]}>
-                Offline · dati salvati {formatSavedAt(status.savedAt)}
-            </Text>
+            <View
+                style={[
+                    styles.bar,
+                    {
+                        backgroundColor: colors.warning + "26",
+                        borderColor: colors.warning,
+                    },
+                ]}
+            >
+                <AppIcon name="wifi" size={13} color={colors.warning} />
+                <Text style={[styles.text, { color: colors.textPrimary }]}>
+                    Offline · dati salvati {formatSavedAt(status.savedAt)}
+                </Text>
+            </View>
         </Animated.View>
     )
 }
 
 const styles = StyleSheet.create({
+    // Niente padding o bordi qui: resterebbero anche con altezza massima 0 e
+    // spingerebbero la barra delle sezioni sotto i tasti di Android.
+    clip: { overflow: "hidden" },
     bar: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        overflow: "hidden",
         borderBottomWidth: 1,
         paddingVertical: 6,
     },

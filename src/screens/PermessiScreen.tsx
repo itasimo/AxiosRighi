@@ -10,17 +10,18 @@ import {
     ActivityIndicator,
     Modal,
     TextInput,
-    Alert,
-    KeyboardAvoidingView,
     Dimensions,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
+import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
+import { ModalOverlay } from "../components/ModalOverlay"
 import { getColors, ThemeMode } from "../constants/colors"
 import { calcoloIndicator } from "../utils/flags"
 import type { SchoolRules } from "../utils/schoolRules"
 import { SchoolYear } from "../services/schoolYear"
+import { isValidTime, maskTime } from "../utils/time"
 
 interface PermessiData {
     richiesteDaAutorizzare: any[]
@@ -155,7 +156,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         setEditId(String(item.id))
         setTipo(tipi?.find((t) => t === item?.tipo) ?? null)
         setDataPermesso(item?.data?.[0] ?? todayIT())
-        setOrario(item?.orario === "00:00" ? "" : (item?.orario ?? ""))
+        setOrario(item?.orario === "00:00" ? "" : maskTime(item?.orario ?? ""))
         setOre(item?.ora && item.ora !== "0" ? String(item.ora) : "")
         setMotivo(item?.motivo ?? "")
         setFormOpen(true)
@@ -169,14 +170,14 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         done: string,
         run: (id: string) => Promise<unknown>,
     ) =>
-        Alert.alert(
+        showDialog(
             title,
             `${item?.tipo || "Permesso"} - ${dateLabel(item)}\n${buildDettaglio(item)}`,
             [
                 { text: "Annulla", style: "cancel" },
                 {
                     text: action,
-                    style: "destructive",
+                    style: action === "Elimina" ? "destructive" : "default",
                     onPress: async () => {
                         setBusyId(String(item.id))
                         try {
@@ -252,8 +253,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             return "La data inserita non è valida."
         }
         if (!isAssenza(tipo)) {
-            if (!/^\d{1,2}:\d{2}$/.test(orario.trim())) {
-                return "Inserisci l'orario nel formato hh:mm."
+            if (!isValidTime(orario)) {
+                return "Inserisci un orario valido, da 00:00 a 23:59."
             }
             if (ore.trim() && !/^([1-9]|1\d)$/.test(ore.trim())) {
                 return "L'ora di lezione deve essere un numero intero (es. 5 per la quinta ora)."
@@ -268,15 +269,15 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const confirmSend = () => {
         const problem = validateForm()
         if (problem) {
-            Alert.alert("Controlla i campi", problem)
+            showDialog("Controlla i campi", problem)
             return
         }
-        Alert.alert(
+        showDialog(
             editId ? "Salvare le modifiche?" : "Inviare la richiesta?",
             "La richiesta verrà inviata alla scuola. Puoi modificarla o eliminarla finché non viene autorizzata.",
             [
                 { text: "Annulla", style: "cancel" },
-                { text: "Invia", style: "destructive", onPress: sendRequest },
+                { text: editId ? "Salva" : "Invia", onPress: sendRequest },
             ],
         )
     }
@@ -358,7 +359,6 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         return parts.join(sep)
     }
     const formatDate = (text: string) => maskDigits(text, [2, 2, 4], "/")
-    const formatTime = (text: string) => maskDigits(text, [2, 2], ":")
 
     const renderField = (
         label: string,
@@ -551,192 +551,181 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 animationType="fade"
                 onRequestClose={() => !sending && setFormOpen(false)}
             >
-                <KeyboardAvoidingView
-                    style={styles.modalKeyboard}
-                    behavior="padding"
-                >
-                    <View style={styles.modalOverlay}>
-                        <View
+                <ModalOverlay>
+                    <View
+                        style={[
+                            styles.modalCard,
+                            {
+                                backgroundColor: colors.card,
+                                borderColor: colors.border,
+                                maxHeight: MODAL_MAX_HEIGHT,
+                            },
+                        ]}
+                    >
+                        <Text
                             style={[
-                                styles.modalCard,
-                                {
-                                    backgroundColor: colors.card,
-                                    borderColor: colors.border,
-                                    maxHeight: MODAL_MAX_HEIGHT,
-                                },
+                                styles.modalTitle,
+                                { color: colors.textPrimary },
                             ]}
+                        >
+                            {editId ? "Modifica richiesta" : "Nuova richiesta"}
+                        </Text>
+
+                        <ScrollView
+                            style={styles.modalScroll}
+                            contentContainerStyle={styles.modalScrollContent}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
                         >
                             <Text
                                 style={[
-                                    styles.modalTitle,
-                                    { color: colors.textPrimary },
+                                    styles.fieldLabel,
+                                    { color: colors.textSecondary },
                                 ]}
                             >
-                                {editId
-                                    ? "Modifica richiesta"
-                                    : "Nuova richiesta"}
+                                Tipo
                             </Text>
-
-                            <ScrollView
-                                style={styles.modalScroll}
-                                contentContainerStyle={
-                                    styles.modalScrollContent
-                                }
-                                keyboardShouldPersistTaps="handled"
-                                showsVerticalScrollIndicator={false}
-                            >
-                                <Text
-                                    style={[
-                                        styles.fieldLabel,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    Tipo
-                                </Text>
-                                <View style={styles.tipoRow}>
-                                    {(tipi ?? []).map((t) => {
-                                        const active = tipo === t
-                                        return (
-                                            <TouchableOpacity
-                                                key={t}
-                                                activeOpacity={0.8}
-                                                onPress={() => setTipo(t)}
+                            <View style={styles.tipoRow}>
+                                {(tipi ?? []).map((t) => {
+                                    const active = tipo === t
+                                    return (
+                                        <TouchableOpacity
+                                            key={t}
+                                            activeOpacity={0.8}
+                                            onPress={() => setTipo(t)}
+                                            style={[
+                                                styles.tipoBtn,
+                                                {
+                                                    backgroundColor: active
+                                                        ? colors.accent
+                                                        : colors.cardAlt,
+                                                    borderColor: active
+                                                        ? colors.accent
+                                                        : colors.border,
+                                                },
+                                            ]}
+                                        >
+                                            <Text
                                                 style={[
-                                                    styles.tipoBtn,
+                                                    styles.tipoText,
                                                     {
-                                                        backgroundColor: active
-                                                            ? colors.accent
-                                                            : colors.cardAlt,
-                                                        borderColor: active
-                                                            ? colors.accent
-                                                            : colors.border,
+                                                        color: active
+                                                            ? "#FFFFFF"
+                                                            : colors.textSecondary,
                                                     },
                                                 ]}
                                             >
-                                                <Text
-                                                    style={[
-                                                        styles.tipoText,
-                                                        {
-                                                            color: active
-                                                                ? "#FFFFFF"
-                                                                : colors.textSecondary,
-                                                        },
-                                                    ]}
-                                                >
-                                                    {t}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        )
-                                    })}
-                                </View>
+                                                {t}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )
+                                })}
+                            </View>
 
-                                {renderField(
-                                    "Data (gg/mm/aaaa)",
-                                    dataPermesso,
-                                    (v) => setDataPermesso(formatDate(v)),
-                                    "gg/mm/aaaa",
+                            {renderField(
+                                "Data (gg/mm/aaaa)",
+                                dataPermesso,
+                                (v) => setDataPermesso(formatDate(v)),
+                                "gg/mm/aaaa",
+                                "number-pad",
+                                10,
+                            )}
+
+                            {!isAssenza(tipo) &&
+                                renderField(
+                                    "Orario (hh:mm)",
+                                    orario,
+                                    (v) => setOrario(maskTime(v)),
+                                    "08:30",
                                     "number-pad",
-                                    10,
+                                    5,
                                 )}
 
-                                {!isAssenza(tipo) &&
-                                    renderField(
-                                        "Orario (hh:mm)",
-                                        orario,
-                                        (v) => setOrario(formatTime(v)),
-                                        "08:30",
-                                        "number-pad",
-                                        5,
-                                    )}
-
-                                {!isAssenza(tipo) &&
-                                    renderField(
-                                        "Ora di lezione (facoltativa, es. 5 = quinta ora)",
-                                        ore,
-                                        (v) => setOre(v.replace(/\D/g, "")),
-                                        "5",
-                                        "number-pad",
-                                        2,
-                                    )}
-
-                                {renderField(
-                                    "Motivo",
-                                    motivo,
-                                    setMotivo,
-                                    "Es. visita medica",
+                            {!isAssenza(tipo) &&
+                                renderField(
+                                    "Ora di lezione (facoltativa, es. 5 = quinta ora)",
+                                    ore,
+                                    (v) => setOre(v.replace(/\D/g, "")),
+                                    "5",
+                                    "number-pad",
+                                    2,
                                 )}
 
-                                <Text
-                                    style={[
-                                        styles.formNote,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    La richiesta sarà inviata alla scuola. Puoi
-                                    modificarla o eliminarla finché non viene
-                                    autorizzata.
-                                </Text>
-                            </ScrollView>
+                            {renderField(
+                                "Motivo",
+                                motivo,
+                                setMotivo,
+                                "Es. visita medica",
+                            )}
 
-                            <View
+                            <Text
                                 style={[
-                                    styles.modalActions,
-                                    { borderTopColor: colors.border },
+                                    styles.formNote,
+                                    { color: colors.textSecondary },
                                 ]}
                             >
-                                <TouchableOpacity
+                                La richiesta sarà inviata alla scuola. Puoi
+                                modificarla o eliminarla finché non viene
+                                autorizzata.
+                            </Text>
+                        </ScrollView>
+
+                        <View
+                            style={[
+                                styles.modalActions,
+                                { borderTopColor: colors.border },
+                            ]}
+                        >
+                            <TouchableOpacity
+                                style={[
+                                    styles.modalBtn,
+                                    {
+                                        backgroundColor: colors.cardAlt,
+                                        borderColor: colors.border,
+                                    },
+                                ]}
+                                disabled={sending}
+                                onPress={() => setFormOpen(false)}
+                            >
+                                <Text
                                     style={[
-                                        styles.modalBtn,
-                                        {
-                                            backgroundColor: colors.cardAlt,
-                                            borderColor: colors.border,
-                                        },
+                                        styles.modalBtnText,
+                                        { color: colors.textPrimary },
                                     ]}
-                                    disabled={sending}
-                                    onPress={() => setFormOpen(false)}
                                 >
+                                    Annulla
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.modalBtn,
+                                    {
+                                        backgroundColor: colors.accent,
+                                        flex: 1.4,
+                                    },
+                                ]}
+                                disabled={sending}
+                                onPress={confirmSend}
+                            >
+                                {sending ? (
+                                    <ActivityIndicator
+                                        color="#FFFFFF"
+                                        size="small"
+                                    />
+                                ) : (
                                     <Text
                                         style={[
                                             styles.modalBtnText,
-                                            { color: colors.textPrimary },
+                                            { color: "#FFFFFF" },
                                         ]}
                                     >
-                                        Annulla
+                                        {editId ? "Salva" : "Invia richiesta"}
                                     </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[
-                                        styles.modalBtn,
-                                        {
-                                            backgroundColor: colors.accent,
-                                            flex: 1.4,
-                                        },
-                                    ]}
-                                    disabled={sending}
-                                    onPress={confirmSend}
-                                >
-                                    {sending ? (
-                                        <ActivityIndicator
-                                            color="#FFFFFF"
-                                            size="small"
-                                        />
-                                    ) : (
-                                        <Text
-                                            style={[
-                                                styles.modalBtnText,
-                                                { color: "#FFFFFF" },
-                                            ]}
-                                        >
-                                            {editId
-                                                ? "Salva"
-                                                : "Invia richiesta"}
-                                        </Text>
-                                    )}
-                                </TouchableOpacity>
-                            </View>
+                                )}
+                            </TouchableOpacity>
                         </View>
                     </View>
-                </KeyboardAvoidingView>
+                </ModalOverlay>
             </Modal>
         </ScrollView>
     )
@@ -790,16 +779,9 @@ const styles = StyleSheet.create({
         fontSize: 13,
         paddingHorizontal: 20,
     },
-    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
-    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
-    modalOverlay: {
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        padding: 16,
-    },
     modalCard: {
         flexShrink: 1,
+        alignSelf: "center",
         width: "100%",
         maxWidth: 420,
         borderRadius: 18,

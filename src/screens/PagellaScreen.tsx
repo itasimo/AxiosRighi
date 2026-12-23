@@ -33,8 +33,7 @@ const defaultId = (list: Pagella[]): string | null =>
         ?.id ?? null
 
 /** "PRIMO QUADRIMESTRE (09/09/2025 - 25/01/2026)" -> senza le date. */
-const shortPeriod = (name: string) =>
-    name.replace(/\s*\(.*\)\s*$/, "") || name
+const shortPeriod = (name: string) => name.replace(/\s*\(.*\)\s*$/, "") || name
 
 export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
@@ -135,10 +134,12 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const renderMateria = (m: PagellaMateria, idx: number, p: Pagella) => {
         const key = p.id + "|" + idx
+        const obiettivi = m.obiettivi ?? []
         const hasDetails =
             !!m.giudizio ||
             !!m.recupero ||
             m.dettagli.length > 0 ||
+            obiettivi.length > 0 ||
             m.carenza.length > 0
         const debito = !!m.recupero || m.carenza.length > 0
         const isOpen = !!open[key]
@@ -213,6 +214,37 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                         {m.dettagli.map((d, i) =>
                             renderField(d.label || "Voto " + (i + 1), d.voto),
                         )}
+                        {obiettivi.length > 0 && (
+                            <View style={styles.field}>
+                                <Text style={[styles.fieldLabel, secondary]}>
+                                    Obiettivi
+                                </Text>
+                                {obiettivi.map((o, i) => (
+                                    <View key={i} style={styles.goal}>
+                                        {!!o.descrizione && (
+                                            <Text
+                                                style={[
+                                                    styles.fieldText,
+                                                    primary,
+                                                ]}
+                                            >
+                                                {o.descrizione}
+                                            </Text>
+                                        )}
+                                        {!!o.livello && (
+                                            <Text
+                                                style={[
+                                                    styles.goalLevel,
+                                                    { color: colors.accent },
+                                                ]}
+                                            >
+                                                {o.livello}
+                                            </Text>
+                                        )}
+                                    </View>
+                                ))}
+                            </View>
+                        )}
                         {!!m.giudizio && renderField("Giudizio", m.giudizio)}
                         {!!m.recupero && renderField("Recupero", m.recupero)}
                         {m.carenza.map((c) => renderField(c.label, c.testo))}
@@ -271,9 +303,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 "lock",
                 "Non ancora pubblicata",
                 p.visibileDal
-                    ? "La scuola la renderà visibile dal " +
-                          p.visibileDal +
-                          "."
+                    ? "La scuola la renderà visibile dal " + p.visibileDal + "."
                     : "La scuola non ha ancora indicato quando sarà visibile.",
             )
         }
@@ -295,6 +325,16 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 <View style={[card, styles.listCard]}>
                     {p.materie.map((m, i) => renderMateria(m, i, p))}
                 </View>
+                {!!p.livelli?.length && (
+                    <View style={[card, styles.legend]}>
+                        <Text style={[styles.subject, primary]}>
+                            Legenda dei livelli
+                        </Text>
+                        {p.livelli.map((l) =>
+                            renderField(l.nome, l.definizione),
+                        )}
+                    </View>
+                )}
                 <ActionButton
                     theme={theme}
                     icon="download"
@@ -417,6 +457,9 @@ const styles = StyleSheet.create({
     periodText: { fontSize: 13, fontWeight: "600" },
     card: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 16 },
     listCard: { paddingVertical: 4 },
+    legend: { gap: 12 },
+    goal: { marginBottom: 8 },
+    goalLevel: { fontSize: 13, fontWeight: "700", marginTop: 2 },
     message: { alignItems: "center", paddingVertical: 32, gap: 10 },
     messageTitle: { fontSize: 17, fontWeight: "bold", textAlign: "center" },
     messageText: { fontSize: 14, lineHeight: 20, textAlign: "center" },

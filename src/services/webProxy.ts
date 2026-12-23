@@ -122,6 +122,9 @@ export function installWebProxy() {
 
     globalThis.fetch = (async (input: any, init?: any) => {
         const url = typeof input === "string" ? input : String(input?.url ?? "")
+        const method = String(
+            init?.method || input?.method || "GET",
+        ).toUpperCase()
         if (!needsProxy(url)) return original(input, init)
         if (
             Date.now() >= directBrokenUntil &&
@@ -140,6 +143,9 @@ export function installWebProxy() {
                     directFailures = 0
                     directBrokenUntil = Date.now() + DIRECT_RETRY_AFTER_MS
                 }
+                // Un comando (permesso, risposta...) puo' essere arrivato anche
+                // se la risposta si e' persa: rimandarlo lo farebbe due volte.
+                if (method !== "GET") throw e
                 console.warn(
                     "Axios diretto non raggiungibile, provo il proxy:",
                     e,
@@ -147,9 +153,6 @@ export function installWebProxy() {
             }
         }
 
-        const method = String(
-            init?.method || input?.method || "GET",
-        ).toUpperCase()
         const headers = {
             ...headersToObject(input?.headers),
             ...headersToObject(init?.headers),

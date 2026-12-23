@@ -53,6 +53,8 @@ const tags = [
     link("apple-touch-icon", "/icon-512.png", "512x512"),
     link("icon", "/icon-192.png", "192x192"),
     link("icon", "/icon-512.png", "512x512"),
+    // Safari ingrandisce la pagina quando si tocca un campo sotto i 16px.
+    "<style>@supports (-webkit-touch-callout: none) { input, textarea { font-size: 16px !important } }</style>",
 ]
 
 let html = fs.readFileSync(indexPath, "utf8")
@@ -73,6 +75,13 @@ const block =
         .join(NL) +
     NL +
     END
+// La pagina arriva fino ai bordi e l'app conosce i margini della tacca.
+if (!html.includes("viewport-fit=cover")) {
+    html = html.replace(
+        /(<meta name="viewport" content="[^"]*)"/,
+        "$1, viewport-fit=cover" + Q,
+    )
+}
 const closeHead = "</head>"
 if (html.indexOf(closeHead) === -1) {
     console.error("pwa-postbuild: no closing head tag.")
@@ -80,6 +89,21 @@ if (html.indexOf(closeHead) === -1) {
 }
 html = html.replace(closeHead, block + NL + " " + closeHead)
 fs.writeFileSync(indexPath, html)
+
+// iOS prima del 16.4 non conosce i lookbehind nelle regex: ne basta uno e
+// l'intero file non parte. Quello di Expo ha un equivalente senza.
+const jsDir = path.join(dist, "_expo/static/js/web")
+fs.readdirSync(jsDir).forEach(function (f) {
+    if (!f.endsWith(".js")) return
+    const file = path.join(jsDir, f)
+    const code = fs.readFileSync(file, "utf8")
+    const fixed = code.split("/\\r(?!\\n)|(?<!\\r)\\n/g").join("/\\r\\n?|\\n/g")
+    if (/\(\?<[=!]/.test(fixed)) {
+        console.error("pwa-postbuild: lookbehind non supportato in " + f)
+        process.exit(1)
+    }
+    if (fixed !== code) fs.writeFileSync(file, fixed)
+})
 
 const publicDir = path.join(root, "public")
 if (fs.existsSync(publicDir)) {

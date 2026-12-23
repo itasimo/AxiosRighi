@@ -12749,6 +12749,14 @@ function rc4(key, str) {
   return res;
 }
 
+// src/utils/fromWindows1252.js
+var CARATTERI = "\u20AC \u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152 \u017D  \u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153 \u017E\u0178";
+function fromWindows1252(value) {
+  if (typeof value !== "string")
+    return value;
+  return value.replace(/[\u0080-\u009F]/g, (c) => CARATTERI[c.charCodeAt(0) - 128].trim());
+}
+
 // src/configs/axios.json
 var axios_default = {
   rc4key: {
@@ -12774,7 +12782,7 @@ function AxiosDecode(value, jsdec = true) {
     }
   }
   let decoded = rc4(rc4key.new, atob(value));
-  decoded = JSON.parse(decoded);
+  decoded = JSON.parse(decoded, (_, valore) => fromWindows1252(valore));
   return decoded;
 }
 
@@ -16348,8 +16356,7 @@ function opzioniMotivi(studente, strutturali) {
   if (flag(studente, 33) === "0")
     return [];
   const motivi = (strutturali?.motiviAssenza ?? []).map((motivo) => ({
-    testo: motivo.desc.replace(/\u0096/g, "\u2013").replace(/\s+/g, " ").trim(),
-    // \u0096: trattino di Windows
+    testo: motivo.desc.replace(/\s+/g, " ").trim(),
     valore: String(motivo.id)
   }));
   const facoltativo = flag(studente, 33) === "2";
@@ -16511,7 +16518,7 @@ function parseVoti2(rawData, periodi = []) {
 var package_default = {
   name: "registro-elettronico-axios-api",
   author: "itasimo",
-  version: "2.1.0",
+  version: "2.1.1",
   description: "",
   type: "module",
   main: "dist/index.js",
@@ -16833,7 +16840,7 @@ var AxiosAPI = class {
         path: "[0].curriculum"
       },
       pagella: {
-        action: "GET_PAGELLA_MASTER",
+        action: "GET_PAGELLA_MASTER_V3",
         parser: parsePagella2
       },
       studente: {
@@ -16860,11 +16867,12 @@ var AxiosAPI = class {
     }
     const strutturali = ["voti", "permessi"].includes(normalizedAction) ? this.#getStrutturali(studentSessionData).catch(() => null) : null;
     const tutti = normalizedAction === "studenti";
+    const elencoStudenti = config.action === "GET_STUDENTI";
     const risposta = await this.client.get(
       config.action,
       studentSessionData,
       "FAM",
-      tutti ? {} : this.#datiAlunno()
+      elencoStudenti ? { appName: "ALU_APP" } : await this.#datiAlunno(studentSessionData)
     );
     const rawData = tutti ? risposta : this.#soloAlunno(risposta);
     const blocchi = Array.isArray(rawData) ? rawData : [];
@@ -16906,7 +16914,7 @@ var AxiosAPI = class {
       "GET_TIMELINE",
       studentSessionData,
       "FAM",
-      { dataGiorno: data, ...this.#datiAlunno() }
+      { dataGiorno: data, ...await this.#datiAlunno(studentSessionData) }
     );
     return parseTimeline2(this.#soloAlunno(rawData)?.[0] ?? {});
   }
@@ -16962,7 +16970,7 @@ var AxiosAPI = class {
       if (!String(testo ?? "").trim()) {
         throw new Error("Questa comunicazione richiede una risposta scritta (`testo`).");
       }
-      richiesta.risposta = String(testo).trim();
+      richiesta.risposta = String(testo);
     }
     return this.#comando(
       "APP_PROCESS_QUEUE",
@@ -17250,8 +17258,9 @@ var AxiosAPI = class {
       throw error;
     }
   }
-  #datiAlunno() {
-    return this.alunnoId ? { alunnoId: this.alunnoId } : {};
+  /** Studente a cui si riferisce una lettura: come l'app ufficiale, si manda sempre */
+  async #datiAlunno({ CodiceFiscale, SessionGuid }) {
+    return { alunnoId: String(await this.#getIdAlunno(CodiceFiscale, SessionGuid)) };
   }
   /** Tiene solo i blocchi dello studente scelto */
   #soloAlunno(rawData) {
@@ -17270,14 +17279,14 @@ var AxiosAPI = class {
   async #getIdAlunno(codiceFiscale, usersession) {
     if (this.alunnoId)
       return this.alunnoId;
-    if (this.studentInfo?.idAlunno) {
-      return this.studentInfo.idAlunno;
-    }
-    const studente = await this.get("studente", codiceFiscale, usersession);
-    if (studente?.idAlunno) {
-      this.studentInfo = { ...this.studentInfo, idAlunno: studente.idAlunno };
-      return studente.idAlunno;
-    }
+    const { idAlunno } = await this.#unaVolta(
+      `studente@${this.alunnoId}`,
+      { SessionGuid: usersession },
+      () => this.get("studente", codiceFiscale, usersession)
+    );
+    if (usersession === this.usersession)
+      this.studentInfo = { ...this.studentInfo, idAlunno };
+    return idAlunno;
   }
   /**
    * Converte una data "dd/mm/yyyy" in "yyyy-mm-dd", lasciando invariata una data già in ISO

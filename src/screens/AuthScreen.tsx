@@ -6,7 +6,6 @@ import {
     TouchableOpacity,
     StyleSheet,
     ActivityIndicator,
-    Alert,
     KeyboardAvoidingView,
     Linking,
     Platform,
@@ -15,6 +14,7 @@ import {
     SecureAuthService,
     DEFAULT_CODICE_FISCALE,
 } from "../services/secureAuth"
+import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { getColors, ThemeMode } from "../constants/colors"
 
@@ -47,7 +47,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     const handleLogin = async () => {
         if (!username.trim() || !password.trim()) {
-            Alert.alert(
+            showDialog(
                 "Campi obbligatori",
                 "Inserisci Codice Utente e Password.",
             )
@@ -69,7 +69,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )
             onLoginSuccess()
         } catch (error: any) {
-            Alert.alert(
+            showDialog(
                 "Errore di Accesso",
                 error?.message ||
                     "Credenziali non valide o errore di connessione.",

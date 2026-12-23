@@ -7,14 +7,14 @@ import {
     TouchableOpacity,
     Modal,
     ActivityIndicator,
-    Alert,
     TextInput,
-    KeyboardAvoidingView,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
+import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { UniversalCard } from "../components/UniversalCard"
+import { ModalOverlay } from "../components/ModalOverlay"
 import { LinkifiedText } from "../components/LinkifiedText"
 import { documentError, openDocument } from "../services/documents"
 import { SchoolYear } from "../services/schoolYear"
@@ -66,6 +66,12 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const tipoRisposta: string = selectedItem?.risposta?.tipoRisposta ?? ""
     const conScelta = tipoRisposta.startsWith("Scelta")
     const conTesto = /testo/i.test(tipoRisposta)
+    // Senza le voci vuote; l'indice resta quello originale, che serve all'invio.
+    const opzioniRisposta = (
+        (selectedItem?.risposta?.opzioniRisposta ?? []) as string[]
+    )
+        .map((testo, indice) => ({ testo, indice }))
+        .filter(({ testo }) => !!testo?.trim())
     const puoRispondere =
         !!tipoRisposta &&
         !SchoolYear.isPast() &&
@@ -96,10 +102,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const confermaRisposta = () => {
         if (selectedItem?.pin == "1" && !ApiService.pinCorretto(pin)) {
-            Alert.alert("PIN errato", "Inserisci il PIN del registro.")
+            showDialog("PIN errato", "Inserisci il PIN del registro.")
             return
         }
-        Alert.alert(
+        showDialog(
             "Inviare la risposta?",
             [
                 [
@@ -264,7 +270,8 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         setAttachmentError(null)
         const opzioni: string[] = item?.risposta?.opzioniRisposta ?? []
         const gia = opzioni.indexOf(item?.risposta?.scelta)
-        setScelta(gia === -1 ? null : gia)
+        // Axios puo' segnare la voce vuota: vale come nessuna scelta.
+        setScelta(opzioni[gia]?.trim() ? gia : null)
         setTestoRisposta(item?.risposta?.rispostaTesto ?? "")
         setPin("")
         setSelectedItem(item)
@@ -403,97 +410,155 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 transparent={true}
                 onRequestClose={() => setSelectedItem(null)}
             >
-                <KeyboardAvoidingView
-                    style={styles.modalKeyboard}
-                    behavior="padding"
-                >
-                    <View style={styles.modalOverlay}>
-                        <View
+                <ModalOverlay>
+                    <View
+                        style={[
+                            styles.modalContent,
+                            isDark ? styles.darkCard : styles.lightCard,
+                        ]}
+                    >
+                        <Text style={styles.modalSubject}>
+                            {selectedItem?.autore}
+                        </Text>
+                        <Text
                             style={[
-                                styles.modalContent,
-                                isDark ? styles.darkCard : styles.lightCard,
+                                styles.modalTitle,
+                                isDark ? styles.textLight : styles.textDark,
                             ]}
                         >
-                            <Text style={styles.modalSubject}>
-                                {selectedItem?.autore}
-                            </Text>
-                            <Text
+                            {selectedItem?.titolo}
+                        </Text>
+                        <Text style={styles.modalDate}>
+                            {selectedItem?.data}
+                        </Text>
+
+                        <ScrollView
+                            style={styles.modalBodyScroll}
+                            keyboardShouldPersistTaps="handled"
+                        >
+                            <LinkifiedText
+                                text={selectedItem?.testo}
                                 style={[
-                                    styles.modalTitle,
+                                    styles.modalBodyText,
                                     isDark ? styles.textLight : styles.textDark,
                                 ]}
-                            >
-                                {selectedItem?.titolo}
-                            </Text>
-                            <Text style={styles.modalDate}>
-                                {selectedItem?.data}
-                            </Text>
+                                linkColor={isDark ? "#38BDF8" : "#0284C7"}
+                            />
+                        </ScrollView>
 
-                            <ScrollView style={styles.modalBodyScroll}>
-                                <LinkifiedText
-                                    text={selectedItem?.testo}
+                        {/* Fuori dal testo: con le circolari lunghe non si vedeva */}
+                        {!!tipoRisposta && (
+                            <ScrollView
+                                style={styles.replyBox}
+                                keyboardShouldPersistTaps="handled"
+                            >
+                                <Text
                                     style={[
-                                        styles.modalBodyText,
+                                        styles.replyTitle,
                                         isDark
                                             ? styles.textLight
                                             : styles.textDark,
                                     ]}
-                                    linkColor={isDark ? "#38BDF8" : "#0284C7"}
-                                />
-                                {!!tipoRisposta && (
-                                    <View style={styles.replyBox}>
-                                        <Text
-                                            style={[
-                                                styles.replyTitle,
-                                                isDark
-                                                    ? styles.textLight
-                                                    : styles.textDark,
-                                            ]}
-                                        >
-                                            {daRispondere(selectedItem)
-                                                ? "La scuola chiede una risposta"
-                                                : "Hai già risposto"}
-                                        </Text>
-                                        {conScelta &&
-                                            selectedItem.risposta.opzioniRisposta.map(
-                                                (
-                                                    opzione: string,
-                                                    i: number,
-                                                ) => (
+                                >
+                                    {daRispondere(selectedItem)
+                                        ? "La scuola chiede una risposta"
+                                        : "Hai già risposto"}
+                                </Text>
+                                {conScelta && (
+                                    <View
+                                        style={[
+                                            styles.replyList,
+                                            isDark
+                                                ? styles.replyListDark
+                                                : styles.replyListLight,
+                                        ]}
+                                        accessibilityRole="radiogroup"
+                                    >
+                                        {opzioniRisposta.map(
+                                            ({ testo, indice }, riga) => {
+                                                const attiva = scelta === indice
+                                                return (
                                                     <TouchableOpacity
-                                                        key={i}
+                                                        key={indice}
                                                         disabled={
                                                             !puoRispondere
                                                         }
                                                         onPress={() =>
-                                                            setScelta(i)
+                                                            setScelta(indice)
                                                         }
+                                                        activeOpacity={0.7}
                                                         accessibilityRole="radio"
                                                         accessibilityState={{
-                                                            selected:
-                                                                scelta === i,
+                                                            checked: attiva,
+                                                            disabled:
+                                                                !puoRispondere,
                                                         }}
                                                         style={[
-                                                            styles.replyOption,
-                                                            scelta === i &&
-                                                                styles.replyOptionOn,
+                                                            styles.replyRow,
+                                                            riga > 0 &&
+                                                                styles.replyRowBorder,
+                                                            attiva &&
+                                                                styles.replyRowOn,
+                                                            !puoRispondere &&
+                                                                !attiva && {
+                                                                    opacity: 0.4,
+                                                                },
                                                         ]}
                                                     >
-                                                        <Text
-                                                            style={
-                                                                scelta === i
-                                                                    ? styles.closeButtonText
-                                                                    : isDark
-                                                                      ? styles.textLight
-                                                                      : styles.textDark
-                                                            }
+                                                        <View
+                                                            style={[
+                                                                styles.radio,
+                                                                attiva &&
+                                                                    styles.radioOn,
+                                                            ]}
                                                         >
-                                                            {opzione}
+                                                            {attiva && (
+                                                                <View
+                                                                    style={
+                                                                        styles.radioDot
+                                                                    }
+                                                                />
+                                                            )}
+                                                        </View>
+                                                        <Text
+                                                            style={[
+                                                                styles.replyText,
+                                                                isDark
+                                                                    ? styles.textLight
+                                                                    : styles.textDark,
+                                                                attiva && {
+                                                                    fontWeight:
+                                                                        "bold",
+                                                                },
+                                                            ]}
+                                                        >
+                                                            {testo}
                                                         </Text>
                                                     </TouchableOpacity>
-                                                ),
-                                            )}
-                                        {conTesto && (
+                                                )
+                                            },
+                                        )}
+                                    </View>
+                                )}
+                                {conTesto && (
+                                    <TextInput
+                                        style={[
+                                            styles.replyInput,
+                                            isDark
+                                                ? styles.textLight
+                                                : styles.textDark,
+                                        ]}
+                                        value={testoRisposta}
+                                        onChangeText={setTestoRisposta}
+                                        editable={puoRispondere}
+                                        placeholder="Scrivi la risposta"
+                                        placeholderTextColor="#888"
+                                        multiline
+                                    />
+                                )}
+                                {puoRispondere && (
+                                    <>
+                                        {selectedItem.pin == "1" && (
                                             <TextInput
                                                 style={[
                                                     styles.replyInput,
@@ -501,98 +566,71 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                         ? styles.textLight
                                                         : styles.textDark,
                                                 ]}
-                                                value={testoRisposta}
-                                                onChangeText={setTestoRisposta}
-                                                editable={puoRispondere}
-                                                placeholder="Scrivi la risposta"
+                                                value={pin}
+                                                onChangeText={setPin}
+                                                placeholder="PIN del registro"
                                                 placeholderTextColor="#888"
-                                                multiline
+                                                keyboardType="number-pad"
+                                                secureTextEntry
                                             />
                                         )}
-                                        {puoRispondere && (
-                                            <>
-                                                {selectedItem.pin == "1" && (
-                                                    <TextInput
-                                                        style={[
-                                                            styles.replyInput,
-                                                            isDark
-                                                                ? styles.textLight
-                                                                : styles.textDark,
-                                                        ]}
-                                                        value={pin}
-                                                        onChangeText={setPin}
-                                                        placeholder="PIN del registro"
-                                                        placeholderTextColor="#888"
-                                                        keyboardType="number-pad"
-                                                        secureTextEntry
-                                                    />
-                                                )}
-                                                <TouchableOpacity
-                                                    style={[
-                                                        styles.attachmentButton,
-                                                        !rispostaCompleta && {
-                                                            opacity: 0.4,
-                                                        },
-                                                    ]}
-                                                    disabled={
-                                                        sending ||
-                                                        !rispostaCompleta
-                                                    }
-                                                    onPress={confermaRisposta}
-                                                >
-                                                    <Text
-                                                        style={
-                                                            styles.attachmentText
-                                                        }
-                                                    >
-                                                        {sending
-                                                            ? "Invio..."
-                                                            : "Invia risposta"}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            </>
-                                        )}
-                                    </View>
-                                )}
-                            </ScrollView>
-
-                            {/* Inline Attachment Viewer Trigger */}
-                            {selectedItem?.allegati &&
-                                selectedItem.allegati.length > 0 &&
-                                selectedItem.allegati.map(
-                                    (att: any, aIdx: number) => (
                                         <TouchableOpacity
-                                            key={aIdx}
-                                            style={styles.attachmentButton}
-                                            onPress={() =>
-                                                openAttachment(att, aIdx)
+                                            style={[
+                                                styles.attachmentButton,
+                                                !rispostaCompleta && {
+                                                    opacity: 0.4,
+                                                },
+                                            ]}
+                                            disabled={
+                                                sending || !rispostaCompleta
                                             }
+                                            onPress={confermaRisposta}
                                         >
                                             <Text style={styles.attachmentText}>
-                                                {openingIdx === aIdx
-                                                    ? "Apertura..."
-                                                    : "Visualizza"}
+                                                {sending
+                                                    ? "Invio..."
+                                                    : "Invia risposta"}
                                             </Text>
                                         </TouchableOpacity>
-                                    ),
+                                    </>
                                 )}
-                            {attachmentError && (
-                                <Text style={styles.attachmentError}>
-                                    {attachmentError}
-                                </Text>
-                            )}
+                            </ScrollView>
+                        )}
 
-                            <TouchableOpacity
-                                style={styles.closeButton}
-                                onPress={() => setSelectedItem(null)}
-                            >
-                                <Text style={styles.closeButtonText}>
-                                    Chiudi
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
+                        {/* Inline Attachment Viewer Trigger */}
+                        {selectedItem?.allegati &&
+                            selectedItem.allegati.length > 0 &&
+                            selectedItem.allegati.map(
+                                (att: any, aIdx: number) => (
+                                    <TouchableOpacity
+                                        key={aIdx}
+                                        style={styles.attachmentButton}
+                                        onPress={() =>
+                                            openAttachment(att, aIdx)
+                                        }
+                                    >
+                                        <Text style={styles.attachmentText}>
+                                            {openingIdx === aIdx
+                                                ? "Apertura..."
+                                                : "Visualizza"}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ),
+                            )}
+                        {attachmentError && (
+                            <Text style={styles.attachmentError}>
+                                {attachmentError}
+                            </Text>
+                        )}
+
+                        <TouchableOpacity
+                            style={styles.closeButton}
+                            onPress={() => setSelectedItem(null)}
+                        >
+                            <Text style={styles.closeButtonText}>Chiudi</Text>
+                        </TouchableOpacity>
                     </View>
-                </KeyboardAvoidingView>
+                </ModalOverlay>
             </Modal>
         </View>
     )
@@ -616,13 +654,6 @@ const styles = StyleSheet.create({
     darkCard: { backgroundColor: "#121212", borderColor: "#262626" },
     lightCard: { backgroundColor: "#F9FAFB", borderColor: "#E5E7EB" },
     loadMoreText: { color: "#38BDF8", fontWeight: "bold" },
-    // Fuori dall'overlay: il padding della tastiera sostituirebbe il suo.
-    modalKeyboard: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)" },
-    modalOverlay: {
-        flex: 1,
-        justifyContent: "center",
-        padding: 20,
-    },
     modalContent: {
         borderRadius: 16,
         padding: 20,
@@ -637,18 +668,48 @@ const styles = StyleSheet.create({
     },
     modalTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 6 },
     modalDate: { fontSize: 11, color: "#888888", marginBottom: 16 },
-    modalBodyScroll: { marginBottom: 20, flexGrow: 0, flexShrink: 1 },
+    // Se manca spazio si accorcia prima il testo, poi la risposta.
+    modalBodyScroll: { marginBottom: 20, flexGrow: 0, flexShrink: 1000 },
     modalBodyText: { fontSize: 14, lineHeight: 22 },
-    replyBox: { marginTop: 18 },
+    replyBox: { flexGrow: 0, flexShrink: 1 },
     replyTitle: { fontSize: 14, fontWeight: "bold", marginBottom: 8 },
-    replyOption: {
+    replyList: {
         borderWidth: 1,
-        borderColor: "#888",
-        borderRadius: 8,
-        padding: 12,
-        marginBottom: 8,
+        borderRadius: 12,
+        overflow: "hidden",
+        marginBottom: 12,
     },
-    replyOptionOn: { backgroundColor: "#0284C7", borderColor: "#0284C7" },
+    replyListDark: { backgroundColor: "#1C1C1C", borderColor: "#333333" },
+    replyListLight: { backgroundColor: "#FFFFFF", borderColor: "#E5E7EB" },
+    replyRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+    },
+    replyRowBorder: {
+        borderTopWidth: StyleSheet.hairlineWidth,
+        borderTopColor: "#888888",
+    },
+    replyRowOn: { backgroundColor: "rgba(56,189,248,0.12)" },
+    replyText: { flex: 1, fontSize: 14, lineHeight: 20 },
+    radio: {
+        width: 20,
+        height: 20,
+        borderRadius: 10,
+        borderWidth: 2,
+        borderColor: "#888888",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    radioOn: { borderColor: "#38BDF8" },
+    radioDot: {
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: "#38BDF8",
+    },
     replyInput: {
         borderWidth: 1,
         borderColor: "#888",

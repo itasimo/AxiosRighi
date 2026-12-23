@@ -1096,8 +1096,8 @@ export const ApiService = {
                 SessionGuid: api.usersession,
                 VendorToken: api.client.vendorToken,
             }
-            // V3 e' la versione usata dall'app ufficiale (la libreria usa
-            // quella precedente, tenuta come riserva).
+            // Risposta grezza: la libreria non restituisce voti parziali,
+            // recupero e obiettivi. La versione precedente resta come riserva.
             try {
                 const alunnoId =
                     cachedIdAlunno ?? (await api.get("studente"))?.idAlunno

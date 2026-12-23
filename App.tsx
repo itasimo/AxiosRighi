@@ -13,10 +13,10 @@ import {
     ScrollView,
     TurboModuleRegistry,
     AppState,
-    Alert,
 } from "react-native"
 import * as Updates from "expo-updates"
 import { AuthScreen } from "./src/screens/AuthScreen"
+import { DialogHost, showDialog } from "./src/components/Dialog"
 import { HomeScreen } from "./src/screens/HomeScreen"
 import { CompitiScreen } from "./src/screens/CompitiScreen"
 import { VotiScreen } from "./src/screens/VotiScreen"
@@ -107,6 +107,20 @@ function AppInner() {
     // (nessun crash se il modulo nativo non e compilato nell APK).
     const ctxInsets = React.useContext(SafeAreaInsetsContext)
     const insets = ctxInsets ?? { top: 0, right: 0, bottom: 0, left: 0 }
+    // Nei log: spiega le segnalazioni di barre coperte dai tasti di sistema.
+    useEffect(() => {
+        Logger.log("app", "margini di sistema", {
+            sopra: insets.top,
+            sotto: insets.bottom,
+            letti: ctxInsets !== null,
+        })
+    }, [insets.top, insets.bottom])
+    // PWA su iPhone: la pagina passa sotto l'orologio; in basso ci pensa gia'
+    // la barra delle sezioni.
+    const webInsets =
+        Platform.OS === "web"
+            ? { paddingTop: Math.max(insets.top, 10), paddingBottom: 0 }
+            : null
     const [isAuthenticated, setIsAuthenticated] = useState(false)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const [userSettings, setUserSettings] = useState<any>({
@@ -285,7 +299,7 @@ function AppInner() {
                 return
             }
             setIsAuthenticated(false)
-            Alert.alert(
+            showDialog(
                 "Accedi di nuovo",
                 "Il registro non accetta più le credenziali salvate. Se hai cambiato la password, inserisci quella nuova.",
             )
@@ -371,6 +385,7 @@ function AppInner() {
                 style={[
                     styles.safeArea,
                     theme === "light" ? styles.lightBg : styles.darkBg,
+                    webInsets,
                 ]}
             >
                 <StatusBar
@@ -380,6 +395,7 @@ function AppInner() {
                     backgroundColor={theme === "light" ? "#FFFFFF" : "#000000"}
                 />
                 <ErrorReportDialog theme={theme} />
+                <DialogHost theme={theme} />
                 <AuthScreen
                     onLoginSuccess={async () => {
                         setIsAuthenticated(true)
@@ -533,7 +549,11 @@ function AppInner() {
 
     return (
         <SafeAreaView
-            style={[styles.safeArea, isDark ? styles.darkBg : styles.lightBg]}
+            style={[
+                styles.safeArea,
+                isDark ? styles.darkBg : styles.lightBg,
+                webInsets,
+            ]}
         >
             <StatusBar
                 barStyle={isDark ? "light-content" : "dark-content"}
@@ -615,6 +635,7 @@ function AppInner() {
 
             <ToastHost theme={theme} bottomOffset={84} />
             <ErrorReportDialog theme={theme} />
+            <DialogHost theme={theme} />
 
             {/* More Menu Modal with Reordered Altro Categories */}
             <Modal

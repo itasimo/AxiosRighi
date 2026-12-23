@@ -9,7 +9,6 @@ import {
     ScrollView,
     TouchableOpacity,
     Switch,
-    Alert,
     AppState,
     Linking,
     TextInput,
@@ -23,6 +22,7 @@ import {
     CalendarSyncConfig,
     UserSettings,
 } from "../services/storage"
+import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { SchoolYear } from "../services/schoolYear"
 import { ErrorReporter, type ReportMeta } from "../services/diagnostics"
@@ -147,7 +147,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             if (requested) {
                 toast.info("Conferma la posizione del widget sulla Home")
             } else {
-                Alert.alert(
+                showDialog(
                     "Consenti l'aggiunta alla schermata Home",
                     "Android o il launcher non ha accettato la richiesta. Se sul tuo dispositivo è presente l'autorizzazione “Scorciatoie schermata Home” o “Aggiungi alla schermata Home”, abilitala nelle impostazioni dell'app Axios Righi e riprova. In alternativa, aggiungi il widget dalla schermata Home.",
                     [
@@ -160,7 +160,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         "Could not open app settings:",
                                         error,
                                     )
-                                    Alert.alert(
+                                    showDialog(
                                         "Impostazioni non disponibili",
                                         "Apri le impostazioni Android, cerca Axios Righi e abilita l'aggiunta di scorciatoie alla schermata Home.",
                                     )
@@ -372,7 +372,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     }
 
     const handleReset = () => {
-        Alert.alert(
+        showDialog(
             "Ripristina impostazioni",
             "Tutte le personalizzazioni (home, sezioni, colori, navigazione) torneranno ai valori predefiniti.",
             [
@@ -1752,39 +1752,40 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     ),
                 )}
 
-                {/* SINCRONIZZAZIONE CALENDARIO */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="calendar"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Sincronizzazione Calendario
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                {
-                                    color: colors.textSecondary,
-                                    marginBottom: 12,
-                                },
-                            ]}
-                        >
-                            Esporta i compiti scolastici nel calendario nativo
-                            del dispositivo.
-                        </Text>
-                        <ActionButton
-                            theme={theme}
-                            icon="calendar"
-                            label="Sincronizza compiti ora"
-                            loadingLabel="Sincronizzazione..."
-                            loading={syncingCalendar}
-                            onPress={handleSyncCalendar}
-                        />
-                    </>,
-                )}
+                {/* SINCRONIZZAZIONE CALENDARIO (un browser non puo' usarlo) */}
+                {Platform.OS !== "web" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="calendar"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Sincronizzazione Calendario
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginBottom: 12,
+                                    },
+                                ]}
+                            >
+                                Esporta i compiti scolastici nel calendario
+                                nativo del dispositivo.
+                            </Text>
+                            <ActionButton
+                                theme={theme}
+                                icon="calendar"
+                                label="Sincronizza compiti ora"
+                                loadingLabel="Sincronizzazione..."
+                                loading={syncingCalendar}
+                                onPress={handleSyncCalendar}
+                            />
+                        </>,
+                    )}
 
                 {/* STUDENTE (solo account con piu' figli) */}
                 {studenti.length > 1 &&

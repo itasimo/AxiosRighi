@@ -1,6 +1,6 @@
 // Bottom sheet to move, cancel, restore or add compiti and verifiche.
 // Edits are personal: they are saved on the phone and never sent to Axios.
-import React, { useEffect, useMemo, useState } from "react"
+import React, { useContext, useEffect, useMemo, useState } from "react"
 import {
     KeyboardAvoidingView,
     Modal,
@@ -11,6 +11,7 @@ import {
     TextInput,
     View,
 } from "react-native"
+import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 import { getColors, type ThemeMode } from "../constants/colors"
 import {
     AgendaEdits,
@@ -176,6 +177,8 @@ export const AgendaEditSheet: React.FC<{
     subjects: string[]
     theme?: ThemeMode
 }> = ({ target, onClose, subjects, theme = "dark" }) => {
+    // Il pannello arriva al bordo: sotto ci sono i tasti di Android.
+    const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0
     const colors = getColors(theme)
     const visible = target !== null
 
@@ -524,7 +527,9 @@ export const AgendaEditSheet: React.FC<{
                     </View>
                     <ScrollView
                         keyboardShouldPersistTaps="handled"
-                        contentContainerStyle={{ paddingBottom: 24 }}
+                        contentContainerStyle={{
+                            paddingBottom: 24 + bottomInset,
+                        }}
                     >
                         {target?.type === "add" || isAdded ? (
                             <>
