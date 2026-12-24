@@ -59,23 +59,19 @@ const toB64 = (bytes: Uint8Array) => {
 const fromB64 = (b64: string) =>
     Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
 
-async function saveWebPassword(password: string) {
+async function encryptWeb(text: string): Promise<string> {
     const key = await webKey(true)
-    if (!key) return
+    if (!key) throw new Error("chiave non disponibile")
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const data = await crypto.subtle.encrypt(
         { name: "AES-GCM", iv },
         key,
-        new TextEncoder().encode(password),
+        new TextEncoder().encode(text),
     )
-    localStorage.setItem(
-        WEB_PASSWORD,
-        toB64(iv) + "." + toB64(new Uint8Array(data)),
-    )
+    return toB64(iv) + "." + toB64(new Uint8Array(data))
 }
 
-async function readWebPassword(): Promise<string | null> {
-    const stored = localStorage.getItem(WEB_PASSWORD)
+async function decryptWeb(stored: string | null): Promise<string | null> {
     if (!stored) return null
     const [iv, data] = stored.split(".")
     const key = await webKey(false)
@@ -86,6 +82,18 @@ async function readWebPassword(): Promise<string | null> {
         fromB64(data),
     )
     return new TextDecoder().decode(plain)
+}
+
+/** Spazio del browser esaurito: via prima i log, poi si riprova. */
+function saveWeb(key: string, value: string) {
+    try {
+        localStorage.setItem(key, value)
+    } catch {
+        Object.keys(localStorage)
+            .filter((k) => k.startsWith("@axios_error_report"))
+            .forEach((k) => localStorage.removeItem(k))
+        localStorage.setItem(key, value)
+    }
 }
 
 async function clearWebPassword() {
@@ -111,6 +119,40 @@ export interface Credentials {
     password?: string
 }
 
+// Nuova password inviata ad Axios ma non ancora confermata: se la risposta si
+// perde o l'app si chiude, e' l'unica copia. Cifrata come quella definitiva.
+const PENDING = "axios_secure_password_attesa"
+
+export const PendingPassword = {
+    async save(username: string, password: string): Promise<void> {
+        const value = JSON.stringify({ username, password })
+        try {
+            if (Platform.OS === "web")
+                localStorage.setItem(PENDING, await encryptWeb(value))
+            else await SecureStore.setItemAsync(PENDING, value)
+        } catch (e) {
+            console.warn("password in attesa non salvata:", e)
+        }
+    },
+    async load(): Promise<{ username: string; password: string } | null> {
+        try {
+            const raw =
+                Platform.OS === "web"
+                    ? await decryptWeb(localStorage.getItem(PENDING))
+                    : await SecureStore.getItemAsync(PENDING)
+            return raw ? JSON.parse(raw) : null
+        } catch {
+            return null
+        }
+    },
+    async clear(): Promise<void> {
+        try {
+            if (Platform.OS === "web") localStorage.removeItem(PENDING)
+            else await SecureStore.deleteItemAsync(PENDING)
+        } catch {}
+    },
+}
+
 export const SecureAuthService = {
     async saveCredentials(
         codiceFiscale: string,
@@ -124,7 +166,7 @@ export const SecureAuthService = {
                 // Old versions kept it only for the open tab.
                 sessionStorage.removeItem(KEYS.PASSWORD)
                 try {
-                    await saveWebPassword(password)
+                    saveWeb(WEB_PASSWORD, await encryptWeb(password))
                 } catch (e) {
                     // No WebCrypto/IndexedDB: login needed at every opening.
                     console.warn("web password:", e)
@@ -153,7 +195,9 @@ export const SecureAuthService = {
                         DEFAULT_CODICE_FISCALE,
                     username: localStorage.getItem(KEYS.USERNAME) || "",
                     password:
-                        (await readWebPassword().catch(() => null)) ||
+                        (await decryptWeb(
+                            localStorage.getItem(WEB_PASSWORD),
+                        ).catch(() => null)) ||
                         sessionStorage.getItem(KEYS.PASSWORD) ||
                         null,
                 }
@@ -176,6 +220,7 @@ export const SecureAuthService = {
     },
 
     async clearCredentials(): Promise<void> {
+        await PendingPassword.clear()
         try {
             if (Platform.OS === "web") {
                 localStorage.removeItem(KEYS.CODICE_FISCALE)

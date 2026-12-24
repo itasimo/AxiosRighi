@@ -1,48 +1,101 @@
-import React from "react"
+// Nuovo APK disponibile. Android puo' bloccare o annullare l'installazione
+// senza dire nulla all'app: se si torna qui, l'app e' ancora quella vecchia,
+// quindi la finestra resta aperta con le istruzioni.
+import React, { useEffect, useState } from "react"
 import {
+    ActivityIndicator,
+    AppState,
+    Linking,
     Modal,
-    View,
+    ScrollView,
+    StyleSheet,
     Text,
     TouchableOpacity,
-    StyleSheet,
-    ActivityIndicator,
-    ScrollView,
+    View,
 } from "react-native"
-import { getColors, ThemeMode } from "../constants/colors"
-import type { BuildUpdateInfo } from "../services/buildUpdate"
+import { getColors, type ThemeMode } from "../constants/colors"
+import { useHoldApp } from "../services/appBusy"
+import {
+    BuildUpdateService,
+    type BuildUpdateInfo,
+} from "../services/buildUpdate"
+import { friendlyError } from "../utils/errors"
+import { INSTALL_PAGE_URL } from "../constants/updateConfig"
 
-interface BuildUpdateModalProps {
-    visible: boolean
-    info: BuildUpdateInfo | null
-    installing: boolean
-    /** Download progress 0..1 while installing (null = unknown). */
-    progress?: number | null
-    error: string | null
-    theme?: ThemeMode
-    onInstall: () => void
-    onSkipVersion: () => void
-    onLater: () => void
-}
+let show: ((info: BuildUpdateInfo) => void) | null = null
 
-export const BuildUpdateModal: React.FC<BuildUpdateModalProps> = ({
-    visible,
-    info,
-    installing,
-    progress = null,
-    error,
-    theme = "dark",
-    onInstall,
-    onSkipVersion,
-    onLater,
-}) => {
+/** Propone l'aggiornamento (controllo chiesto da Impostazioni). */
+export const showBuildUpdate = (info: BuildUpdateInfo) => show?.(info)
+
+const HELP = [
+    "Se chiede di autorizzare l'app, attiva l'interruttore e torna indietro. Su Xiaomi spunta il cerchietto prima di OK.",
+    "Se compare Play Protect, tocca «Analizza l'app», aspetta e poi «Installa».",
+    "Tocca «Aggiorna»: i tuoi dati restano dove sono.",
+]
+
+export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
     const colors = getColors(theme)
+    const [info, setInfo] = useState<BuildUpdateInfo | null>(null)
+    const [installing, setInstalling] = useState(false)
+    const [progress, setProgress] = useState<number | null>(null)
+    const [error, setError] = useState<string | null>(null)
+    /** Tornati dall'installazione con l'app ancora vecchia. */
+    const [returned, setReturned] = useState(false)
+    useHoldApp(!!info)
+
+    useEffect(() => {
+        show = (next) => {
+            setError(null)
+            setReturned(false)
+            setInfo(next)
+        }
+        if (!BuildUpdateService.isAvailable()) return
+        const check = async () => {
+            const found = await BuildUpdateService.checkOnLaunch()
+            if (found) setInfo((now) => now ?? found)
+        }
+        check()
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state === "active") check()
+        })
+        return () => {
+            show = null
+            sub.remove()
+        }
+    }, [])
+
+    if (!info) return null
+
+    const install = async () => {
+        setError(null)
+        setInstalling(true)
+        setProgress(0)
+        try {
+            await BuildUpdateService.install(info, setProgress)
+            setReturned(true)
+        } catch (e) {
+            setError(
+                friendlyError(e, "L'installazione non è partita. Riprova."),
+            )
+        } finally {
+            setInstalling(false)
+            setProgress(null)
+        }
+    }
+    const later = () => {
+        if (installing || info.mandatory) return
+        BuildUpdateService.later()
+        setInfo(null)
+    }
+    const skip = async () => {
+        await BuildUpdateService.skipVersion(info.latestVersion)
+        setInfo(null)
+    }
+    const downloading = progress !== null && progress < 1
+    const secondary = { color: colors.textSecondary }
+
     return (
-        <Modal
-            visible={visible}
-            transparent
-            animationType="fade"
-            onRequestClose={onLater}
-        >
+        <Modal visible transparent animationType="fade" onRequestClose={later}>
             <View style={styles.overlay}>
                 <View
                     style={[
@@ -54,63 +107,62 @@ export const BuildUpdateModal: React.FC<BuildUpdateModalProps> = ({
                     ]}
                 >
                     <Text style={[styles.title, { color: colors.textPrimary }]}>
-                        Nuova versione disponibile
+                        {returned
+                            ? "Aggiornamento non installato"
+                            : "Aggiorna l'app"}
                     </Text>
-                    <Text
-                        style={[
-                            styles.subtitle,
-                            { color: colors.textSecondary },
-                        ]}
-                    >
-                        {info
-                            ? "Installata " +
-                              info.currentVersion +
-                              " → disponibile " +
-                              info.latestVersion +
-                              (info.channel === "preview" ? " (preview)" : "")
-                            : ""}
+                    <Text style={[styles.subtitle, secondary]}>
+                        {`Versione ${info.latestVersion}, ora hai la ${info.currentVersion}.`}
+                        {info.channel === "production"
+                            ? ""
+                            : " (versione di prova)"}
                     </Text>
-                    {info && info.releaseNotes ? (
+                    {returned && (
+                        <Text style={[styles.lead, secondary]}>
+                            Android non ha completato l'installazione. Tocca
+                            Riprova e segui questi passi:
+                        </Text>
+                    )}
+                    {(returned || !info.releaseNotes) &&
+                        HELP.map((line, i) => (
+                            <Text key={line} style={[styles.step, secondary]}>
+                                {i + 1}. {line}
+                            </Text>
+                        ))}
+                    {!returned && !!info.releaseNotes && (
                         <ScrollView style={styles.notes}>
-                            <Text
-                                style={[
-                                    styles.notesText,
-                                    { color: colors.textSecondary },
-                                ]}
-                            >
+                            <Text style={[styles.notesText, secondary]}>
                                 {info.releaseNotes}
                             </Text>
                         </ScrollView>
-                    ) : null}
-                    {error ? <Text style={styles.error}>{error}</Text> : null}
+                    )}
+                    {error && (
+                        <Text style={[styles.error, { color: colors.danger }]}>
+                            {error}
+                        </Text>
+                    )}
                     <TouchableOpacity
                         style={[
                             styles.primary,
                             { backgroundColor: colors.accent },
                             installing && styles.disabled,
                         ]}
-                        onPress={onInstall}
+                        onPress={install}
                         disabled={installing}
                         accessibilityRole="button"
                     >
-                        {installing ? (
-                            <View style={styles.progressRow}>
-                                <ActivityIndicator color="#FFFFFF" />
-                                <Text style={styles.primaryText}>
-                                    {progress != null && progress < 1
-                                        ? "  Download " +
-                                          Math.round(progress * 100) +
-                                          "%"
-                                        : "  Avvio installazione..."}
-                                </Text>
-                            </View>
-                        ) : (
-                            <Text style={styles.primaryText}>
-                                Installa aggiornamento
-                            </Text>
-                        )}
+                        {installing && <ActivityIndicator color="#FFFFFF" />}
+                        <Text style={styles.primaryText}>
+                            {!installing
+                                ? returned || error
+                                    ? "Riprova"
+                                    : "Aggiorna"
+                                : downloading
+                                  ? `Scarico… ${Math.round(progress * 100)}%`
+                                  : "Apro l'installazione…"}
+                        </Text>
                     </TouchableOpacity>
-                    {installing && progress != null && progress < 1 ? (
+                    {downloading && (
                         <View
                             style={[
                                 styles.progressTrack,
@@ -127,41 +179,43 @@ export const BuildUpdateModal: React.FC<BuildUpdateModalProps> = ({
                                 ]}
                             />
                         </View>
-                    ) : null}
-                    {info && !info.mandatory ? (
+                    )}
+                    {(returned || error) && (
                         <TouchableOpacity
-                            style={[
-                                styles.secondary,
-                                { borderColor: colors.border },
-                            ]}
-                            onPress={onSkipVersion}
-                            disabled={installing}
+                            onPress={() =>
+                                Linking.openURL(INSTALL_PAGE_URL).catch(
+                                    () => {},
+                                )
+                            }
                             accessibilityRole="button"
                         >
-                            <Text
-                                style={[
-                                    styles.secondaryText,
-                                    { color: colors.textPrimary },
-                                ]}
-                            >
-                                Salta questa versione
+                            <Text style={[styles.link, { color: colors.tint }]}>
+                                Guida con le immagini
                             </Text>
                         </TouchableOpacity>
-                    ) : null}
-                    <TouchableOpacity
-                        onPress={onLater}
-                        disabled={installing}
-                        accessibilityRole="button"
-                    >
-                        <Text
-                            style={[
-                                styles.later,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Piu tardi
-                        </Text>
-                    </TouchableOpacity>
+                    )}
+                    {!info.mandatory && !installing && (
+                        <>
+                            <TouchableOpacity
+                                onPress={later}
+                                accessibilityRole="button"
+                            >
+                                <Text style={[styles.link, secondary]}>
+                                    Più tardi
+                                </Text>
+                            </TouchableOpacity>
+                            {returned && (
+                                <TouchableOpacity
+                                    onPress={skip}
+                                    accessibilityRole="button"
+                                >
+                                    <Text style={[styles.link, secondary]}>
+                                        Salta questa versione
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                        </>
+                    )}
                 </View>
             </View>
         </Modal>
@@ -175,35 +229,39 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         padding: 24,
     },
-    card: { borderRadius: 16, borderWidth: 1, padding: 20 },
+    card: {
+        width: "100%",
+        maxWidth: 420,
+        alignSelf: "center",
+        borderRadius: 16,
+        borderWidth: 1,
+        padding: 20,
+    },
     title: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
-    subtitle: { fontSize: 12, marginBottom: 12 },
-    notes: { maxHeight: 160, marginBottom: 12 },
-    notesText: { fontSize: 12, lineHeight: 18 },
-    error: { color: "#EF4444", fontSize: 12, marginBottom: 10 },
+    subtitle: { fontSize: 13, marginBottom: 12 },
+    lead: { fontSize: 14, lineHeight: 20, marginBottom: 8 },
+    step: { fontSize: 13.5, lineHeight: 19, marginBottom: 6 },
+    notes: { maxHeight: 180 },
+    notesText: { fontSize: 13, lineHeight: 19 },
+    error: { fontSize: 13, lineHeight: 18, marginTop: 8 },
     primary: {
-        borderRadius: 10,
-        paddingVertical: 14,
+        flexDirection: "row",
+        justifyContent: "center",
         alignItems: "center",
-        marginBottom: 8,
+        gap: 10,
+        borderRadius: 12,
+        paddingVertical: 14,
+        marginTop: 14,
+        marginBottom: 6,
     },
     primaryText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 15 },
-    disabled: { opacity: 0.6 },
-    progressRow: { flexDirection: "row", alignItems: "center" },
-    progressTrack: {
-        height: 4,
-        borderRadius: 2,
-        overflow: "hidden",
-        marginBottom: 10,
-    },
+    disabled: { opacity: 0.7 },
+    progressTrack: { height: 4, borderRadius: 2, overflow: "hidden" },
     progressFill: { height: 4, borderRadius: 2 },
-    secondary: {
-        borderRadius: 10,
-        borderWidth: 1,
-        paddingVertical: 12,
-        alignItems: "center",
-        marginBottom: 8,
+    link: {
+        textAlign: "center",
+        fontSize: 14,
+        fontWeight: "600",
+        paddingVertical: 10,
     },
-    secondaryText: { fontSize: 14, fontWeight: "600" },
-    later: { textAlign: "center", fontSize: 13, paddingVertical: 8 },
 })

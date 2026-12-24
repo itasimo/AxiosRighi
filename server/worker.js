@@ -20,7 +20,8 @@
 // LOG_KEY        (secret)  - same value as expo.extra.logReportKey (app);
 //                            not a real secret, just filters random traffic
 // LOGS_OWNER / LOGS_REPO (vars) - the private logs repo
-// LOG_LIMITER    (optional rate-limit binding, see wrangler.toml)
+// IP_LIMITER / LOG_LIMITER - rate-limit bindings (wrangler.toml)
+// Feedback scritti dagli utenti: stesso percorso, con report.feedback.
 //
 // Web proxy - ANY /proxy?u=<url-encoded target> (used only by the PWA)
 // Browsers cannot set Cookie / User-Agent, read Set-Cookie or stop on a
@@ -110,7 +111,7 @@ function matchesChannel(release, channel) {
     return !isDev && !isPreview
 }
 
-async function fetchLatestRelease(env, channel) {
+async function fetchReleases(env) {
     const owner = env.GITHUB_OWNER
     const repo = env.GITHUB_REPO
     const apiUrl =
@@ -128,6 +129,11 @@ async function fetchLatestRelease(env, channel) {
     if (!Array.isArray(releases) || releases.length === 0) {
         throw new Error("No releases found")
     }
+    return releases
+}
+
+async function fetchLatestRelease(env, channel) {
+    const releases = await fetchReleases(env)
     const release = releases.find((r) => matchesChannel(r, channel))
     if (!release) {
         throw new Error("No " + channel + " release found")
@@ -147,7 +153,8 @@ function pickApkAsset(release, env, pkg) {
                 String(a.name).toLowerCase().endsWith(".apk") &&
                 String(a.name).toLowerCase().includes(p),
         )
-        if (byPkg) return byPkg
+        // Mai l'APK di un altro package: si installerebbe una seconda app.
+        return byPkg || null
     }
     const matcher = (env.APK_ASSET_MATCHER || ".apk").toLowerCase()
     return (
@@ -158,6 +165,10 @@ function pickApkAsset(release, env, pkg) {
         assets[0]
     )
 }
+
+// Una riga "[obbligatorio]" nelle note della release rende l'aggiornamento
+// obbligatorio (nell'app non si puo' saltare).
+const MANDATORY = /^\s*\[obbligatorio\]\s*$/im
 
 // Manifest che l'app (buildUpdate.ts) sa leggere: { version, versionCode,
 // apkUrl, releaseNotes, mandatory }. Package-aware: ogni build riceve
@@ -209,8 +220,8 @@ async function handleLatestApk(request, env, url) {
         version,
         versionCode: vc ? parseInt(vc[1], 10) : 0,
         apkUrl,
-        releaseNotes: release.body || "",
-        mandatory: false,
+        releaseNotes: (release.body || "").replace(MANDATORY, "").trim(),
+        mandatory: MANDATORY.test(release.body || ""),
     })
 }
 
@@ -275,7 +286,10 @@ async function handleDownloadApk(request, env, url) {
         return json({ error: "unauthorized" }, 401)
     }
     const assetId = url.searchParams.get("assetId")
-    if (!assetId) return json({ error: "missing assetId" }, 400)
+    // Solo cifre: con "../" si leggerebbero altre pagine dell'API di GitHub
+    // con il token del server.
+    if (!/^\d{1,20}$/.test(assetId || ""))
+        return json({ error: "invalid assetId" }, 400)
     const owner = env.GITHUB_OWNER
     const repo = env.GITHUB_REPO
     const assetApiUrl =
@@ -306,7 +320,7 @@ async function handleDownloadApk(request, env, url) {
 
 const MAX_LOG_BYTES = 1024 * 1024
 const LOG_SECRET_KEY =
-    /pass(word)?|pwd|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$/i
+    /pass(word)?|pwd|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$|nascita|indirizzo|residenza|telefono|cellulare|e-?mail|idalunno/i
 const CODICE_FISCALE = /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi
 
 // Second redaction pass, in case an old app version sent something.
@@ -371,6 +385,40 @@ function logPlatform(report) {
     return e.platform || (e.device && e.device.os === "web" ? "web" : "android")
 }
 
+// "@nome" in un testo scritto da altri avviserebbe quell'utente di GitHub.
+const noMentions = (text) => String(text).replace(/@/g, "@\u200b")
+
+/** Testo scritto dall'utente, come citazione. */
+const quoted = (text) =>
+    noMentions(text)
+        .slice(0, 2000)
+        .replace(/[<>]/g, (c) => (c === "<" ? "&lt;" : "&gt;"))
+        .split(/\r?\n/)
+        .map((line) => "> " + line)
+        .join("\n")
+
+const cell = (value) =>
+    noMentions(value)
+        .slice(0, 300)
+        .replace(/[|`<>]/g, " ")
+        .replace(/\s+/g, " ")
+
+/** Fatti raccolti dall'app: atteso, ricevuto e dettagli. */
+function anomalyTable(anomaly) {
+    if (!anomaly || typeof anomaly !== "object") return []
+    return [
+        "",
+        "| Cosa è andato storto | |",
+        "|---|---|",
+        ...Object.entries(anomaly)
+            .slice(0, 20)
+            .map(
+                ([name, value]) =>
+                    "| " + cell(name) + " | " + cell(value) + " |",
+            ),
+    ]
+}
+
 function issueBody(report, filePath, env) {
     const e = report.environment || {}
     const app = e.app || {}
@@ -388,23 +436,29 @@ function issueBody(report, filePath, env) {
     const last = (report.breadcrumbs || [])
         .slice(-25)
         .map((b) => {
-            const t = new Date(b.t).toISOString().slice(11, 23)
+            const t =
+                b.t > 0 && b.t < 4e12
+                    ? new Date(b.t).toISOString().slice(11, 23)
+                    : "?"
             return (
                 "| " +
                 t +
                 " | " +
                 b.cat +
                 " | " +
-                String(b.msg).replace(/\|/g, "/") +
+                noMentions(b.msg).replace(/\|/g, "/").replace(/\s+/g, " ") +
                 " |"
             )
         })
         .join("\n")
+    const feedback = typeof report.feedback === "string"
     return [
-        "**Errore:** `" +
+        ...(feedback ? [quoted(report.feedback || "(nessun testo)"), ""] : []),
+        (feedback ? "**Cosa ha notato l'app:** `" : "**Errore:** `") +
             String(report.message).slice(0, 500).replace(/`/g, "'") +
             "`",
         "**Contesto:** " + (report.context || "-"),
+        ...anomalyTable(report.anomaly),
         "",
         "| | |",
         "|---|---|",
@@ -542,6 +596,13 @@ async function handleProxy(request, env, url) {
     return proxyUpstream(request, url, corsHeaders(request, env))
 }
 
+/** Troppe richieste da un indirizzo (il limite non salva l'indirizzo). */
+async function limited(request, env) {
+    if (!env.IP_LIMITER) return false
+    const key = request.headers.get("CF-Connecting-IP") || "?"
+    return !(await env.IP_LIMITER.limit({ key })).success
+}
+
 async function handleLogs(request, env) {
     if (!env.LOGS_GITHUB_PAT || !env.LOGS_OWNER || !env.LOGS_REPO) {
         return json({ error: "logs_not_configured" }, 503)
@@ -552,11 +613,7 @@ async function handleLogs(request, env) {
     ) {
         return json({ error: "unauthorized" }, 401)
     }
-    if (env.LOG_LIMITER) {
-        const ip = request.headers.get("CF-Connecting-IP") || "?"
-        const { success } = await env.LOG_LIMITER.limit({ key: ip })
-        if (!success) return json({ error: "rate_limited" }, 429)
-    }
+    if (await limited(request, env)) return json({ error: "rate_limited" }, 429)
     const declared = parseInt(request.headers.get("content-length") || "0", 10)
     if (declared > MAX_LOG_BYTES) return json({ error: "too_large" }, 413)
     const text = await request.text()
@@ -573,10 +630,18 @@ async function handleLogs(request, env) {
         typeof report.id !== "string" ||
         !/^[a-z0-9-]{8,64}$/.test(report.id) ||
         typeof report.message !== "string" ||
-        typeof report.createdAt !== "number"
+        // Data valida: finisce nel nome del file.
+        !(report.createdAt > 1.6e12 && report.createdAt < 4e12)
     ) {
         return json({ error: "invalid_report" }, 400)
     }
+    // Tetto totale, dopo i controlli: GitHub accetta 80 scritture al minuto.
+    // L'app riprova piu' tardi.
+    if (
+        env.LOG_LIMITER &&
+        !(await env.LOG_LIMITER.limit({ key: "log" })).success
+    )
+        return json({ error: "rate_limited" }, 429)
     // Build di sviluppo (canale development, usate solo da chi ha dato il
     // consenso): log completi, senza oscuramento tranne le password, salvati
     // solo come file (uno per giorno e cartella), senza aprire issue.
@@ -613,7 +678,8 @@ async function handleLogs(request, env) {
         )
     }
 
-    if (isDev) return json({ ok: true, file: filePath }, 201)
+    const isFeedback = typeof report.feedback === "string"
+    if (isDev && !isFeedback) return json({ ok: true, file: filePath }, 201)
 
     // 2. One issue per log (a retry after a timeout must not duplicate it).
     if (alreadyStored) {
@@ -621,12 +687,13 @@ async function handleLogs(request, env) {
         if (existing)
             return json({ ok: true, issue: existing, duplicate: true })
     }
-    const title = (
-        (logPlatform(report) === "web" ? "[errore][web] " : "[errore] ") +
-        (report.title && report.title !== report.message
-            ? report.title + ": "
-            : "") +
-        report.message
+    const title = noMentions(
+        (isFeedback ? "[feedback]" : "[errore]") +
+            (logPlatform(report) === "web" ? "[web] " : " ") +
+            (report.title && report.title !== report.message
+                ? report.title + ": "
+                : "") +
+            report.message,
     ).slice(0, 120)
     const issue = await fetch(base + "/issues", {
         method: "POST",
@@ -634,7 +701,10 @@ async function handleLogs(request, env) {
         body: JSON.stringify({
             title,
             body: issueBody(report, filePath, env).slice(0, 60000),
-            labels: ["log", logPlatform(report) === "web" ? "web" : "android"],
+            labels: [
+                isFeedback ? "feedback" : "log",
+                logPlatform(report) === "web" ? "web" : "android",
+            ],
         }),
     })
     if (!issue.ok) {
@@ -652,6 +722,21 @@ async function handleLogs(request, env) {
     return json({ ok: true, issue: created.number }, 201)
 }
 
+// Versioni pubblicate (senza "-dev.N"), rilette ogni 10 minuti.
+let versioniNote = null // { set, at }
+async function versioniPubblicate(env) {
+    if (!versioniNote || Date.now() - versioniNote.at > 10 * 60 * 1000) {
+        const releases = await fetchReleases(env)
+        versioniNote = {
+            set: new Set(
+                releases.map((r) => cleanVersion(r.tag_name).split("-")[0]),
+            ),
+            at: Date.now(),
+        }
+    }
+    return versioniNote.set
+}
+
 async function handleConteggio(request, env) {
     if (!env.DB) return json({ error: "not_configured" }, 503)
     if (
@@ -660,6 +745,7 @@ async function handleConteggio(request, env) {
     ) {
         return json({ error: "unauthorized" }, 401)
     }
+    if (await limited(request, env)) return json({ error: "rate_limited" }, 429)
     const text = await request.text()
     if (text.length > 300) return json({ error: "too_large" }, 413)
     let dati
@@ -668,7 +754,13 @@ async function handleConteggio(request, env) {
     } catch (e) {
         return json({ error: "invalid_json" }, 400)
     }
-    const status = await conta(dati, env.DB)
+    let versioni
+    try {
+        versioni = await versioniPubblicate(env)
+    } catch (e) {
+        return json({ error: "upstream_failure" }, 502) // l'app riprova
+    }
+    const status = await conta(dati, env.DB, versioni)
     return status === 204
         ? new Response(null, { status })
         : json({ error: "invalid" }, status)

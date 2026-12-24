@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fino ad Android 11. Fuori dal backup: credenziali, identita' delle
+     notifiche (due telefoni sembrerebbero lo stesso) e dati dei widget. -->
+<full-backup-content>
+    <include domain="sharedpref" path="."/>
+    <exclude domain="sharedpref" path="SecureStore"/>
+    <exclude domain="sharedpref" path="SecureStore.xml"/>
+    <exclude domain="sharedpref" path="axios_push.xml"/>
+    <exclude domain="sharedpref" path="AxiosWidgetPrefs.xml"/>
+</full-backup-content>

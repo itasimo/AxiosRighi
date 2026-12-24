@@ -165,7 +165,6 @@ function extractSessionToken(html) {
 // Per-isolate copy: workers.dev has no shared edge cache, but under load the
 // same isolate serves many requests, so most of them never reach Google.
 let tabelloneMemo = null // { text, at }
-let tabelloneInFlight = null
 
 async function loadTabellone() {
     let token = ""
@@ -212,12 +211,10 @@ export async function handleTabellone(extraHeaders) {
     const now = Date.now()
     if (!tabelloneMemo || now - tabelloneMemo.at > TABELLONE_TTL_MS) {
         try {
-            if (!tabelloneInFlight) {
-                tabelloneInFlight = loadTabellone().finally(() => {
-                    tabelloneInFlight = null
-                })
-            }
-            tabelloneMemo = { text: await tabelloneInFlight, at: Date.now() }
+            // Una richiesta non aspetta mai il lavoro di un'altra: se chi l'ha
+            // iniziata chiude l'app, Cloudflare lo interrompe a meta'.
+            const text = await loadTabellone()
+            tabelloneMemo = { text, at: Date.now() }
         } catch (e) {
             // Google down: an older copy is better than an error.
             if (!tabelloneMemo) {

@@ -78,9 +78,9 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                 (m) => m.id === report.id,
             )
             if (still) {
-                toast.info("Log in coda: verrà inviato appena possibile")
+                toast.info("La segnalazione partirà appena possibile")
             } else {
-                toast.success("Log inviato, grazie!")
+                toast.success("Segnalazione inviata, grazie!")
             }
         } finally {
             setBusy(false)
@@ -141,28 +141,11 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                             </Text>
                         </View>
 
-                        <View
-                            style={[
-                                styles.errorBox,
-                                { backgroundColor: colors.background },
-                            ]}
-                        >
-                            <Text
-                                style={[
-                                    styles.errorText,
-                                    { color: colors.textPrimary },
-                                ]}
-                                selectable
-                            >
-                                {report.message}
-                            </Text>
-                        </View>
-
                         <Text
                             style={[styles.body, { color: colors.textPrimary }]}
                         >
-                            Vuoi inviare il log allo sviluppatore? Aiuta a
-                            capire cosa è successo e a correggerlo.
+                            Vuoi inviare una segnalazione allo sviluppatore?
+                            Serve a capire cosa è successo e a correggerlo.
                         </Text>
 
                         <PressableScale
@@ -180,12 +163,29 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                             <Text
                                 style={[styles.link, { color: colors.accent }]}
                             >
-                                Quali dati contiene il log
+                                Cosa contiene
                             </Text>
                         </PressableScale>
                         {showContents && (
                             <>
                                 <LogContentsNotice theme={theme} />
+                                <View
+                                    style={[
+                                        styles.errorBox,
+                                        { backgroundColor: colors.background },
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.errorText,
+                                            { color: colors.textPrimary },
+                                        ]}
+                                        selectable
+                                    >
+                                        {report.message}
+                                    </Text>
+                                </View>
+
                                 <PressableScale
                                     onPress={toggleRaw}
                                     style={styles.linkRow}
@@ -203,8 +203,8 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                         ]}
                                     >
                                         {raw === null
-                                            ? "Mostra il log completo"
-                                            : "Nascondi il log"}
+                                            ? "Mostra tutto"
+                                            : "Nascondi"}
                                     </Text>
                                 </PressableScale>
                                 {raw !== null && (
@@ -277,9 +277,8 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Se non lo invii, il log resta solo su questo
-                            telefono per 7 giorni e poi viene eliminato. Puoi
-                            inviarlo o cancellarlo da Impostazioni.
+                            Se non la invii resta solo su questo dispositivo per
+                            7 giorni, poi si elimina.
                         </Text>
                     </ScrollView>
 
@@ -312,7 +311,7 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                             accessibilityRole="button"
                         >
                             <Text style={[styles.btnText, { color: "#FFF" }]}>
-                                {busy ? "Invio…" : "Invia log"}
+                                {busy ? "Invio…" : "Invia"}
                             </Text>
                         </PressableScale>
                     </View>

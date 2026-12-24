@@ -15,3 +15,8 @@ directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/proxy", "/api/tabellone"]
+
+# Nessun registro delle richieste: negli indirizzi di /proxy ci sono i dati
+# delle richieste ad Axios.
+[observability]
+enabled = false

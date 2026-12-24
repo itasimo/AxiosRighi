@@ -6,6 +6,10 @@ import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
 import { DataCache } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
+import { holdApp } from "./appBusy"
+import { Feedback } from "./feedback"
+import { LoginGuard } from "./loginGuard"
+import { isAxiosError, isCredentialError } from "../utils/errors"
 import { axiosEncode } from "../push/axiosEncode"
 import { SchoolYear } from "./schoolYear"
 import { DEFAULT_CODICE_FISCALE } from "./secureAuth"
@@ -44,7 +48,7 @@ const ALUNNO_KEY = "axios_alunno_scelto"
 let alunnoScelto: string | null = null
 let alunnoCaricato = false
 
-type SessionEvent = "ripristinata" | "rifiutata"
+type SessionEvent = "ripristinata" | "rifiutata" | "password-scaduta"
 const sessionListeners = new Set<(event: SessionEvent) => void>()
 const notifySession = (event: SessionEvent) =>
     sessionListeners.forEach((l) => l(event))
@@ -72,32 +76,57 @@ function withTimeout<T>(promise: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Axios answered with an error (bad credentials, expired session...). */
-export function isAxiosError(e: unknown): boolean {
-    return /Axios ha risposto/i.test(String((e as any)?.message ?? e))
-}
-
+/** Accesso automatico con le credenziali in memoria. */
 async function relogin() {
     if (!credentials) throw new Error("Sessione non disponibile")
     if (!loginInFlight) {
         const { codiceFiscale, username, password } = credentials
-        loginInFlight = ApiService.login(codiceFiscale, username, password)
-            .then(
-                () => notifySession("ripristinata"),
-                (e) => {
-                    // Credenziali rifiutate (es. password cambiata): non si
-                    // riprova, serve un nuovo accesso.
-                    if (isAxiosError(e)) {
-                        credentials = null
-                        notifySession("rifiutata")
-                    }
-                    throw e
-                },
-            )
-            .finally(() => (loginInFlight = null))
+        loginInFlight = (async () => {
+            const allowed = await LoginGuard.automatic()
+            if (allowed === "dopo")
+                throw new Error("Il registro non risponde. Riprova tra poco.")
+            try {
+                if (allowed === "no")
+                    throw new Error(
+                        'Axios ha risposto con un errore: "Password non accettata"',
+                    )
+                const result = await ApiService.login(
+                    codiceFiscale,
+                    username,
+                    password,
+                )
+                lastReloginAt = Date.now()
+                notifySession("ripristinata")
+                if (result?.deveCambiarePassword)
+                    notifySession("password-scaduta")
+            } catch (e) {
+                // Credenziali rifiutate (es. password cambiata altrove): non
+                // si riprova, serve un nuovo accesso. Un altro errore di Axios
+                // (manutenzione) lascia l'utente dentro con i dati salvati.
+                if (isCredentialError(e)) {
+                    credentials = null
+                    notifySession("rifiutata")
+                }
+                throw e
+            }
+        })().finally(() => (loginInFlight = null))
     }
     await loginInFlight
 }
+
+let lastReloginAt = 0
+const SESSION_ERROR = /sessione (non valida|scaduta)|utente non trovato/i
+
+/**
+ * Vale la pena rifare l'accesso? Sempre se la sessione e' scaduta; per gli
+ * altri errori di Axios (es. sezione disattivata dalla scuola) non piu' di una
+ * volta ogni dieci minuti.
+ */
+const shouldRelogin = (e: unknown) =>
+    !!credentials &&
+    isAxiosError(e) &&
+    (SESSION_ERROR.test(String((e as any)?.message)) ||
+        Date.now() - lastReloginAt > 10 * 60 * 1000)
 
 /**
  * Runs a request with a timeout. Logs in first if needed; on failure it
@@ -109,14 +138,15 @@ async function call<T>(fn: (api: any) => Promise<T>): Promise<T> {
     try {
         return await withTimeout(fn(api))
     } catch (e) {
-        if (isAxiosError(e) && credentials) await relogin()
+        if (shouldRelogin(e)) await relogin()
+        else if (isAxiosError(e)) throw e
         else await delay(600)
         return await withTimeout(fn(ApiService.getInstance()))
     }
 }
 
 const NOT_SENT =
-    /^(Opzione non valida|Le opzioni sono cambiate|Leggere le opzioni|Assenza |Comunicazione non valida|Questa comunicazione|Risposta gi|Data del permesso)/
+    /^(Il testo contiene|Opzione non valida|Le opzioni sono cambiate|Leggere le opzioni|Assenza |Comunicazione non valida|Questa comunicazione|Risposta gi|Data del permesso)/
 
 export interface RichiestaPermesso {
     /** Una delle getOpzioni("permessi") */
@@ -161,6 +191,16 @@ async function impostaAlunno(api: any, idAlunno: string | null) {
  * ripeterlo lo invierebbe due volte.
  */
 async function callOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
+    // Niente riavvii per aggiornamento finche' non c'e' la risposta.
+    const release = holdApp()
+    try {
+        return await sendOnce(fn)
+    } finally {
+        release()
+    }
+}
+
+async function sendOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
     if (!ApiService.getInstance().isLoggedIn) await relogin()
     try {
         return await withTimeout(fn(ApiService.getInstance()))
@@ -173,9 +213,7 @@ async function callOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
                 "Il registro non ha confermato: aggiorna la pagina e controlla prima di riprovare",
             )
         }
-        const sessionRejected =
-            /sessione (non valida|scaduta)|utente non trovato/i.test(text)
-        if (!sessionRejected || !credentials) throw e
+        if (!SESSION_ERROR.test(text) || !credentials) throw e
         await relogin()
         return await withTimeout(fn(ApiService.getInstance()))
     }
@@ -421,6 +459,29 @@ function flattenArgomenti(data: any): any[] {
     return flat
 }
 
+/** Dei voti spariti si e' certi solo se mancano anche alla seconda lettura. */
+async function confirmVotiSpariti(
+    before: number,
+    fetchVoti: () => Promise<any[]>,
+) {
+    await new Promise((r) => setTimeout(r, 4000))
+    const again = await fetchVoti().catch(() => null)
+    if (!again || again.length > 0 || DataCache.getStatus().offline) return
+    Feedback.signal({
+        reason: "voti-spariti",
+        happened: `Fino a poco fa nell'app vedevi ${before} voti.`,
+        wrong: "Ora il registro non ne manda più nessuno.",
+        facts: { atteso: before, ricevuto: 0, letture: 2 },
+    })
+}
+
+/** Classi dello stesso anno, per capire come le scrive la scuola. */
+const similarKeys = (keys: string[], key: string) =>
+    keys
+        .filter((k) => k.trim()[0] === key.trim()[0])
+        .slice(0, 20)
+        .join(", ")
+
 export const ApiService = {
     getInstance() {
         if (!apiInstance) {
@@ -443,8 +504,10 @@ export const ApiService = {
             Logger.log("api", "login errore " + (Date.now() - t0) + "ms", {
                 error: String((e as any)?.message ?? e),
             })
+            await LoginGuard.failed(e)
             throw e
         }
+        await LoginGuard.succeeded()
         if (response && response.studente && response.studente.QRCode) {
             try {
                 const qrData = JSON.parse(response.studente.QRCode)
@@ -514,6 +577,13 @@ export const ApiService = {
         )
     },
 
+    /** Accesso in sottofondo: l'esito arriva da onSession. Non lancia mai. */
+    async ensureSession(): Promise<boolean> {
+        if (!this.isLoggedIn())
+            await relogin().catch((e) => console.warn("accesso:", e))
+        return this.isLoggedIn()
+    },
+
     /** Remembers credentials without logging in (app started offline). */
     setCredentials(codiceFiscale: string, username: string, password: string) {
         credentials = { codiceFiscale, username, password }
@@ -536,6 +606,9 @@ export const ApiService = {
         // Logs contain data of this account: don't keep them after logout.
         await ErrorReporter.deleteAll().catch(() => {})
         await AgendaEdits.clear().catch(() => {})
+        await StorageService.clearAccountData().catch(() => {})
+        await Feedback.forgetAccount().catch(() => {})
+        await LoginGuard.succeeded()
     },
 
     /** Sessione ripristinata da sola, o credenziali rifiutate da Axios. */
@@ -664,10 +737,22 @@ export const ApiService = {
                 })),
             )
         }
-        return cached("voti", async (api) => {
-            const data = await api.get("voti")
-            return Array.isArray(data) ? data : []
-        })
+        const before = asList(this.peek("voti")).length
+        const fetchVoti = () =>
+            cached("voti", async (api) => {
+                const data = await api.get("voti")
+                return Array.isArray(data) ? data : []
+            })
+        const now = await fetchVoti()
+        // A inizio anno e d'estate il registro riparte da zero; a gennaio e
+        // febbraio le scuole nascondono i voti per gli scrutini.
+        if (
+            now.length === 0 &&
+            before >= 5 &&
+            [2, 3, 4, 10, 11].includes(new Date().getMonth())
+        )
+            confirmVotiSpariti(before, fetchVoti)
+        return now
     },
 
     /** Note e annotazioni insieme, con il quadrimestre di ognuna. */
@@ -992,10 +1077,29 @@ export const ApiService = {
                 .toUpperCase()
         let found = keys.find((k) => norm(k) === norm(key))
         if (!found) {
-            const num = String(key).trim().split(" ")[0]
-            found = keys.find((k) => norm(k).startsWith(norm(num)))
+            // Indirizzo scritto in un altro modo: va bene solo se la classe
+            // e' una sola, altrimenti sarebbe l'orario di qualcun altro.
+            const num = norm(String(key).trim().split(" ")[0])
+            const similar = keys.filter((k) => norm(k).startsWith(num))
+            if (similar.length === 1) found = similar[0]
         }
-        if (!found) return []
+        if (!found) {
+            // A inizio anno l'orario della scuola non e' ancora completo.
+            const month = new Date().getMonth()
+            if (keys.length > 0 && (month >= 10 || month <= 4))
+                Feedback.signal({
+                    reason: "classe-senza-orario",
+                    happened: `Ho cercato l'orario della tua classe, ${key}.`,
+                    wrong: "Nell'orario pubblicato dalla scuola questa classe non c'è.",
+                    facts: {
+                        atteso: key,
+                        ricevuto: "classe non trovata",
+                        classiPubblicate: keys.length,
+                        simili: similarKeys(keys, key),
+                    },
+                })
+            return []
+        }
         return ApiService.transformSchoolTimetable(json[found])
     },
 

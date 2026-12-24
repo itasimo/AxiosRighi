@@ -36,9 +36,9 @@ La PWA si aggiorna da sola. Non riceve notifiche push.
 
 ### Android: app
 
-1. Vai su **[Releases → ultima versione](https://github.com/itasimo/AxiosRighi/releases/latest)**.
-2. Scarica **uno** dei due APK (vedi la tabella sotto per scegliere).
-3. Aprilo e consenti l'installazione da questa fonte quando Android lo chiede.
+Apri **https://axios-righi.ita-simo013.workers.dev/installa** dal telefono: mostra le schermate che compariranno, sceglie l'APK giusto e aiuta chi si blocca.
+
+In alternativa scarica **uno** dei due APK dalle **[Releases](https://github.com/itasimo/AxiosRighi/releases/latest)** (vedi la tabella sotto per scegliere) e consenti l'installazione da questa fonte quando Android lo chiede.
 
 Dopo la prima installazione l'app **si aggiorna da sola**: le correzioni arrivano in automatico all'apertura, e quando serve un nuovo APK l'app lo propone e lo installa.
 
@@ -67,6 +67,7 @@ Le notifiche si attivano da sole dopo l'accesso e si disattivano al logout.
 - **Credenziali**: restano sul dispositivo. Su Android sono nello SecureStore (cifrate con l'Android Keystore); nella PWA sono cifrate (AES-GCM) nel browser. Vengono inviate solo per l'accesso al registro Axios.
 - **Dati del registro**: l'app li chiede direttamente ai server Axios. Nella PWA alcune richieste (portale web, orario della scuola, tabellone) passano da un piccolo proxy su Cloudflare, necessario perché il browser non permette di contattare quei server direttamente; lo stesso proxy viene usato come riserva se il collegamento diretto ad Axios non funziona. Il proxy inoltra la richiesta e **non salva nulla**.
 - **Log degli errori**: vengono salvati solo sul dispositivo e inviati allo sviluppatore **solo se lo scegli tu** (o se attivi l'invio automatico nelle Impostazioni). Codici fiscali, password e token vengono oscurati prima dell'invio.
+- **Feedback**: se l'app nota qualcosa di strano senza un errore (per esempio voti che spariscono) te lo dice subito e ti chiede se segnalarlo, al massimo una volta a settimana. Parte solo se lo tocchi, con il tuo messaggio (se lo scrivi) e il log oscurato. Puoi scrivere anche dalle Impostazioni. Si spegne dal riquadro stesso o dalle Impostazioni.
 - **Conteggio delle installazioni**: al primo accesso, e quando cambia la versione, l'app invia solo il tipo (Android, PWA su iOS, altra PWA), la versione e se è stato usato il reset della password. Il server aumenta dei totali: non salva righe per persona, date, indirizzi IP, identificativi né dati del telefono o dell'account. Non si può disattivare.
 - **Nessuna pubblicità e nessun tracciamento.**
 
@@ -100,6 +101,9 @@ App React Native con **Expo SDK 57** in workflow **bare**: la cartella `android/
 | `npm run web`                     | Avvia la PWA in locale                                                            |
 | `npm run typecheck`               | Controllo TypeScript                                                              |
 | `npm run format` / `format:check` | Formatta / controlla la formattazione con Prettier                                |
+| `npm run test:worker`             | Prove del worker "update" senza rete (GitHub e database finti)                    |
+| `npm run ota:check`               | Dice se il codice attuale può andare in OTA o serve un nuovo APK                  |
+| `npm run apk:all`                 | Compila entrambe le varianti in `apk/`, già con i nomi giusti per la release      |
 | `npm run test-api`                | Prova l'API del registro (serve `credentials.json`, ignorato da git)              |
 | `npm run apk`                     | Build APK release in locale (trova da solo JDK 17 e Android SDK)                  |
 | `npm run apk:check`               | Controlla solo che JDK e SDK ci siano                                             |
@@ -152,8 +156,13 @@ Per una prova locale usa e getta si può firmare con la chiave debug: `-PallowDe
 - **Rilascio di codice JS** a tutti: `npm run ota` (oppure `npm run release -- "msg"`, che pubblica anche la PWA).
 - **Rilascio nativo** (file in `android/`, nuovi pacchetti nativi, permessi):
     1. aumenta `version` in `app.json` e `versionName`/`versionCode` in `android/app/build.gradle`. `runtimeVersion` resta uguale finché il JS resta compatibile con le build già installate;
-    2. compila entrambe le varianti (`-PpushTransport=mcs` e `-PpushTransport=fcm`);
+    2. compila entrambe le varianti con `npm run apk:all`;
     3. crea una release GitHub con i due APK, **con il nome del package nel nome del file** (es. `AxiosRighi-1.0.11-com.axios.righi.apk`): il worker sceglie l'APK giusto per ogni app in base al package. Le release di test sono _pre-release_ con `preview` nel tag.
+
+- Una riga `[obbligatorio]` nelle note della release rende l'aggiornamento non rimandabile nell'app (la riga non viene mostrata).
+- Prima di annunciare una release, installa una volta i due APK con Play Protect attivo e tocca «Analizza l'app»: dopo la prima analisi Google conosce il file e l'avviso di norma non compare più.
+
+**OTA e APK vecchi.** Un OTA arriva solo alle build con la stessa `runtimeVersion`. Prima di ogni pubblicazione `scripts/native-compat.js` confronta la parte nativa con quella registrata in `ota-compat.json`: se il codice ha bisogno di un nuovo APK, la pubblicazione si ferma. In quel caso va aumentata `runtimeVersion` e distribuito prima l'APK.
 
 Le app installate trovano la nuova versione tramite `GET /api/latest-apk` del worker "update" e la scaricano da `/api/download-apk`.
 

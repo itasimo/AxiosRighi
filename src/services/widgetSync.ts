@@ -137,25 +137,36 @@ export const WidgetSyncService = {
         return nativeWidgetBridge.requestWidgetPin(kind, "{}")
     },
 
+    /** Al logout: QR e contenuti dell'account spariscono dai widget. */
+    async clear(): Promise<void> {
+        if (!this.isAvailable()) return
+        for (const widget of await getWidgetInfo(WIDGET_NAME)) {
+            const model = await readWidgetModel(widget.widgetId)
+            if (!model) continue
+            await writeWidgetModel(widget.widgetId, { ...model, cards: [] })
+        }
+        await this.syncWidgetData(null)
+    },
+
+    /** qrCodeData null: QR non disponibile, riquadro bianco. */
     async syncWidgetData(
-        qrCodeData: string,
+        qrCodeData: string | null,
         theme: WidgetTheme = "dark",
     ): Promise<void> {
         if (!this.isAvailable()) return
         // Persist the theme so headless (background) widget updates created
         // or refreshed while the app is closed use the same theme.
         await writeWidgetTheme(theme)
-        const qrCode = QRCode.create(
-            qrCodeData || "AXIOS-SECURE-STUDENT-PASS-2026",
-            { errorCorrectionLevel: "L" },
-        )
+        const modules = qrCodeData
+            ? QRCode.create(qrCodeData, { errorCorrectionLevel: "L" }).modules
+            : { size: 21, data: new Uint8Array(21 * 21) }
         const qrCodeMatrix = {
-            size: qrCode.modules.size,
-            data: Array.from(qrCode.modules.data),
+            size: modules.size,
+            data: Array.from(modules.data),
         }
         await nativeWidgetBridge.setWidgetPayload(
             JSON.stringify({
-                qrCodeData,
+                qrCodeData: qrCodeData ?? "",
                 qrCodeMatrix,
                 lastUpdated: Date.now(),
             }),
@@ -164,7 +175,8 @@ export const WidgetSyncService = {
         const widgets = await getWidgetInfo(WIDGET_NAME)
         const models = new Map<number, StoredAndroidWidgetModel>()
         const widgetsBySection = new Map<string, typeof widgets>()
-        for (const widget of widgets) {
+        // Senza sessione restano com'erano (o vuoti, vedi clear).
+        for (const widget of qrCodeData ? widgets : []) {
             const stored = await readWidgetModel(widget.widgetId)
             if (!stored) continue
             models.set(widget.widgetId, stored)

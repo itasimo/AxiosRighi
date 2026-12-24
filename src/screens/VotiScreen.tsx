@@ -10,6 +10,7 @@ import {
 import { RefreshControl } from "../components/RefreshControl"
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { GradeSimulator } from "../components/GradeSimulator"
 import { getColors } from "../constants/colors"
@@ -35,6 +36,9 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [selectedSubject, setSelectedSubject] = useState<string>("Tutti")
     const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
     const [refreshing, setRefreshing] = useState(false)
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("voti") ? "ok" : "loading",
+    )
     const chartScrollRef = useRef<ScrollView>(null)
     // Grafico aperto sugli ultimi voti: subito e di nuovo dopo il layout
     // (su Android il primo scrollToEnd puo' arrivare prima delle misure).
@@ -51,8 +55,10 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             const data = await ApiService.getVoti()
             setVoti(data)
+            setStatus("ok")
         } catch (e) {
             console.warn("Error loading voti:", e)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }
 
@@ -79,9 +85,9 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const subjects = [
         "Tutti",
-        ...Array.from(new Set(anno.map((v) => v.materia))).sort((a, b) =>
-            String(a).localeCompare(String(b), "it"),
-        ),
+        ...Array.from(
+            new Set(anno.map((v) => String(v?.materia ?? "")).filter(Boolean)),
+        ).sort((a, b) => a.localeCompare(b, "it")),
     ]
 
     const parseDay = (value?: string): number => {
@@ -603,6 +609,14 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 )}
             </View>
 
+            {anno.length === 0 && (
+                <ListState
+                    status={status}
+                    empty="Nessun voto registrato."
+                    onRetry={loadData}
+                    theme={theme}
+                />
+            )}
             {/* Voti List */}
             {displayedVoti.map((v, idx) => {
                 const isEligible = isGradeEligibleForMedia(v)
@@ -626,12 +640,9 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         key={idx}
                         subject={v.materia}
                         date={v.data}
-                        title={v.tipo + ": " + v.voto}
+                        title={(v.tipo || "Voto") + ": " + (v.voto ?? "")}
                         content={
-                            v.commento ||
-                            v.argomento ||
-                            v.descrizione ||
-                            "Nessuna descrizione"
+                            v.commento || v.argomento || v.descrizione || ""
                         }
                         badgeText={badgeText}
                         badgeColor={badgeColor}

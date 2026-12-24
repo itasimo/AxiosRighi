@@ -134,7 +134,7 @@ android {
         ]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 14
+        versionCode 15
         // Le build del canale development hanno il suffisso "-dev.N"
         // (-PdevNumber=N, default 1), uguale al tag della release GitHub
         // (v1.0.13-dev.N): l'app confronta le versioni con quel tag.

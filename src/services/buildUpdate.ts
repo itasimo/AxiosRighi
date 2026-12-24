@@ -162,7 +162,9 @@ export const BuildUpdateService = {
         } catch (error) {
             console.warn("Build update check failed:", error)
             if (options.throwOnError)
-                throw new Error("Impossibile controllare gli aggiornamenti.")
+                throw new Error(
+                    "Non riesco a controllare gli aggiornamenti. Riprova tra poco.",
+                )
             return null
         }
         if (!info) return null
@@ -188,11 +190,23 @@ export const BuildUpdateService = {
             )
             if (Date.now() - last < LAUNCH_CHECK_EVERY_MS) return null
         } catch {}
-        const info = await this.check()
-        AsyncStorage.setItem(LAUNCH_CHECK_KEY, String(Date.now())).catch(
+        try {
+            const info = await this.check({ throwOnError: true })
+            // Con un aggiornamento da proporre si ricontrolla alla prossima
+            // apertura: se ora viene ignorato non deve sparire per 12 ore.
+            if (!info)
+                await AsyncStorage.setItem(LAUNCH_CHECK_KEY, String(Date.now()))
+            return info
+        } catch {
+            return null // Senza rete: si riprova alla prossima apertura.
+        }
+    },
+
+    /** "Più tardi": non lo ripropone per 12 ore. */
+    async later(): Promise<void> {
+        await AsyncStorage.setItem(LAUNCH_CHECK_KEY, String(Date.now())).catch(
             () => {},
         )
-        return info
     },
 
     /**
@@ -241,10 +255,8 @@ export const BuildUpdateService = {
             const result = await download.downloadAsync()
             if (!result || result.status < 200 || result.status >= 300) {
                 await FileSystem.deleteAsync(partial, { idempotent: true })
-                throw new Error(
-                    "Download non riuscito" +
-                        (result ? " (HTTP " + result.status + ")" : ""),
-                )
+                console.warn("download APK: HTTP " + result?.status)
+                throw new Error("Il download si è interrotto. Riprova.")
             }
             await FileSystem.moveAsync({ from: partial, to: target })
         }

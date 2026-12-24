@@ -5,6 +5,12 @@
 // aprono direttamente, dopo averli rinnovati se sono scaduti.
 import { Linking, Platform } from "react-native"
 import { ApiService } from "./apiService"
+import { Feedback } from "./feedback"
+import {
+    friendlyError,
+    isExpectedRefusal,
+    isNetworkError,
+} from "../utils/errors"
 import { openLinkAfterWait } from "./openLink"
 import { isExpired, needsWebSession } from "../utils/documentLinks"
 
@@ -106,8 +112,28 @@ export async function clearDocuments() {
     }
 }
 
+/** Due fallimenti sullo stesso file, con la rete a posto: qualcosa non va. */
+async function watched(subject: string, open: () => Promise<void>) {
+    try {
+        await open()
+        Feedback.fileAperto(subject)
+    } catch (e) {
+        const expected =
+            isNetworkError(e) ||
+            isExpectedRefusal(e) ||
+            /^Nessuna app/.test(String((e as any)?.message))
+        if (!expected) {
+            Feedback.fileFallito(subject, String((e as any)?.message ?? e))
+        }
+        throw e
+    }
+}
+
 /** Apre un link restituito da Axios. */
-export async function openDocument(link: string, name = "") {
+export const openDocument = (link: string, name = "") =>
+    watched(name || link.split("?")[0].slice(-80), () => openLink(link, name))
+
+async function openLink(link: string, name: string) {
     let url = link
     const expired = isExpired(url)
     if (expired) url = await ApiService.renewFileLink(url)
@@ -133,23 +159,21 @@ export async function openDocument(link: string, name = "") {
 
 /** PDF della pagella: link di Axios se c'e', altrimenti stampa dal portale. */
 export async function openPagella(periodo: string, url: string | null) {
-    if (url) return openDocument(url)
-    return downloadAndOpen(async (api) => {
-        const nome = (t: string) =>
-            t
-                .replace(/\(.*\)/, "")
-                .trim()
-                .toUpperCase()
-        const pagelle: string[] = await api.getOpzioni("pagelle")
-        const i = pagelle.findIndex((p) => nome(p) === nome(periodo))
-        if (i < 0) throw new Error("Stampa della pagella non disponibile")
-        return api.web.getPagellaPdfUrl(i)
-    })
+    if (url) return openDocument(url, "pagella " + periodo + ".pdf")
+    return watched("pagella " + periodo, () =>
+        downloadAndOpen(async (api) => {
+            const nome = (t: string) =>
+                t
+                    .replace(/\(.*\)/, "")
+                    .trim()
+                    .toUpperCase()
+            const pagelle: string[] = await api.getOpzioni("pagelle")
+            const i = pagelle.findIndex((p) => nome(p) === nome(periodo))
+            if (i < 0) throw new Error("Stampa della pagella non disponibile")
+            return api.web.getPagellaPdfUrl(i)
+        }),
+    )
 }
 
-export const documentError = (e: unknown): string => {
-    const text = String((e as any)?.message ?? e)
-    return /^(Nessuna app|Stampa della pagella|Il file)/.test(text)
-        ? text
-        : "Impossibile aprire il documento, riprova"
-}
+export const documentError = (e: unknown): string =>
+    friendlyError(e, "Il documento non si è aperto. Riprova.")

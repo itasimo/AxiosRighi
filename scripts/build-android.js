@@ -9,12 +9,17 @@
 //   npm run apk -- -PupdatesChannel=preview                  (test build)
 //   npm run apk -- -PpushTransport=fcm -PupdatesChannel=preview
 //
+//   npm run apk:all -- -PupdatesChannel=development -PdevNumber=3
+//       -> tutte e due le varianti (FCM e MCS), controllate e rinominate in
+//          apk/, pronte da allegare a una release GitHub
+//
 // JAVA_HOME / ANDROID_HOME do not need to be set: common install folders
 // are searched automatically. Output:
 //   android/app/build/outputs/apk/release/app-release.apk
 const fs = require("fs")
 const path = require("path")
 const { spawnSync } = require("child_process")
+const { currentRuntime, register } = require("./native-compat")
 
 const ROOT = path.resolve(__dirname, "..")
 const ANDROID = path.join(ROOT, "android")
@@ -105,33 +110,95 @@ if (CHECK_ONLY) {
     process.exit(0)
 }
 
-console.log("\nBuild release (qualche minuto)...")
-const gradlew = path.join(ANDROID, IS_WIN ? "gradlew.bat" : "gradlew")
-const gradleArgs = [
-    ":app:assembleRelease",
-    "--console=plain",
-    // -PpushTransport=mcs|fcm, -PupdatesChannel=production|preview
-    ...process.argv.slice(2).filter((a) => /^-P[A-Za-z]+=[\w.-]+$/.test(a)),
-]
-// .bat files need cmd.exe on Windows.
-const result = spawnSync(
-    IS_WIN ? "cmd.exe" : gradlew,
-    IS_WIN ? ["/d", "/c", gradlew, ...gradleArgs] : gradleArgs,
-    {
-        cwd: ANDROID,
-        stdio: "inherit",
-        env: {
-            ...process.env,
-            JAVA_HOME: jdk,
-            ANDROID_HOME: sdk,
-            ANDROID_SDK_ROOT: sdk,
-            NODE_ENV: "production",
-            PATH: path.join(jdk, "bin") + path.delimiter + process.env.PATH,
-        },
-    },
-)
-if (result.status !== 0)
-    fail("Build Gradle fallita (codice " + result.status + ").")
+// Le due varianti: cambiano package e modo di ricevere le notifiche.
+const VARIANTS = {
+    fcm: { label: "FCM", id: "com.axiositalia.re.family" },
+    mcs: { label: "MCS", id: "com.axios.righi" },
+}
+const RELEASE = path.join(ANDROID, "app/build/outputs/apk/release")
+const OUT = path.join(ROOT, "apk")
 
-const apk = path.join(ANDROID, "app/build/outputs/apk/release/app-release.apk")
-console.log("\n  ✓ APK pronto: " + path.relative(ROOT, apk))
+const props = process.argv
+    .slice(2)
+    .filter((a) => /^-P[A-Za-z]+=[\w.-]+$/.test(a))
+const prop = (name) =>
+    props.find((p) => p.startsWith(`-P${name}=`))?.split("=")[1]
+const channel = prop("updatesChannel") || "production"
+const transports = process.argv.includes("--all")
+    ? ["fcm", "mcs"]
+    : [prop("pushTransport") || "mcs"]
+
+let runtime
+try {
+    runtime = currentRuntime()
+} catch (e) {
+    fail(e.message)
+}
+const version = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8"))
+    .expo.version
+
+/** Controlla l'APK appena compilato e lo copia in apk/ con un nome chiaro. */
+function collect(transport) {
+    const { label, id } = VARIANTS[transport]
+    const meta = JSON.parse(
+        fs.readFileSync(path.join(RELEASE, "output-metadata.json"), "utf8"),
+    )
+    const name = meta.elements[0].versionName
+    const expected =
+        channel === "development"
+            ? `${version}-dev.${prop("devNumber") || "1"}`
+            : version
+    if (meta.applicationId !== id)
+        fail(`Package sbagliato: ${meta.applicationId} invece di ${id}.`)
+    if (name !== expected)
+        fail(
+            `Versione sbagliata: ${name} invece di ${expected}.`,
+            "version (app.json) e versionName (build.gradle) devono coincidere.",
+        )
+    fs.mkdirSync(OUT, { recursive: true })
+    // Il package resta nel nome: il worker sceglie l'APK da li'.
+    const suffix = channel === "preview" ? "-preview" : ""
+    const file = path.join(
+        OUT,
+        `AxiosRighi-${name}${suffix}-${label}-${id}.apk`,
+    )
+    fs.copyFileSync(path.join(RELEASE, meta.elements[0].outputFile), file)
+    const mb = Math.round(fs.statSync(file).size / 1e6)
+    console.log(`\n  ✓ ${path.relative(ROOT, file)} (${mb} MB, ${channel})`)
+}
+
+const gradlew = path.join(ANDROID, IS_WIN ? "gradlew.bat" : "gradlew")
+for (const transport of transports) {
+    console.log(`\nBuild release ${transport} (qualche minuto)...`)
+    const gradleArgs = [
+        ":app:assembleRelease",
+        "--console=plain",
+        // -PpushTransport=mcs|fcm, -PupdatesChannel=production|preview
+        ...props.filter((p) => !p.startsWith("-PpushTransport=")),
+        "-PpushTransport=" + transport,
+    ]
+    // .bat files need cmd.exe on Windows.
+    const result = spawnSync(
+        IS_WIN ? "cmd.exe" : gradlew,
+        IS_WIN ? ["/d", "/c", gradlew, ...gradleArgs] : gradleArgs,
+        {
+            cwd: ANDROID,
+            stdio: "inherit",
+            env: {
+                ...process.env,
+                JAVA_HOME: jdk,
+                ANDROID_HOME: sdk,
+                ANDROID_SDK_ROOT: sdk,
+                NODE_ENV: "production",
+                PATH: path.join(jdk, "bin") + path.delimiter + process.env.PATH,
+            },
+        },
+    )
+    if (result.status !== 0)
+        fail("Build Gradle fallita (codice " + result.status + ").")
+    collect(transport)
+}
+if (register(runtime))
+    console.log(
+        `\n  ✓ Runtime ${runtime} registrato in ota-compat.json (da committare).`,
+    )

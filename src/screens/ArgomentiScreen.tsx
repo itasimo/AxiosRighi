@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { PressableScale, SkeletonList } from "../components/ui"
 import { ApiService } from "../services/apiService"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 
@@ -91,20 +92,19 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [data, setData] = useState<any[]>(
         () => ApiService.peek("argomenti") ?? [],
     )
-    const [loading, setLoading] = useState(() => !ApiService.peek("argomenti"))
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("argomenti") ? "ok" : "loading",
+    )
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
     const colors = getColors(theme)
 
     const loadData = useCallback(async () => {
         try {
-            setError(null)
             setData(await ApiService.getArgomenti())
+            setStatus("ok")
         } catch (e: any) {
             console.warn(e)
-            setError("Impossibile caricare gli argomenti.")
-        } finally {
-            setLoading(false)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }, [])
 
@@ -263,22 +263,17 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 </View>
             )}
 
-            {loading ? (
-                <SkeletonList
+            {groups.length === 0 ? (
+                <ListState
+                    status={status}
+                    empty={
+                        filtering
+                            ? "Nessun argomento con questi filtri."
+                            : "Nessun argomento registrato."
+                    }
+                    onRetry={loadData}
                     theme={theme}
-                    count={4}
-                    style={{ paddingHorizontal: 0 }}
                 />
-            ) : error ? (
-                <Text style={[styles.empty, { color: colors.danger }]}>
-                    {error}
-                </Text>
-            ) : groups.length === 0 ? (
-                <Text style={[styles.empty, { color: colors.textSecondary }]}>
-                    {filtering
-                        ? "Nessun argomento con questi filtri."
-                        : "Nessun argomento registrato."}
-                </Text>
             ) : (
                 groups.map((group) => (
                     <View key={group.giorno}>

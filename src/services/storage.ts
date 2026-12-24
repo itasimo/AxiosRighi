@@ -73,6 +73,13 @@ const STORAGE_KEYS = {
     STUDENT_CLASS: "@axios_student_class",
 }
 
+/** Dati dell'account: si cancellano al logout. */
+const ACCOUNT_KEYS = [
+    STORAGE_KEYS.COMPITI_DONE,
+    STORAGE_KEYS.COMUNICAZIONI_LETTE,
+    STORAGE_KEYS.COMUNICAZIONI_NON_LETTE,
+]
+
 const DEFAULT_SETTINGS: UserSettings = {
     sectionOrder: DEFAULT_SECTION_ORDER,
     visibleModules: ALL_SECTIONS.reduce(
@@ -372,6 +379,12 @@ export const StorageService = {
     },
 
     // --- Classe frequentante (dal curriculum) ---
+    /** Al logout: classe, compiti fatti e circolari lette sono dell'account. */
+    async clearAccountData(): Promise<void> {
+        await this.setStudentClass(null)
+        await AsyncStorage.multiRemove([...ACCOUNT_KEYS])
+    },
+
     async getStudentClass(): Promise<string | null> {
         try {
             return await AsyncStorage.getItem(STORAGE_KEYS.STUDENT_CLASS)

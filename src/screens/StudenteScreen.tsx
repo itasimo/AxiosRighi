@@ -9,7 +9,7 @@ import {
     Linking,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
-import { SkeletonList } from "../components/ui"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { ApiService } from "../services/apiService"
 import { getColors, ThemeMode } from "../constants/colors"
 
@@ -23,20 +23,19 @@ export const StudenteScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
     const [profile, setProfile] = useState<any>(null)
-    const [loading, setLoading] = useState(true)
+    const [status, setStatus] = useState<LoadStatus>("loading")
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
     const colors = getColors(theme)
 
     const loadData = useCallback(async () => {
         try {
-            setError(null)
-            setProfile(await ApiService.getStudenteProfile())
+            const next = await ApiService.getStudenteProfile()
+            if (!next) throw new Error("profilo non disponibile")
+            setProfile(next)
+            setStatus("ok")
         } catch (e: any) {
             console.warn(e)
-            setError("Impossibile caricare il profilo studente.")
-        } finally {
-            setLoading(false)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }, [])
 
@@ -147,16 +146,13 @@ export const StudenteScreen: React.FC<{ theme?: ThemeMode }> = ({
                 ) : null}
             </View>
 
-            {loading ? (
-                <SkeletonList
+            {!profile ? (
+                <ListState
+                    status={status}
+                    empty=""
+                    onRetry={loadData}
                     theme={theme}
-                    count={4}
-                    style={{ paddingHorizontal: 0 }}
                 />
-            ) : error && !profile ? (
-                <Text style={[styles.empty, { color: colors.textSecondary }]}>
-                    {error}
-                </Text>
             ) : (
                 <>
                     {card("Anagrafica", [
@@ -172,12 +168,6 @@ export const StudenteScreen: React.FC<{ theme?: ThemeMode }> = ({
                         },
                         { label: "Codice fiscale", value: p.codiceFiscale },
                         { label: "Cittadinanza", value: p.cittadinanza },
-                    ])}
-
-                    {card("Scuola", [
-                        { label: "Codice alunno", value: p.codiceAlunno },
-                        { label: "Codice SIDI", value: p.codiceSIDI },
-                        { label: "ID alunno", value: p.idAlunno },
                     ])}
 
                     {card("Contatti", [

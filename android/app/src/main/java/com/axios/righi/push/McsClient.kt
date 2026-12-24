@@ -34,6 +34,10 @@ class McsClient(private val ctx: Context) {
     @Volatile var running = false
     @Volatile var connected = false
     private var thread: Thread? = null
+    // Attesa tra un tentativo e l'altro, interrotta quando torna la rete.
+    private val waitLock = Object()
+    private var wakeUp = false
+    private var refusedLogins = 0
 
     private val prefs get() = PushPrefs.get(ctx)
 
@@ -53,6 +57,7 @@ class McsClient(private val ctx: Context) {
     /** Chiude il socket: il loop si riconnette (cambio rete, risveglio). */
     fun reconnectNow() {
         try { socket?.close() } catch (_: Exception) {}
+        synchronized(waitLock) { wakeUp = true; waitLock.notifyAll() }
     }
 
     private fun loop() {
@@ -62,7 +67,6 @@ class McsClient(private val ctx: Context) {
                 val cfg = PushConfig.load(ctx) ?: run { Thread.sleep(5000); null } ?: continue
                 McsRegistration.ensure(ctx, cfg) // garantisce checkin + token
                 session()
-                backoff = 2000L
             } catch (e: InterruptedException) {
                 if (!running) return
             } catch (e: Exception) {
@@ -70,10 +74,25 @@ class McsClient(private val ctx: Context) {
                 PushLog.event(ctx, "mcs errore connessione", e.toString())
                 // rete assente, socket chiuso, errore di registrazione: si riprova
             }
+            // Era collegato: la caduta e' nuova, si riparte da un'attesa breve.
+            if (connected) backoff = 2000L
             connected = false
             if (!running) return
-            try { Thread.sleep(backoff) } catch (_: InterruptedException) { if (!running) return }
-            backoff = minOf(backoff * 2, 5 * 60 * 1000L)
+            val woken = try { pause(backoff) } catch (_: InterruptedException) { if (!running) return; false }
+            backoff = if (woken) 2000L else minOf(backoff * 2, 5 * 60 * 1000L)
+        }
+    }
+
+    /** Aspetta al massimo ms; true se interrotta da reconnectNow(). */
+    private fun pause(ms: Long): Boolean {
+        synchronized(waitLock) {
+            // Anche al risveglio almeno un secondo, per non insistere a vuoto.
+            val already = wakeUp
+            wakeUp = false
+            waitLock.wait(if (already) 1000L else ms)
+            val woken = already || wakeUp
+            wakeUp = false
+            return woken
         }
     }
 
@@ -135,8 +154,14 @@ class McsClient(private val ctx: Context) {
                         val f = PbReader.parse(payload)
                         if (f.any { it.number == 7 && it.wire == 2 && it.bytes!!.isNotEmpty() }) {
                             // errore di login: credenziali non piu' valide
+                            // Rifiutate piu' volte: nuova registrazione.
+                            if (++refusedLogins >= 3) {
+                                refusedLogins = 0
+                                McsRegistration.forget(ctx)
+                            }
                             throw IllegalStateException("login MCS rifiutato")
                         }
+                        refusedLogins = 0
                         connected = true
                         android.util.Log.i("AxiosPush", "MCS: login ok")
                         PushLog.event(ctx, "mcs connesso", null)

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import type { WidgetTaskHandlerProps } from "react-native-android-widget"
 import { ALL_SECTIONS } from "../constants/sections"
+import { LoginGuard } from "../services/loginGuard"
 import { ApiService } from "../services/apiService"
 import {
     SecureAuthService,
@@ -209,7 +210,12 @@ async function ensureWidgetLoggedIn(): Promise<boolean> {
     if (ApiService.isLoggedIn()) return true
     try {
         const creds = await SecureAuthService.getCredentials()
-        if (creds.username && creds.password) {
+        // Password rifiutata: ritentare ogni mezz'ora bloccherebbe l'account.
+        if (
+            creds.username &&
+            creds.password &&
+            (await LoginGuard.automatic()) === "si"
+        ) {
             await ApiService.login(
                 DEFAULT_CODICE_FISCALE,
                 creds.username,

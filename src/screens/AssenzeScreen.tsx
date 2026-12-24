@@ -9,9 +9,15 @@ import {
     Modal,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
-import { SkeletonList, toast } from "../components/ui"
+import { toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
 import { SchoolYear } from "../services/schoolYear"
+import { useHoldApp } from "../services/appBusy"
+import { DataCache } from "../services/cache"
+import { Feedback } from "../services/feedback"
+import { friendlyError } from "../utils/errors"
+import { showDialog } from "../components/Dialog"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 import { calcoloIndicator, calcoloLabel } from "../utils/flags"
@@ -47,9 +53,10 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [data, setData] = useState<any[]>(
         () => ApiService.peek("assenze") ?? [],
     )
-    const [loading, setLoading] = useState(() => !ApiService.peek("assenze"))
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("assenze") ? "ok" : "loading",
+    )
     const [refreshing, setRefreshing] = useState(false)
-    const [, setError] = useState<string | null>(null)
     const [filter, setFilter] = useState<FilterKey>("tutte")
     const [selected, setSelected] = useState<any | null>(null)
     const [motivo, setMotivo] = useState<string | null>(null)
@@ -61,25 +68,39 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const loadData = useCallback(async () => {
         try {
-            setError(null)
-            setData(await ApiService.getAssenze())
-        } catch (e: any) {
+            const list = await ApiService.getAssenze()
+            setData(list)
+            setStatus("ok")
+            if (!SchoolYear.isPast())
+                Feedback.checkGiustificate(
+                    list
+                        .filter((a) => a?.giustificata !== true)
+                        .map((a) => String(a?.id)),
+                )
+        } catch (e) {
             console.warn(e)
-            setError("Impossibile caricare le assenze.")
-        } finally {
-            setLoading(false)
+            setStatus((now) => (now === "ok" ? now : "error"))
+        }
+    }, [])
+
+    // I motivi servono solo a chi puo' giustificare: Axios li rifiuta agli
+    // altri, e non e' un errore.
+    const loadMotivi = useCallback(async () => {
+        try {
+            const rules = await ApiService.getRegole()
+            setRegole(rules)
+            if (rules.giustifica)
+                setMotivi(await ApiService.getOpzioni("motivi"))
+        } catch (e) {
+            console.warn("motivi:", e)
         }
     }, [])
 
     useEffect(() => {
         loadData()
-        ApiService.getRegole()
-            .then(setRegole)
-            .catch(() => {})
-        ApiService.getOpzioni("motivi")
-            .then(setMotivi)
-            .catch(() => {})
-    }, [loadData])
+        loadMotivi()
+    }, [loadData, loadMotivi])
+    useHoldApp(!!selected)
 
     // Stesse condizioni dell'app ufficiale.
     const bloccata = (item: any): string | null => {
@@ -142,6 +163,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const openGiustifica = (item: any) => {
         if (item?.giustificata === true || bloccata(item)) return
+        if (motivi === null) loadMotivi()
         setSelected(item)
         // Preselezionato solo se la scuola lo rende facoltativo.
         setMotivo(motivi?.find((m) => m === "Non specificato") ?? null)
@@ -165,13 +187,15 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                         : a,
                 ),
             )
+            Feedback.giustificata(String(selected.id))
             setSelected(null)
             toast.success("Giustificazione inviata alla scuola")
-        } catch (e: any) {
-            // The error dialog (with the log) opens from ApiService; the toast
-            // covers network errors, which don't produce a report.
+        } catch (e) {
             setSelected(null)
-            toast.error(e?.message || "Impossibile giustificare.")
+            showDialog(
+                "Giustificazione non confermata",
+                friendlyError(e, "La scuola non l'ha accettata. Riprova."),
+            )
             // Se la richiesta era arrivata lo stesso, l'elenco lo mostra.
             loadData()
         } finally {
@@ -246,11 +270,19 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
-                    Totale anno scolastico in corso
+                    {SchoolYear.isPast()
+                        ? "Totale dell'anno scelto"
+                        : "Totale di quest'anno scolastico"}
                 </Text>
             </View>
 
-            <View style={styles.statsRow}>
+            <View
+                style={[
+                    styles.statsRow,
+                    // Zeri non veri finche' i dati non arrivano.
+                    status !== "ok" && { display: "none" },
+                ]}
+            >
                 {renderStat("Totale", totale, colors.tint, colors.cardAlt)}
                 {renderStat(
                     "Giustificate",
@@ -303,20 +335,19 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 })}
             </View>
 
-            {loading ? (
-                <SkeletonList
+            {filtered.length === 0 ? (
+                <ListState
+                    status={status}
+                    empty={
+                        totale === 0
+                            ? "Nessuna assenza registrata."
+                            : filter === "daGiustificare"
+                              ? "Niente da giustificare."
+                              : "Nessuna assenza giustificata."
+                    }
+                    onRetry={loadData}
                     theme={theme}
-                    count={4}
-                    style={{ paddingHorizontal: 0 }}
                 />
-            ) : filtered.length === 0 ? (
-                <Text
-                    style={[styles.emptyText, { color: colors.textSecondary }]}
-                >
-                    {totale === 0
-                        ? "Nessuna assenza registrata."
-                        : "Nessuna corrispondenza con il filtro attivo."}
-                </Text>
             ) : (
                 groups.map((group) => (
                     <View key={group.key}>
@@ -343,9 +374,11 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                 ))
             )}
 
-            <Text style={[styles.note, { color: colors.textSecondary }]}>
-                Tocca una assenza da giustificare per aprirla.
-            </Text>
+            {data.some((a) => a?.giustificata !== true && !bloccata(a)) && (
+                <Text style={[styles.note, { color: colors.textSecondary }]}>
+                    Tocca un'assenza da giustificare per aprirla.
+                </Text>
+            )}
 
             <Modal
                 visible={!!selected}
@@ -393,7 +426,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                             {motivi?.length === 0
                                 ? "La scuola non chiede il motivo"
                                 : motivi === null
-                                  ? "Motivi non disponibili: controlla la connessione e riapri la pagina"
+                                  ? "Carico i motivi… Se non arrivano, controlla internet."
                                   : "Scegli il motivo"}
                         </Text>
                         <ScrollView

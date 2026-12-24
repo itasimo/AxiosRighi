@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { toast } from "../components/ui"
 import { documentError, openDocument } from "../services/documents"
@@ -13,7 +14,9 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         () => ApiService.peek("documenti") ?? [],
     )
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("documenti") ? "ok" : "loading",
+    )
     const opening = useRef(false)
     const isDark = theme === "dark"
 
@@ -21,10 +24,10 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             const res = await ApiService.getDocumenti()
             setDocuments(Array.isArray(res) ? res : [])
-            setError(null)
+            setStatus("ok")
         } catch (e) {
             console.warn("Error loading Documenti:", e)
-            setError("Impossibile caricare i documenti.")
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }
 
@@ -74,35 +77,31 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 </Text>
             </View>
 
-            {error && <Text style={styles.errorText}>{error}</Text>}
-
-            {documents.length > 0
-                ? documents.map((item, idx) => (
-                      <UniversalCard
-                          key={item?.downloadLink || idx}
-                          subject="Documento"
-                          date={item?.data || "Segreteria"}
-                          title={item?.title || item?.titolo}
-                          content={
-                              item?.description ||
-                              "Nessuna descrizione disponibile."
-                          }
-                          type="Documento"
-                          badgeText="DOWNLOAD"
-                          badgeColor="#38BDF8"
-                          theme={theme}
-                          onPress={() =>
-                              item?.downloadLink
-                                  ? open(item.downloadLink)
-                                  : null
-                          }
-                      />
-                  ))
-                : !error && (
-                      <Text style={styles.emptyText}>
-                          Nessun documento disponibile.
-                      </Text>
-                  )}
+            {documents.length > 0 ? (
+                documents.map((item, idx) => (
+                    <UniversalCard
+                        key={item?.downloadLink || idx}
+                        subject="Documento"
+                        date={item?.data || "Segreteria"}
+                        title={item?.title || item?.titolo}
+                        content={item?.description || ""}
+                        type="Documento"
+                        badgeText="APRI"
+                        badgeColor="#38BDF8"
+                        theme={theme}
+                        onPress={() =>
+                            item?.downloadLink ? open(item.downloadLink) : null
+                        }
+                    />
+                ))
+            ) : (
+                <ListState
+                    status={status}
+                    empty="Nessun documento disponibile."
+                    onRetry={loadData}
+                    theme={theme}
+                />
+            )}
         </ScrollView>
     )
 }

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.axios.righi.BuildConfig
 import com.axios.righi.MainActivity
+import com.axios.righi.R
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.WritableMap
@@ -176,7 +177,7 @@ object PushDispatcher {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notif = NotificationCompat.Builder(ctx, channel)
-            .setSmallIcon(ctx.applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (title.isEmpty()) "Registro" else title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

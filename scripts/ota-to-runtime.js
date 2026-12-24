@@ -9,13 +9,12 @@
 // (and expo_runtime_version in strings.xml), runs `eas update`, then
 // always restores both files.
 //
-// Only do this when the JS does not need native code missing from that
-// build: here it is safe because every new native feature is optional
-// (AxiosAppIcon is checked before use, old builds download the APK from
-// the browser).
+// Refused if the JS may need native code missing from those builds: see
+// scripts/native-compat.js.
 const fs = require("fs")
 const path = require("path")
 const { spawnSync } = require("child_process")
+const { assertCompatible } = require("./native-compat")
 
 const ROOT = path.resolve(__dirname, "..")
 const APP_JSON = path.join(ROOT, "app.json")
@@ -34,6 +33,8 @@ if (!runtime || !/^\d+\.\d+\.\d+$/.test(runtime)) {
     console.error("Uso: npm run ota:to -- --runtime 1.0.6 --channel preview")
     process.exit(1)
 }
+
+assertCompatible(runtime)
 
 const originalApp = fs.readFileSync(APP_JSON, "utf8")
 const originalStrings = fs.readFileSync(STRINGS, "utf8")

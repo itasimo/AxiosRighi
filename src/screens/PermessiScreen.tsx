@@ -14,6 +14,11 @@ import {
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { showDialog } from "../components/Dialog"
+import { useHoldApp } from "../services/appBusy"
+import { DataCache } from "../services/cache"
+import { Feedback } from "../services/feedback"
+import { friendlyError } from "../utils/errors"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { ApiService } from "../services/apiService"
 import { UniversalCard } from "../components/UniversalCard"
 import { ModalOverlay } from "../components/ModalOverlay"
@@ -85,9 +90,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
     const [data, setData] = useState<PermessiData>(EMPTY)
-    const [loading, setLoading] = useState(true)
+    const [status, setStatus] = useState<LoadStatus>("loading")
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
     const [formOpen, setFormOpen] = useState(false)
 
     const [tipo, setTipo] = useState<string | null>(null)
@@ -107,25 +111,32 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const loadData = useCallback(async () => {
         try {
-            setError(null)
-            setData(await ApiService.getPermessi())
-        } catch (e: any) {
+            const next = await ApiService.getPermessi()
+            setData(next)
+            setStatus("ok")
+            return next
+        } catch (e) {
             console.warn(e)
-            setError("Impossibile caricare i permessi.")
-        } finally {
-            setLoading(false)
+            setStatus((now) => (now === "ok" ? now : "error"))
+            return null
         }
     }, [])
+    const loadTipi = useCallback(
+        () =>
+            ApiService.getOpzioni("permessi")
+                .then(setTipi)
+                .catch(() => {}),
+        [],
+    )
+    useHoldApp(formOpen)
 
     useEffect(() => {
         loadData()
         ApiService.getRegole()
             .then(setRegole)
             .catch(() => {})
-        ApiService.getOpzioni("permessi")
-            .then(setTipi)
-            .catch(() => {})
-    }, [loadData])
+        loadTipi()
+    }, [loadData, loadTipi])
 
     const blocco = SchoolYear.isPast()
         ? "Anno passato: sola lettura."
@@ -143,6 +154,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }
 
     const openForm = () => {
+        if (tipi === null) loadTipi()
         setEditId(null)
         setTipo(tipi?.[0] ?? null)
         setDataPermesso(todayIT())
@@ -183,10 +195,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                         try {
                             await run(String(item.id))
                             toast.success(done)
-                        } catch (e: any) {
-                            toast.error(
-                                e?.message || "Operazione non riuscita.",
-                            )
+                        } catch (e) {
+                            showDialog("Non confermato", friendlyError(e))
                         } finally {
                             setBusyId(null)
                             loadData()
@@ -237,7 +247,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const validateForm = (): string | null => {
         if (!tipi) {
-            return "Tipi di permesso non disponibili: controlla la connessione e riapri la pagina."
+            return "Non riesco a caricare i tipi di permesso. Controlla internet, chiudi e riapri questa finestra."
         }
         if (!tipo) return "Scegli il tipo di permesso."
         if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPermesso.trim())) {
@@ -282,6 +292,42 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         )
     }
 
+    const ids = (d: PermessiData) =>
+        Object.values(d).flatMap((list) =>
+            (list as any[]).map((p) => String(p?.id)),
+        )
+    /** Axios ha detto di si': la richiesta nuova deve comparire nell'elenco. */
+    const checkArrived = async (
+        sent: { tipo: string; data: string; orario?: string; ora?: string },
+        before: string[],
+        after: PermessiData,
+    ) => {
+        const arrived = (d: PermessiData) =>
+            ids(d).some((id) => !before.includes(id))
+        if (arrived(after)) return
+        // Il registro puo' metterci qualche secondo ad aggiornarsi.
+        await new Promise((r) => setTimeout(r, 5000))
+        const again = await ApiService.getPermessi().catch(() => null)
+        if (!again || DataCache.getStatus().offline) return
+        if (arrived(again)) setData(again)
+        else
+            Feedback.signal({
+                reason: "permesso-assente",
+                happened: `Hai inviato un permesso per il ${sent.data}, e il registro ha risposto che andava bene.`,
+                wrong: "Nell'elenco però non c'è: forse la scuola non l'ha ricevuto.",
+                facts: {
+                    atteso: "un permesso in più nell'elenco",
+                    ricevuto: "nessun permesso nuovo dopo 5 secondi",
+                    tipo: sent.tipo,
+                    data: sent.data,
+                    conOrario: !!sent.orario,
+                    conOraDiLezione: !!sent.ora,
+                    permessiPrima: before.length,
+                    permessiDopo: ids(again).length,
+                },
+            })
+    }
+
     const sendRequest = async () => {
         if (!tipo) return
         setSending(true)
@@ -293,6 +339,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 ora: isAssenza(tipo) ? undefined : ore.trim() || undefined,
                 motivo: motivo.trim(),
             }
+            const before = ids(data)
             if (editId) await ApiService.modificaPermesso(editId, richiesta)
             else await ApiService.inserisciPermesso(richiesta)
             setFormOpen(false)
@@ -301,9 +348,23 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                     ? "Richiesta modificata"
                     : "Richiesta inviata alla scuola",
             )
-            await loadData()
-        } catch (e: any) {
-            toast.error(e?.message || "Invio non riuscito.")
+            const after = await loadData()
+            if (!editId && status === "ok" && after)
+                checkArrived(richiesta, before, after)
+        } catch (e) {
+            // Inviata forse si', forse no: l'elenco aggiornato lo mostra. Se
+            // invece e' stata rifiutata il modulo resta aperto.
+            const uncertain = /non ha confermato/.test(
+                String((e as any)?.message),
+            )
+            if (uncertain) {
+                setFormOpen(false)
+                loadData()
+            }
+            showDialog(
+                uncertain ? "Invio non confermato" : "Richiesta non inviata",
+                friendlyError(e),
+            )
         } finally {
             setSending(false)
         }
@@ -445,20 +506,13 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                     "Puoi modificare o eliminare una richiesta finché la scuola non l'autorizza."}
             </Text>
 
-            {loading ? (
-                <View style={styles.loadingBox}>
-                    <ActivityIndicator color={colors.tint} size="small" />
-                </View>
-            ) : error ? (
-                <Text style={[styles.emptyText, { color: colors.danger }]}>
-                    {error}
-                </Text>
-            ) : totalItems === 0 ? (
-                <Text
-                    style={[styles.emptyText, { color: colors.textSecondary }]}
-                >
-                    Nessun permesso o richiesta presente.
-                </Text>
+            {totalItems === 0 ? (
+                <ListState
+                    status={status}
+                    empty="Nessun permesso e nessuna richiesta."
+                    onRetry={loadData}
+                    theme={theme}
+                />
             ) : (
                 GROUPS.map((group) => {
                     const items = data[group.key] || []

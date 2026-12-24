@@ -24,4 +24,8 @@ const extra = ((Constants.expoConfig || {}).extra || {}) as any
 
 export const UPDATE_MANIFEST_URL = String(extra.updateManifestUrl || "").trim()
 
+/** Guida all'installazione, con le immagini dei messaggi di Android. */
+export const INSTALL_PAGE_URL =
+    "https://axios-righi.ita-simo013.workers.dev/installa"
+
 export const BUNDLED_LATEST_APK: LatestApkInfo = require("./latestApk.json")

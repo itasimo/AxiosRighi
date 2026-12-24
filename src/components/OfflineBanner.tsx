@@ -65,7 +65,8 @@ export const OfflineBanner: React.FC<{ theme?: ThemeMode }> = ({
             >
                 <AppIcon name="wifi" size={13} color={colors.warning} />
                 <Text style={[styles.text, { color: colors.textPrimary }]}>
-                    Offline · dati salvati {formatSavedAt(status.savedAt)}
+                    Registro non raggiungibile · dati salvati{" "}
+                    {formatSavedAt(status.savedAt)}
                 </Text>
             </View>
         </Animated.View>

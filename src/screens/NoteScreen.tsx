@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { ApiService } from "../services/apiService"
 import { SchoolYear } from "../services/schoolYear"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 
 export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
@@ -10,7 +11,7 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }) => {
     const [notes, setNotes] = useState<any[]>([])
     const [refreshing, setRefreshing] = useState(false)
-    const [status, setStatus] = useState<"loading" | "ok" | "error">("loading")
+    const [status, setStatus] = useState<LoadStatus>("loading")
     const isDark = theme === "dark"
 
     const onRefresh = async () => {
@@ -73,15 +74,16 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     />
                 ))
             ) : (
-                <Text style={styles.emptyText}>
-                    {SchoolYear.isPast()
-                        ? "Nessuna nota disciplinare in questo anno."
-                        : status === "loading"
-                          ? "Caricamento..."
-                          : status === "error"
-                            ? "Impossibile caricare i dati. Trascina in basso per riprovare."
-                            : "Nessuna nota disciplinare presente. Ottimo lavoro!"}
-                </Text>
+                <ListState
+                    status={status}
+                    empty={
+                        SchoolYear.isPast()
+                            ? "Nessuna nota disciplinare in questo anno."
+                            : "Nessuna nota disciplinare. Ottimo lavoro!"
+                    }
+                    onRetry={loadData}
+                    theme={theme}
+                />
             )}
         </ScrollView>
     )

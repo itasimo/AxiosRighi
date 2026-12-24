@@ -6,7 +6,7 @@
         "runtimeVersion": "1.0.7",
         "updates": {
             "enabled": true,
-            "checkAutomatically": "NEVER",
+            "checkAutomatically": "ON_ERROR_RECOVERY",
             "fallbackToCacheTimeout": 0,
             "url": "https://u.expo.dev/981339ce-cc4f-4691-a829-b2ae1a49d1a6",
             "requestHeaders": {

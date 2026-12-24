@@ -7,6 +7,8 @@ import {
     useWindowDimensions,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
+import { SchoolYear } from "../services/schoolYear"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { getColors, ThemeMode } from "../constants/colors"
@@ -50,7 +52,11 @@ const fmt = (mins: number): string => {
 export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
-    const [data, setData] = useState<any[]>([])
+    const [data, setData] = useState<any[]>(() => {
+        const school = ApiService.peek("orarioScuola")
+        return school?.length ? school : (ApiService.peek("orario") ?? [])
+    })
+    const [status, setStatus] = useState<LoadStatus>("loading")
     const [className, setClassName] = useState<string | null>(null)
     const [refreshing, setRefreshing] = useState(false)
     const colors = getColors(theme)
@@ -69,8 +75,10 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                 rows = await ApiService.getOrario()
             }
             setData(Array.isArray(rows) ? rows : [])
+            setStatus("ok")
         } catch (e) {
             console.warn("orario:", e)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }, [])
 
@@ -168,11 +176,26 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
             </View>
 
             {dayKeys.length === 0 || slots.length === 0 ? (
-                <Text style={[styles.empty, { color: colors.textSecondary }]}>
-                    Nessun orario disponibile.
-                </Text>
+                <ListState
+                    status={status}
+                    empty={
+                        SchoolYear.isPast()
+                            ? "L'orario degli anni passati non è disponibile."
+                            : "L'orario della tua classe non è ancora disponibile."
+                    }
+                    onRetry={loadData}
+                    theme={theme}
+                />
             ) : (
-                <View style={{ paddingHorizontal: hPad, paddingBottom: 28 }}>
+                // Sugli schermi stretti la tabella scorre di lato.
+                <ScrollView
+                    horizontal
+                    contentContainerStyle={{
+                        flexDirection: "column",
+                        paddingHorizontal: hPad,
+                        paddingBottom: 28,
+                    }}
+                >
                     <View style={styles.row}>
                         <View style={{ width: timeW }} />
                         {dayKeys.map((k) => (
@@ -317,7 +340,7 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                             </View>
                         )
                     })}
-                </View>
+                </ScrollView>
             )}
         </ScrollView>
     )

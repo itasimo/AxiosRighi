@@ -1,6 +1,6 @@
 // Web (PWA) only banner:
-//  - in a browser tab: how to install the app on the home screen (button on
-//    Chrome/Android/desktop, instructions on iPhone Safari);
+//  - in a browser tab: how to install the app (on Android the real app, from
+//    /installa; button on desktop, instructions on iPhone Safari);
 //  - once installed: a one-time note that widgets are not supported.
 import React, { useEffect, useState } from "react"
 import {
@@ -11,6 +11,7 @@ import {
     View,
 } from "react-native"
 import { AppIcon } from "./AppIcon"
+import { Feedback } from "../services/feedback"
 import { WebInstall } from "../services/webApp"
 
 const INSTALL_DISMISSED = "axios-pwa-install-dismissed"
@@ -29,13 +30,14 @@ const remember = (key: string) => {
     } catch {}
 }
 
-type Mode = "prompt" | "ios" | "ios-other" | "widgets" | null
+type Mode = "android" | "prompt" | "ios" | "ios-other" | "widgets" | null
 
 function pickMode(): Mode {
     if (WebInstall.isStandalone()) {
         return read(WIDGET_NOTICE_SEEN) ? null : "widgets"
     }
     if (read(INSTALL_DISMISSED)) return null
+    if (/Android/.test(navigator.userAgent)) return "android"
     if (WebInstall.canPrompt()) return "prompt"
     if (WebInstall.isIOSSafari()) return "ios"
     if (WebInstall.isIOS()) return "ios-other"
@@ -44,6 +46,9 @@ function pickMode(): Mode {
 
 export const WebAppBanner: React.FC = () => {
     const [mode, setMode] = useState<Mode>(null)
+    // Stesso posto del riquadro di feedback: uno alla volta.
+    const [covered, setCovered] = useState(false)
+    useEffect(() => Feedback.subscribe((r) => setCovered(!!r)), [])
 
     useEffect(() => {
         if (Platform.OS !== "web") return
@@ -55,7 +60,7 @@ export const WebAppBanner: React.FC = () => {
         }
     }, [])
 
-    if (!mode) return null
+    if (!mode || covered) return null
 
     const close = () => {
         remember(mode === "widgets" ? WIDGET_NOTICE_SEEN : INSTALL_DISMISSED)
@@ -63,17 +68,23 @@ export const WebAppBanner: React.FC = () => {
     }
 
     const title =
-        mode === "widgets" ? "Versione web" : "Installa l'app sulla Home"
-    const body =
-        mode === "prompt"
-            ? "Aggiungila alla schermata Home: si apre a schermo intero e si aggiorna da sola."
-            : mode === "ios"
-              ? "Tocca Condividi (il quadrato con la freccia) e poi «Aggiungi alla schermata Home»."
-              : mode === "ios-other"
-                ? "Apri questa pagina in Safari, poi Condividi → «Aggiungi alla schermata Home»."
-                : "Tutto funziona come nell'app, tranne i widget: sono disponibili solo nell'app Android."
-    const note =
         mode === "widgets"
+            ? "Versione web"
+            : mode === "android"
+              ? "C'è l'app per Android"
+              : "Installa l'app sulla Home"
+    const body =
+        mode === "android"
+            ? "Con le notifiche delle circolari e i widget, che nella versione web non ci sono."
+            : mode === "prompt"
+              ? "Aggiungila alla schermata Home: si apre a schermo intero e si aggiorna da sola."
+              : mode === "ios"
+                ? "Tocca Condividi (il quadrato con la freccia) e poi «Aggiungi alla schermata Home»."
+                : mode === "ios-other"
+                  ? "Apri questa pagina in Safari, poi Condividi → «Aggiungi alla schermata Home»."
+                  : "Tutto funziona come nell'app, tranne i widget: sono disponibili solo nell'app Android."
+    const note =
+        mode === "widgets" || mode === "android"
             ? null
             : "Nella versione web i widget non sono supportati."
 
@@ -91,6 +102,19 @@ export const WebAppBanner: React.FC = () => {
                     <Text style={styles.title}>{title}</Text>
                     <Text style={styles.body}>{body}</Text>
                     {note && <Text style={styles.note}>{note}</Text>}
+                    {mode === "android" && (
+                        <TouchableOpacity
+                            style={styles.action}
+                            onPress={() => {
+                                window.location.href = "/installa"
+                            }}
+                            accessibilityRole="button"
+                        >
+                            <Text style={styles.actionText}>
+                                Installa l'app
+                            </Text>
+                        </TouchableOpacity>
+                    )}
                     {mode === "prompt" && (
                         <TouchableOpacity
                             style={styles.action}

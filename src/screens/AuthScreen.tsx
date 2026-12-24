@@ -13,6 +13,7 @@ import {
 } from "react-native"
 import { getStringAsync } from "expo-clipboard"
 import {
+    PendingPassword,
     SecureAuthService,
     DEFAULT_CODICE_FISCALE,
 } from "../services/secureAuth"
@@ -20,7 +21,16 @@ import { showDialog } from "../components/Dialog"
 import { ActionButton } from "../components/ui"
 import { AppIcon } from "../components/AppIcon"
 import { AuthField } from "../components/AuthField"
-import { ApiService, isAxiosError } from "../services/apiService"
+import { ApiService } from "../services/apiService"
+import { useHoldApp } from "../services/appBusy"
+import { Feedback } from "../services/feedback"
+import { WebInstall } from "../services/webApp"
+import {
+    axiosMessage,
+    friendlyError,
+    isAxiosError,
+    isCredentialError,
+} from "../utils/errors"
 import { openMail } from "../services/openMail"
 import { canConfirmDeviceOwner } from "../services/deviceAuth"
 import { ResetStore } from "../services/resetInProgress"
@@ -49,20 +59,29 @@ type Step = "login" | "dati" | "mail" | "cambia"
 interface AuthScreenProps {
     /** `usedReset`: entrato con il reset della password. */
     onLoginSuccess: (usedReset: boolean) => void
+    /** Perche' serve accedere di nuovo. */
+    notice?: string | null
+    /** Entrati da soli, ma Axios vuole una password nuova. */
+    mustChange?: boolean
     theme?: ThemeMode
     /** Nome app personalizzato (null/assente = predefinito). */
     appName?: string | null
 }
 
-/** Testo dell'errore senza la premessa della libreria. */
-const errorText = (e: any) =>
-    String(e?.message ?? "").replace(
-        /^Axios ha risposto con un errore: "([\s\S]*)"$/,
-        "$1",
-    ) || "Errore di connessione."
+/** Perche' non si e' entrati, con cosa fare. */
+const loginError = (e: unknown) =>
+    isCredentialError(e) && !/blocc|scadut|disabilit/i.test(axiosMessage(e))
+        ? "Codice utente o password non corretti.\n\nSono quelli dell'app Axios, non quelli dell'email della scuola. Se non ricordi la password puoi reimpostarla qui sotto."
+        : friendlyError(e, "Il registro non risponde. Riprova tra poco.")
+
+/** iPhone nel browser: l'app sulla Home ha una memoria separata. */
+const installFirst =
+    Platform.OS === "web" && WebInstall.isIOS() && !WebInstall.isStandalone()
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
     onLoginSuccess,
+    notice,
+    mustChange,
     theme = "dark",
     appName,
 }) => {
@@ -79,6 +98,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     const [isLoading, setIsLoading] = useState(false)
     // null finche' non si sa se ci sono credenziali salvate.
     const [firstLogin, setFirstLogin] = useState<boolean | null>(null)
+    const [typed, setTyped] = useState(false)
+    useHoldApp(typed || isLoading || step !== "login")
     const scroll = useRef<ScrollView>(null)
     const colors = getColors(theme)
 
@@ -100,7 +121,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             }
             if (saved.username) setUsername(saved.username)
             if (saved.password) setPassword(saved.password)
+            if (mustChange && saved.password) {
+                setGenerated(generatePassword())
+                goTo("cambia")
+            }
         })()
+        // Solo all'apertura: poi decide l'utente.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [goTo])
 
     // Di ritorno dalla posta: si guarda se la password e' stata copiata. Sul
@@ -157,10 +184,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             user,
             pass,
         )
-        const usedReset = !!(await ResetStore.load())
+        const reset = await ResetStore.load()
         await ResetStore.clear()
-        onLoginSuccess(usedReset)
+        await PendingPassword.clear()
+        const requests = reset?.requests ?? 0
+        if (requests >= 3)
+            Feedback.signal({
+                reason: "reset-ripetuto",
+                happened: `Per entrare hai chiesto ${requests} volte l'email con la password temporanea.`,
+                wrong: "Doveva bastarne una.",
+                facts: { atteso: 1, ricevuto: requests },
+            })
+        onLoginSuccess(!!reset)
         return true
+    }
+
+    /**
+     * Se la password viene rifiutata prova quella nuova rimasta senza
+     * conferma: Axios potrebbe averla accettata.
+     */
+    const enterOrPending = async (user: string, pass: string) => {
+        try {
+            return await enter(user, pass)
+        } catch (error) {
+            const pending = await PendingPassword.load()
+            if (
+                !isCredentialError(error) ||
+                pending?.username !== user ||
+                pending.password === pass
+            )
+                throw error
+            return enter(user, pending.password).catch(() => {
+                throw error
+            })
+        }
     }
 
     const handleLogin = async (pass = cleanPassword(password)) => {
@@ -176,10 +233,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }
         setIsLoading(true)
         try {
-            await enter(user, pass)
-        } catch (error: any) {
+            await enterOrPending(user, pass)
+        } catch (error) {
             setCopied(null)
-            showDialog("Errore di accesso", errorText(error))
+            showDialog("Accesso non riuscito", loginError(error))
         } finally {
             setIsLoading(false)
         }
@@ -215,7 +272,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     "Codice utente ed email non corrispondono. Controlla il codice o prova l'altra email che hai dato alla scuola. Se nessuna va bene, chiedi in segreteria quale hanno registrato.\n\nLa tua password non è cambiata.",
                 )
             } else {
-                showDialog("Password non reimpostata", errorText(error))
+                showDialog("Password non reimpostata", friendlyError(error))
             }
         } finally {
             setIsLoading(false)
@@ -241,6 +298,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setIsLoading(true)
         let changed = false
         try {
+            // Prima di inviarla: se la risposta si perde e' l'unica copia.
+            await PendingPassword.save(username.trim(), chosen)
             await ApiService.cambiaPassword(password, chosen)
             changed = true
             // Subito: se l'app si chiudesse ora la password andrebbe persa.
@@ -252,7 +311,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             if (await enter(username.trim(), chosen)) {
                 showDialog(
                     "Password cambiata",
-                    `Qui resta salvata${canConfirmDeviceOwner ? " e la ritrovi in Impostazioni" : ""}. Ti serve solo per l'app ufficiale, il sito di Axios o un altro telefono.`,
+                    installFirst
+                        ? "Copiala adesso: ti servirà per entrare nell'app dopo averla aggiunta alla schermata Home."
+                        : `Qui resta salvata${canConfirmDeviceOwner ? " e la ritrovi in Impostazioni" : ""}. Ti serve solo per l'app ufficiale, il sito di Axios o un altro telefono.`,
                     [{ text: "Chiudi", style: "cancel" }],
                     [
                         { label: "Codice utente", value: username.trim() },
@@ -264,15 +325,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             if (changed || !isAxiosError(error)) {
                 // Cambiata, o forse: si prova a entrare con quella nuova.
                 setPassword(chosen)
-                backToLogin()
+                ResetStore.clear()
+                goTo("login")
                 showDialog(
                     changed ? "Password cambiata" : "Nessuna conferma",
                     changed
                         ? "Ora accedi con la nuova password."
-                        : "Il registro non ha risposto. Prova ad accedere con la nuova password; se non funziona usa quella temporanea.",
+                        : "Il registro non ha risposto. Tocca Accedi: provo con la nuova password, che ho salvato. Se non funziona scrivi quella temporanea.",
                 )
             } else {
-                showDialog("Password non cambiata", errorText(error))
+                await PendingPassword.clear()
+                showDialog("Password non cambiata", friendlyError(error))
             }
         } finally {
             setIsLoading(false)
@@ -293,7 +356,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             label="Codice utente"
             theme={theme}
             value={username}
-            onChangeText={setUsername}
+            onChangeText={(text) => {
+                setTyped(true)
+                setUsername(text)
+            }}
             placeholder="Inserisci codice utente"
             autoComplete="username"
             textContentType="username"
@@ -365,6 +431,33 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
                     {step === "login" && (
                         <>
+                            {(notice || installFirst) && (
+                                <View
+                                    accessibilityRole="alert"
+                                    style={[
+                                        styles.help,
+                                        styles.noticeBox,
+                                        {
+                                            backgroundColor: colors.cardAlt,
+                                            borderColor: colors.warning,
+                                        },
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.text,
+                                            { color: colors.textPrimary },
+                                        ]}
+                                    >
+                                        {notice ||
+                                            "Prima di accedere aggiungi l'app alla schermata Home e aprila da lì: altrimenti dovrai rifare l'accesso."}
+                                    </Text>
+                                    {!notice &&
+                                        link("Fammi vedere come", () =>
+                                            window.location.assign("/installa"),
+                                        )}
+                                </View>
+                            )}
                             <Text style={[styles.subtitle, secondary]}>
                                 Accedi con le stesse credenziali dell'app Axios
                             </Text>
@@ -374,7 +467,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 theme={theme}
                                 password
                                 value={password}
-                                onChangeText={setPassword}
+                                onChangeText={(text) => {
+                                    setTyped(true)
+                                    setPassword(text)
+                                }}
                                 placeholder="Inserisci password"
                                 autoComplete="current-password"
                                 textContentType="password"
@@ -737,5 +833,6 @@ const styles = StyleSheet.create({
         marginTop: 18,
         textAlign: "center",
     },
+    noticeBox: { marginTop: 0, marginBottom: 16 },
     noticeLink: { textDecorationLine: "underline" },
 })

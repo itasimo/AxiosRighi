@@ -1,11 +1,11 @@
 // Service worker of the PWA.
-// - index.html / navigation: network first, so a new deploy is picked up at
+// - the app page ("/"): network first, so a new deploy is picked up at
 //   once; the cached copy is used only offline.
 // - /_expo/static/* (file names contain a hash): cache first.
 // - other files of the site (icons, fonts, manifest): cache, refreshed in
 //   the background.
 // Requests to other hosts (the worker proxy, Axios...) are never cached.
-const CACHE = "axios-righi-web-v2"
+const CACHE = "axios-righi-web-v3"
 
 self.addEventListener("install", () => self.skipWaiting())
 
@@ -26,7 +26,13 @@ async function networkFirst(request) {
     const cache = await caches.open(CACHE)
     try {
         const response = await fetch(request, { cache: "no-store" })
-        if (response.ok) cache.put("/index.html", response.clone())
+        // Solo la pagina dell'app: /installa salvata al suo posto lascerebbe
+        // chi e' senza rete sulle istruzioni.
+        const { pathname } = new URL(request.url)
+        if (response.ok && (pathname === "/" || pathname === "/index.html")) {
+            await cache.put("/index.html", response.clone())
+            dropOldFiles(cache, response.clone()).catch(() => {})
+        }
         return response
     } catch {
         const cached = await cache.match("/index.html")
@@ -34,11 +40,32 @@ async function networkFirst(request) {
     }
 }
 
+/** Dopo un aggiornamento toglie i file JS delle versioni precedenti. */
+async function dropOldFiles(cache, page) {
+    const html = await page.text()
+    const entry = html.match(/\/_expo\/static\/js\/web\/[^"']+\.js/)
+    if (!entry || (await cache.match(entry[0]))) return
+    for (const request of await cache.keys()) {
+        const { pathname } = new URL(request.url)
+        if (pathname.startsWith("/_expo/static/") && !html.includes(pathname))
+            await cache.delete(request)
+    }
+}
+
+// Per un file che non c'e' (deploy in corso) il sito risponde 200 con la
+// pagina dell'app: salvarla al posto del JS lascerebbe lo schermo bianco.
+const isPage = (response) =>
+    (response.headers.get("content-type") || "").includes("text/html")
+
 async function cacheFirst(request) {
     const cache = await caches.open(CACHE)
     const cached = await cache.match(request)
-    if (cached) return cached
-    const response = await fetch(request)
+    if (cached && !isPage(cached)) return cached
+    let response = await fetch(request)
+    if (isPage(response)) {
+        response = await fetch(request.url, { cache: "reload" })
+        if (isPage(response)) return new Response("", { status: 404 })
+    }
     if (response.ok) cache.put(request, response.clone())
     return response
 }
@@ -48,7 +75,8 @@ async function staleWhileRevalidate(request) {
     const cached = await cache.match(request)
     const network = fetch(request)
         .then((response) => {
-            if (response.ok) cache.put(request, response.clone())
+            if (response.ok && !isPage(response))
+                cache.put(request, response.clone())
             return response
         })
         .catch(() => cached)
@@ -111,6 +139,8 @@ self.addEventListener("fetch", (event) => {
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
     if (url.pathname === "/version.json" || url.pathname === "/sw.js") return
+    // Icone e manifest scelti in /installa: sempre dalla rete, mai una copia.
+    if (url.pathname.startsWith("/icone/")) return
 
     if (url.pathname === "/manifest.json" && !url.searchParams.has("base")) {
         event.respondWith(installManifest(request))

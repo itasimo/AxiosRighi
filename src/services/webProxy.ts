@@ -125,7 +125,9 @@ export function installWebProxy() {
         const method = String(
             init?.method || input?.method || "GET",
         ).toUpperCase()
-        if (!needsProxy(url)) return original(input, init)
+        // Il login contiene la password: sempre e solo diretto ad Axios.
+        if (!needsProxy(url) || /\/Login2\?/i.test(url))
+            return original(input, init)
         if (
             Date.now() >= directBrokenUntil &&
             DIRECT_FIRST.test(new URL(url).hostname)
@@ -181,7 +183,15 @@ export function installWebProxy() {
             },
         )
         const statusHeader = res.headers.get("x-proxy-status")
-        if (!statusHeader) return res // worker error: pass it through
+        if (!statusHeader) {
+            // Limite giornaliero del proxy o proxy guasto: per l'app e' come
+            // non avere rete (dati salvati, nessuna segnalazione d'errore).
+            if (res.status === 429 || res.status >= 500)
+                throw new TypeError(
+                    "Network request failed (proxy HTTP " + res.status + ")",
+                )
+            return res
+        }
 
         const status = parseInt(statusHeader, 10) || 200
         let upstreamHeaders: Record<string, string | string[]> = {}

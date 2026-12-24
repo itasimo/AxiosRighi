@@ -74,6 +74,13 @@ object McsRegistration {
         prefs(ctx).edit().remove("mcs_token").remove("mcs_sender").remove("mcs_fid").apply()
     }
 
+    /** Credenziali non piu' accettate da Google: al prossimo giro si rifanno. */
+    @Synchronized
+    fun forget(ctx: Context) {
+        prefs(ctx).edit().remove("mcs_android_id").remove("mcs_security_token")
+            .remove("mcs_token").remove("mcs_sender").remove("mcs_fid").apply()
+    }
+
     fun topic(ctx: Context, cfg: PushConfig, topic: String, subscribe: Boolean) {
         val cred = credentials(ctx) ?: throw IllegalStateException("Device non registrato")
         val token = savedToken(ctx) ?: throw IllegalStateException("Token assente")

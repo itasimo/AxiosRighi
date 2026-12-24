@@ -11,6 +11,7 @@ import { SkeletonList } from "../components/ui"
 
 const NL = String.fromCharCode(10)
 import { ApiService } from "../services/apiService"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
 
@@ -49,20 +50,19 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [data, setData] = useState<any[]>(
         () => ApiService.peek("curriculum") ?? [],
     )
-    const [loading, setLoading] = useState(() => !ApiService.peek("curriculum"))
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("curriculum") ? "ok" : "loading",
+    )
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
     const colors = getColors(theme)
 
     const loadData = useCallback(async () => {
         try {
-            setError(null)
             setData(await ApiService.getCurriculum())
+            setStatus("ok")
         } catch (e: any) {
             console.warn(e)
-            setError("Impossibile caricare il curriculum.")
-        } finally {
-            setLoading(false)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }, [])
 
@@ -100,24 +100,13 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
                 </Text>
             </View>
 
-            {loading ? (
-                <SkeletonList
+            {sorted.length === 0 ? (
+                <ListState
+                    status={status}
+                    empty={"Nessuna informazione sul curriculum disponibile."}
+                    onRetry={loadData}
                     theme={theme}
-                    count={4}
-                    style={{ paddingHorizontal: 0 }}
                 />
-            ) : error ? (
-                <Text
-                    style={[styles.emptyText, { color: colors.textSecondary }]}
-                >
-                    {error}
-                </Text>
-            ) : sorted.length === 0 ? (
-                <Text
-                    style={[styles.emptyText, { color: colors.textSecondary }]}
-                >
-                    Nessuna informazione sul curriculum disponibile.
-                </Text>
             ) : (
                 sorted.map((item, idx) => {
                     const esito = decode(item?.esito)

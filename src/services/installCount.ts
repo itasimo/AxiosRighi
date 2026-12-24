@@ -6,6 +6,7 @@ import Constants from "expo-constants"
 import { Platform } from "react-native"
 import { CURRENT_BUILD_VERSION } from "./buildUpdate"
 import { VERBOSE } from "./diagnostics"
+import { WebInstall } from "./webApp"
 import { isExpoGo } from "../utils/platformEnv"
 
 const KEY = "axios_conteggio_versione"
@@ -38,6 +39,9 @@ let running = false
  * Se l'invio fallisce si riprova alla prossima apertura.
  */
 export async function countInstall(origine: "nuovo" | "reset" | "esistente") {
+    // Su iPhone l'app sulla Home non condivide i dati con Safari: contando
+    // anche la scheda del browser la stessa persona varrebbe due.
+    if (WebInstall.isIOS() && !WebInstall.isStandalone()) return
     if (running || !URL_BASE || isLocal()) return
     running = true
     try {

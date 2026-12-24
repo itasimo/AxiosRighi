@@ -13,8 +13,9 @@ import {
     ScrollView,
     TurboModuleRegistry,
     AppState,
+    BackHandler,
+    PermissionsAndroid,
 } from "react-native"
-import * as Updates from "expo-updates"
 import { AuthScreen } from "./src/screens/AuthScreen"
 import { countInstall } from "./src/services/installCount"
 import { DialogHost, showDialog } from "./src/components/Dialog"
@@ -37,7 +38,14 @@ import { StudenteScreen } from "./src/screens/StudenteScreen"
 import { ArgomentiScreen } from "./src/screens/ArgomentiScreen"
 import { SearchScreen } from "./src/screens/SearchScreen"
 import { PagellaScreen } from "./src/screens/PagellaScreen"
-import { ApiService, isAxiosError } from "./src/services/apiService"
+import { ApiService } from "./src/services/apiService"
+import { isAppBusy } from "./src/services/appBusy"
+import { LoginGuard } from "./src/services/loginGuard"
+import { AWAY_MS, startOta, updateNow } from "./src/services/otaUpdates"
+import { friendlyError, isCredentialError } from "./src/utils/errors"
+import { BootScreen } from "./src/components/BootScreen"
+import { ErrorBoundary } from "./src/components/ErrorBoundary"
+import { FeedbackPrompt } from "./src/components/FeedbackPrompt"
 import { DataCache } from "./src/services/cache"
 import { OfflineBanner } from "./src/components/OfflineBanner"
 import { SchoolYearBanner } from "./src/components/SchoolYearBanner"
@@ -66,13 +74,12 @@ import {
 
 import { SECTION_META, DEFAULT_SECTION_ORDER } from "./src/constants/sections"
 import { getColors, setAccentColor } from "./src/constants/colors"
-import { isAndroidNative, isExpoGo, isIOSWeb } from "./src/utils/platformEnv"
 import { WebAppBanner } from "./src/components/WebAppBanner"
-import { BuildUpdateModal } from "./src/components/BuildUpdateModal"
 import {
-    BuildUpdateService,
-    type BuildUpdateInfo,
-} from "./src/services/buildUpdate"
+    BuildUpdateHost,
+    showBuildUpdate,
+} from "./src/components/BuildUpdateModal"
+import { BuildUpdateService } from "./src/services/buildUpdate"
 import {
     SafeAreaProvider,
     SafeAreaInsetsContext,
@@ -80,6 +87,37 @@ import {
 } from "react-native-safe-area-context"
 
 type Tab = string
+
+/** Notifiche: prima si spiega a cosa servono, poi Android chiede il permesso. */
+async function startPush() {
+    const asked = "notifiche_spiegate"
+    if (
+        PushService.isAvailable() &&
+        Number(Platform.Version) >= 33 &&
+        !(await StorageService.getFlag(asked)) &&
+        !(await PermissionsAndroid.check(
+            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+        ).catch(() => true))
+    ) {
+        await StorageService.setFlag(asked, true)
+        showDialog(
+            "Avvisi sul telefono",
+            "L'app può avvisarti quando arrivano voti, compiti e circolari. Se Android te lo chiede, tocca «Consenti».",
+            [{ text: "Avanti", onPress: () => PushService.start() }],
+        )
+        return
+    }
+    await PushService.start()
+}
+
+/** Da fare una volta entrati, con la sessione attiva. */
+function afterLogin(how: "nuovo" | "reset" | "esistente") {
+    startPush().catch((e) => console.warn("notifiche:", e))
+    countInstall(how)
+    ApiService.resolveAndStoreStudentClass().catch((e) =>
+        console.warn("student class:", e),
+    )
+}
 
 // Extra data attached to every error report (see LOG_CONTENTS).
 ErrorReporter.setContextProvider("settings", () =>
@@ -102,6 +140,9 @@ ErrorReporter.setContextProvider("account", () => ({
     loggedIn: ApiService.isLoggedIn(),
     classe: ApiService.getStudentInfo()?.classe ?? null,
 }))
+
+const REFUSED =
+    "Il registro non accetta più la password salvata. Se l'hai cambiata, scrivi quella nuova."
 
 function AppInner() {
     // Legge gli inset dal provider se presente, altrimenti fallback a 0
@@ -137,14 +178,14 @@ function AppInner() {
     const [theme, setTheme] = useState<"dark" | "light">("dark")
     const [showQrModal, setShowQrModal] = useState(false)
     const [showMoreMenu, setShowMoreMenu] = useState(false)
-    const [qrValue, setQrValue] = useState<string>(
-        "AXIOS-SECURE-STUDENT-PASS-2026",
-    )
     const [appName, setAppName] = useState<string>("")
-    const [buildUpdate, setBuildUpdate] = useState<BuildUpdateInfo | null>(null)
-    const [buildInstalling, setBuildInstalling] = useState(false)
-    const [buildProgress, setBuildProgress] = useState<number | null>(null)
-    const [buildError, setBuildError] = useState<string | null>(null)
+    // Perche' si vede la schermata di accesso (es. password cambiata).
+    const [authNotice, setAuthNotice] = useState<string | null>(null)
+    const [mustChange, setMustChange] = useState(false)
+    const authenticated = useRef(false)
+    authenticated.current = isAuthenticated
+    const checkingAuth = useRef(true)
+    checkingAuth.current = isCheckingAuth
 
     // Sul web il nome personalizzato aggiorna il titolo della scheda.
     useEffect(() => {
@@ -188,40 +229,41 @@ function AppInner() {
                 await DataCache.warm()
                 startDiagnostics().catch(() => {})
                 const creds = await SecureAuthService.getCredentials()
-                if (creds.username && creds.password) {
-                    try {
-                        await ApiService.login(
-                            DEFAULT_CODICE_FISCALE,
-                            creds.username,
-                            creds.password,
-                        )
-                    } catch (e) {
-                        // Senza rete: entra comunque con i dati salvati;
-                        // il login verra ripetuto alla prima richiesta.
-                        // Credenziali rifiutate: torna alla schermata login.
-                        if (isAxiosError(e) || !ApiService.peek("profile")) {
-                            throw e
-                        }
-                        ApiService.setCredentials(
-                            DEFAULT_CODICE_FISCALE,
-                            creds.username,
-                            creds.password,
-                        )
-                        setIsAuthenticated(true)
-                        const cachedQr = ApiService.getQRCode()
-                        if (cachedQr) setQrValue(cachedQr)
+                if (!creds.username || !creds.password) return
+                const { username, password } = creds
+                if ((await LoginGuard.automatic()) === "no") {
+                    setAuthNotice(REFUSED)
+                    return
+                }
+                if (ApiService.peek("profile")) {
+                    // Subito dentro con i dati salvati: l'accesso avviene in
+                    // sottofondo, l'esito arriva da ApiService.onSession.
+                    ApiService.setCredentials(
+                        DEFAULT_CODICE_FISCALE,
+                        username,
+                        password,
+                    )
+                    setIsAuthenticated(true)
+                    ApiService.ensureSession()
+                    return
+                }
+                try {
+                    const result = await ApiService.login(
+                        DEFAULT_CODICE_FISCALE,
+                        username,
+                        password,
+                    )
+                    if (result?.deveCambiarePassword) {
+                        setMustChange(true)
                         return
                     }
-                    if (ApiService.isLoggedIn()) {
-                        setIsAuthenticated(true)
-                        PushService.start()
-                        countInstall("esistente")
-                        const realQr = ApiService.getQRCode()
-                        if (realQr) setQrValue(realQr)
-                        ApiService.resolveAndStoreStudentClass().catch((e) =>
-                            console.warn("student class:", e),
-                        )
-                    }
+                    setIsAuthenticated(true)
+                    sessionStarted.current = true
+                    afterLogin("esistente")
+                } catch (e) {
+                    setAuthNotice(
+                        isCredentialError(e) ? REFUSED : friendlyError(e),
+                    )
                 }
             } catch (e) {
                 console.warn("Auto-login check failed:", e)
@@ -231,55 +273,52 @@ function AppInner() {
         })()
     }, [])
 
-    // EAS OTA updates run only in native standalone builds, never in Expo Go.
-    // Checked at launch and every time the app comes back to the
-    // foreground: Android often keeps the app alive in the background, so
-    // "opening" it is a resume and a launch-only check would never run.
+    useEffect(
+        () =>
+            startOta(
+                () =>
+                    !authenticated.current &&
+                    !checkingAuth.current &&
+                    !isAppBusy(),
+            ),
+        [],
+    )
+
+    // Indietro di Android: prima alla Home, e solo da li' si esce. Le finestre
+    // aperte si chiudono da sole prima di arrivare qui.
     useEffect(() => {
-        if (!isAndroidNative || isExpoGo || __DEV__ || !Updates.isEnabled) {
-            return
-        }
-        let running = false
-        let lastCheck = 0
-        const check = async (reason: string) => {
-            // One check at a time, at most once a minute.
-            if (running || Date.now() - lastCheck < 60_000) return
-            running = true
-            lastCheck = Date.now()
-            try {
-                const update = await Updates.checkForUpdateAsync()
-                Logger.log("app", "ota: controllo (" + reason + ")", {
-                    available: update.isAvailable,
-                    current: Updates.updateId,
-                })
-                if (update.isAvailable) {
-                    await Updates.fetchUpdateAsync()
-                    Logger.log("app", "ota: scaricato, riavvio")
-                    await Updates.reloadAsync()
-                }
-            } catch (e: any) {
-                Logger.log("app", "ota: errore", String(e?.message ?? e))
-                console.warn("EAS OTA update check failed:", e)
-            } finally {
-                running = false
-            }
-        }
-        check("avvio")
+        if (Platform.OS === "web" || !isAuthenticated) return
+        const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+            if (currentTab === "Home") return false
+            setCurrentTab("Home")
+            return true
+        })
+        return () => sub.remove()
+    }, [isAuthenticated, currentTab])
+
+    // Riaperta dopo un po' o il giorno dopo: dati di nuovo dal registro.
+    useEffect(() => {
+        let leftAt = 0
         const sub = AppState.addEventListener("change", (state) => {
-            if (state === "active") check("ritorno in app")
+            if (state === "background") leftAt = Date.now()
+            if (state !== "active" || !leftAt || isAppBusy()) return
+            const now = new Date()
+            const newDay =
+                new Date(leftAt).toDateString() !== now.toDateString()
+            if (newDay || now.getTime() - leftAt > 6 * AWAY_MS)
+                setReloadKey((k) => k + 1)
+            leftAt = 0
         })
         return () => sub.remove()
     }, [])
 
+    const sessionStarted = useRef(false)
     // Notifica toccata: apre la sezione relativa (voti, comunicazioni...).
-    const userSettingsRef = useRef(userSettings)
-    userSettingsRef.current = userSettings
     useEffect(() => {
         const open = (n: Parameters<typeof tabForNotification>[0]) => {
             const tab = tabForNotification(n)
             Logger.log("app", "push: notifica aperta", { tab: tab ?? "Home" })
             if (!tab) return
-            if (userSettingsRef.current?.visibleModules?.[tab] === false) return
             setCurrentTab(tab)
             // Se la sezione era gia' aperta la ricarica con i dati nuovi.
             setReloadKey((k) => k + 1)
@@ -296,15 +335,16 @@ function AppInner() {
         })
         const offSession = ApiService.onSession((event) => {
             if (event === "ripristinata") {
-                // Aperta senza rete: le notifiche partono ora.
-                PushService.ensureStarted()
+                // Aperta senza rete, o avvio con i dati salvati.
+                if (!sessionStarted.current) {
+                    sessionStarted.current = true
+                    afterLogin("esistente")
+                } else PushService.ensureStarted()
                 return
             }
+            if (event === "password-scaduta") setMustChange(true)
+            else setAuthNotice(REFUSED)
             setIsAuthenticated(false)
-            showDialog(
-                "Accedi di nuovo",
-                "Il registro non accetta più le credenziali salvate. Se hai cambiato la password, inserisci quella nuova.",
-            )
         })
         // Al ritorno in app: filtro destinatario aggiornato e log del nativo.
         const sub = AppState.addEventListener("change", (state) => {
@@ -318,20 +358,6 @@ function AppInner() {
         }
     }, [])
 
-    // Controllo nuove build (APK) tramite il worker: mostra il modal
-    // Installa / Salta. Le versioni saltate non vengono riproposte.
-    useEffect(() => {
-        if (!BuildUpdateService.isAvailable()) return
-        let cancelled = false
-        ;(async () => {
-            const info = await BuildUpdateService.checkOnLaunch()
-            if (!cancelled && info) setBuildUpdate(info)
-        })()
-        return () => {
-            cancelled = true
-        }
-    }, [])
-
     // Controllo manuale da Impostazioni: prima un nuovo APK (serve per le
     // modifiche native), poi un aggiornamento OTA del bundle JS.
     const checkForUpdatesManually = async (): Promise<string | null> => {
@@ -341,20 +367,12 @@ function AppInner() {
                 throwOnError: true,
             })
             if (info) {
-                setBuildError(null)
-                setBuildUpdate(info)
+                showBuildUpdate(info)
                 return null
             }
         }
-        if (isAndroidNative && !isExpoGo && !__DEV__ && Updates.isEnabled) {
-            const update = await Updates.checkForUpdateAsync()
-            if (update.isAvailable) {
-                await Updates.fetchUpdateAsync()
-                await Updates.reloadAsync()
-                return null
-            }
-        }
-        return "L app e aggiornata all ultima versione."
+        if (await updateNow()) return null
+        return "L'app è aggiornata all'ultima versione."
     }
 
     const toggleTheme = async () => {
@@ -366,7 +384,7 @@ function AppInner() {
         try {
             if (WidgetSyncService.isAvailable()) {
                 await WidgetSyncService.syncWidgetData(
-                    ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+                    ApiService.getQRCode(),
                     newTheme,
                 )
             }
@@ -379,7 +397,7 @@ function AppInner() {
         Logger.log("nav", "schermata: " + currentTab)
     }, [currentTab])
 
-    if (isCheckingAuth) return null
+    if (isCheckingAuth) return <BootScreen message="Accesso al registro…" />
 
     if (!isAuthenticated) {
         return (
@@ -396,20 +414,19 @@ function AppInner() {
                     }
                     backgroundColor={theme === "light" ? "#FFFFFF" : "#000000"}
                 />
+                <ToastHost theme={theme} bottomOffset={24} />
+                <BuildUpdateHost theme={theme} />
                 <ErrorReportDialog theme={theme} />
                 <DialogHost theme={theme} />
                 <AuthScreen
-                    onLoginSuccess={async (usedReset) => {
+                    notice={authNotice}
+                    mustChange={mustChange}
+                    onLoginSuccess={(usedReset) => {
+                        setAuthNotice(null)
+                        setMustChange(false)
                         setIsAuthenticated(true)
-                        countInstall(usedReset ? "reset" : "nuovo")
-                        PushService.start()
-                        const realQr = ApiService.getQRCode()
-                        if (realQr) setQrValue(realQr)
-                        try {
-                            await ApiService.resolveAndStoreStudentClass()
-                        } catch (e) {
-                            console.warn("student class:", e)
-                        }
+                        sessionStarted.current = true
+                        afterLogin(usedReset ? "reset" : "nuovo")
                     }}
                     theme={theme}
                     appName={appName}
@@ -424,9 +441,8 @@ function AppInner() {
     const isSectionVisible = (key: string) =>
         userSettings?.visibleModules?.[key] !== false
 
-    const navigateTo = (tab: Tab) => {
-        if (isSectionVisible(tab)) setCurrentTab(tab)
-    }
+    // Anche una sezione nascosta dal menu si apre, se la si tocca altrove.
+    const navigateTo = (tab: Tab) => setCurrentTab(tab)
 
     const renderScreen = () => {
         switch (currentTab) {
@@ -454,9 +470,16 @@ function AppInner() {
                         theme={theme}
                         onToggleTheme={toggleTheme}
                         onLogout={async () => {
-                            await PushService.stop().catch(() => {})
+                            // Senza rete non si resta bloccati ad aspettare.
+                            await Promise.race([
+                                PushService.stop().catch(() => {}),
+                                new Promise((r) => setTimeout(r, 6000)),
+                            ])
                             await SecureAuthService.clearCredentials()
                             await ApiService.logout()
+                            await WidgetSyncService.clear().catch(() => {})
+                            sessionStarted.current = false
+                            setAuthNotice(null)
                             setCurrentTab("Home")
                             setIsAuthenticated(false)
                         }}
@@ -576,7 +599,9 @@ function AppInner() {
                     distance={6}
                     duration={180}
                 >
-                    {renderScreen()}
+                    <ErrorBoundary theme={theme} name={currentTab}>
+                        {renderScreen()}
+                    </ErrorBoundary>
                 </FadeInView>
             </View>
 
@@ -637,6 +662,10 @@ function AppInner() {
             </View>
 
             <ToastHost theme={theme} bottomOffset={84} />
+            <FeedbackPrompt
+                theme={theme}
+                bottomOffset={84 + Math.max(insets.bottom, 16)}
+            />
             <ErrorReportDialog theme={theme} />
             <DialogHost theme={theme} />
 
@@ -666,7 +695,7 @@ function AppInner() {
                                 isDark ? styles.textLight : styles.textDark,
                             ]}
                         >
-                            Menu Altro & Sezioni
+                            Tutte le sezioni
                         </Text>
 
                         <PressableScale
@@ -781,58 +810,17 @@ function AppInner() {
                         >
                             Badge Presenze
                         </Text>
-                        <VisualQRCode value={qrValue} size={280} />
+                        <VisualQRCode
+                            value={showQrModal ? ApiService.getQRCode() : null}
+                            size={280}
+                        />
                     </TouchableOpacity>
                 </TouchableOpacity>
             </Modal>
 
-            {/* iOS Safari "Add to Home Screen" hint (renders only on iOS Web) */}
-            {isIOSWeb && <WebAppBanner />}
-
-            <BuildUpdateModal
-                visible={!!buildUpdate}
-                info={buildUpdate}
-                installing={buildInstalling}
-                progress={buildProgress}
-                error={buildError}
-                theme={theme}
-                onInstall={async () => {
-                    if (!buildUpdate) return
-                    setBuildError(null)
-                    setBuildInstalling(true)
-                    setBuildProgress(0)
-                    try {
-                        await BuildUpdateService.install(
-                            buildUpdate,
-                            setBuildProgress,
-                        )
-                        // Un aggiornamento obbligatorio resta visibile
-                        // finche non viene installato.
-                        if (!buildUpdate.mandatory) setBuildUpdate(null)
-                    } catch (error: any) {
-                        setBuildError(
-                            String(
-                                error?.message || "Installazione non riuscita.",
-                            ),
-                        )
-                    } finally {
-                        setBuildInstalling(false)
-                        setBuildProgress(null)
-                    }
-                }}
-                onSkipVersion={async () => {
-                    if (!buildUpdate) return
-                    await BuildUpdateService.skipVersion(
-                        buildUpdate.latestVersion,
-                    )
-                    setBuildError(null)
-                    setBuildUpdate(null)
-                }}
-                onLater={() => {
-                    setBuildError(null)
-                    if (!buildUpdate?.mandatory) setBuildUpdate(null)
-                }}
-            />
+            {/* Solo web: come installare l'app, o cosa manca */}
+            {Platform.OS === "web" && <WebAppBanner />}
+            <BuildUpdateHost theme={theme} />
         </SafeAreaView>
     )
 }
@@ -955,11 +943,17 @@ export default function App() {
     if (!HAS_SAFE_AREA_NATIVE) {
         // Modulo nativo assente (es. OTA su APK precedente): nessun
         // provider nativo per evitare crash. AppInner usa inset a 0.
-        return <AppInner />
+        return (
+            <ErrorBoundary theme="dark" name="app">
+                <AppInner />
+            </ErrorBoundary>
+        )
     }
     return (
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-            <AppInner />
+            <ErrorBoundary theme="dark" name="app">
+                <AppInner />
+            </ErrorBoundary>
         </SafeAreaProvider>
     )
 }

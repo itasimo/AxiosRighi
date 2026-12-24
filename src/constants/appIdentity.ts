@@ -25,7 +25,7 @@ export const APP_ICONS: AppIconOption[] = [
     },
     {
         key: "righi_2",
-        label: "Righi speciale",
+        label: "Righi azzurro",
         image: require("../../assets/icons/righi_2.png"),
     },
     {

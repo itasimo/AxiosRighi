@@ -17,6 +17,8 @@ import {
     compitoKey,
     isCompitoDoneIn,
 } from "../services/storage"
+import { useHoldApp } from "../services/appBusy"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
 import {
@@ -65,6 +67,8 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [edits, setEdits] = useState<AgendaEdit[]>([])
     const [sheet, setSheet] = useState<AgendaSheetTarget | null>(null)
     const [refreshing, setRefreshing] = useState(false)
+    const [failed, setFailed] = useState(false)
+    useHoldApp(!!sheet)
     const [currentDate, setCurrentDate] = useState(() => viewedToday())
     const [selectedDay, setSelectedDay] = useState<number | null>(() =>
         viewedToday().getDate(),
@@ -73,7 +77,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         [key: string]: boolean
     }>({
         verifiche: true,
-        mancati: true,
+        mancati: false,
         domani: true,
         futuri: true,
         completati: false,
@@ -92,11 +96,13 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setCompiti(cData)
             setVerifiche(vData)
             setDoneIds(dIds)
+            setFailed(false)
             if (settings && settings.defaultCompitiView) {
                 setViewMode(settings.defaultCompitiView)
             }
         } catch (e) {
             console.warn("Error:", e)
+            setFailed(true)
         } finally {
             setInitialLoading(false)
         }
@@ -243,11 +249,11 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             date={v.perGiorno}
             title={
                 past
-                    ? `Verifica Svolta: ${v.verifica || ""}`
+                    ? `Verifica svolta: ${v.verifica || ""}`
                     : `VERIFICA: ${v.verifica || "Verifica in programma"}`
             }
             content={v.descrizione || v.note || ""}
-            badgeText={past ? "PASSATA" : "VERIFICA"}
+            badgeText={past ? "SVOLTA" : "VERIFICA"}
             badgeColor={
                 past || !isAgendaActive(v) ? colors.cardAlt : colors.danger
             }
@@ -281,23 +287,23 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const addButton = (date: string, label: string) =>
         pastYear ? null : (
-        <TouchableOpacity
-            style={[
-                styles.addBtn,
-                {
-                    borderColor: colors.accent,
-                    backgroundColor: colors.accent + "14",
-                },
-            ]}
-            onPress={() => setSheet({ type: "add", date })}
-            accessibilityLabel={label}
-        >
-            <AppIcon name="plus" size={12} color={colors.accent} />
-            <Text style={[styles.addBtnText, { color: colors.accent }]}>
-                {label}
-            </Text>
-        </TouchableOpacity>
-    )
+            <TouchableOpacity
+                style={[
+                    styles.addBtn,
+                    {
+                        borderColor: colors.accent,
+                        backgroundColor: colors.accent + "14",
+                    },
+                ]}
+                onPress={() => setSheet({ type: "add", date })}
+                accessibilityLabel={label}
+            >
+                <AppIcon name="plus" size={12} color={colors.accent} />
+                <Text style={[styles.addBtnText, { color: colors.accent }]}>
+                    {label}
+                </Text>
+            </TouchableOpacity>
+        )
 
     const handleMonthChange = (offset: number) => {
         // Giorno 1 a mezzogiorno: dal 31 non si salta il mese successivo.
@@ -539,6 +545,24 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 ]}
             >
                 <SkeletonList theme={theme} count={5} />
+            </View>
+        )
+    }
+
+    if (failed && compiti.length + verifiche.length === 0) {
+        return (
+            <View
+                style={[
+                    styles.container,
+                    { backgroundColor: colors.background },
+                ]}
+            >
+                <ListState
+                    status="error"
+                    empty=""
+                    onRetry={loadData}
+                    theme={theme}
+                />
             </View>
         )
     }
@@ -802,7 +826,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Verifiche Programmate (
+                                                Verifiche in programma (
                                                 {countActive(activeVerifiche)}){" "}
                                                 {expandedTiers.verifiche ? (
                                                     <AppIcon
@@ -851,7 +875,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Mancati (
+                                                Passati, non spuntati (
                                                 {countActive(mancati)}){" "}
                                                 {expandedTiers.mancati ? (
                                                     <AppIcon
@@ -900,7 +924,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Urgenti (
+                                                Per oggi e domani (
                                                 {countActive(domani)}){" "}
                                                 {expandedTiers.domani ? (
                                                     <AppIcon
@@ -949,7 +973,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Compiti Futuri (
+                                                Più avanti (
                                                 {countActive(futuri)}){" "}
                                                 {expandedTiers.futuri ? (
                                                     <AppIcon

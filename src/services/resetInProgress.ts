@@ -9,6 +9,8 @@ export interface ResetInProgress {
     username: string
     email: string
     at: number
+    /** Quante mail sono state chieste. */
+    requests?: number
 }
 
 export const ResetStore = {
@@ -22,7 +24,13 @@ export const ResetStore = {
         return null
     },
     async save(username: string, email: string) {
-        const value: ResetInProgress = { username, email, at: Date.now() }
+        const before = await this.load()
+        const value: ResetInProgress = {
+            username,
+            email,
+            at: Date.now(),
+            requests: (before?.requests ?? 0) + 1,
+        }
         await AsyncStorage.setItem(KEY, JSON.stringify(value)).catch(() => {})
     },
     async clear() {

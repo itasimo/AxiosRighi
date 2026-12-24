@@ -17,7 +17,9 @@ export const SchoolYearBanner: React.FC<{
             onPress={() => SchoolYear.select(null)}
             accessibilityRole="button"
             accessibilityLabel={
-                "Stai guardando l'anno " + year + ". Tocca per tornare all'anno corrente"
+                "Stai guardando l'anno " +
+                year +
+                ". Tocca per tornare all'anno corrente"
             }
             style={[
                 styles.bar,

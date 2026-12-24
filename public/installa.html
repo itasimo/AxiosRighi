@@ -2,16 +2,33 @@
 <html lang="it">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
         <title>Installa Registro Axios Righi</title>
         <meta
             name="description"
-            content="Come installare l'app non ufficiale e open source per il registro elettronico dell'IIS Falcone-Righi, su iPhone, Android e computer."
+            content="Come installare l'app non ufficiale e open source per il registro elettronico dell'IIS Falcone-Righi, su Android, iPhone e computer."
         />
         <meta name="theme-color" content="#0F172A" />
-        <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
-        <!-- Stesso manifest e meta dell'app: se qualcuno aggiunge alla Home
-             questa pagina, si installa comunque l'app (start_url "/"). -->
+        <meta property="og:title" content="Registro Axios Righi" />
+        <meta
+            property="og:description"
+            content="Da studenti, per studenti. Entri senza rifare l'accesso, trovi il tabellone e nessuna comunicazione da leggere per forza. Tocca per installarla."
+        />
+        <meta
+            property="og:image"
+            content="https://axios-righi.ita-simo013.workers.dev/icon-512.png"
+        />
+        <link
+            rel="icon"
+            href="/icon-192.png"
+            sizes="192x192"
+            type="image/png"
+        />
+        <!-- Stesso manifest e meta dell'app: chi aggiunge alla Home questa
+             pagina installa comunque l'app (start_url "/"). -->
         <link rel="manifest" href="/manifest.json" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,7 +37,11 @@
             content="black-translucent"
         />
         <meta name="apple-mobile-web-app-title" content="Axios Righi" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+        <link
+            rel="apple-touch-icon"
+            href="/apple-touch-icon.png"
+            sizes="180x180"
+        />
         <script>
             // Aperta dalla Home (come app): vai all'app, non alle istruzioni.
             if (
@@ -30,6 +51,33 @@
             ) {
                 location.replace("/")
             }
+            // Icona scelta (iPhone): Safari la legge da questi link quando si
+            // aggiunge la pagina alla Home. Sta nell'indirizzo, cosi' resta
+            // anche se la pagina si ricarica. File: scripts/pwa-postbuild.js.
+            // Il numero della build negli indirizzi impedisce copie vecchie, e i
+            // link si ricreano perche' il browser li rilegga.
+            var BUILD = /*BUILD*/ "" /*FINE BUILD*/
+            function setLink(rel, href) {
+                var old = document.querySelector('link[rel="' + rel + '"]')
+                var link = document.createElement("link")
+                link.rel = rel
+                link.href = href + "?v=" + BUILD
+                old.parentNode.replaceChild(link, old)
+            }
+            function iconUrl(key) {
+                return key === "original"
+                    ? "/apple-touch-icon.png"
+                    : "/icone/" + key + "-180.png"
+            }
+            function useIcon(key) {
+                if (!/^[a-z0-9_]+$/.test(key || "")) key = "original"
+                setLink("apple-touch-icon", iconUrl(key))
+                setLink("manifest", "/icone/" + key + ".json")
+                return key
+            }
+            var ICON = useIcon(
+                (/[?&]icona=([^&]*)/.exec(location.search) || [])[1],
+            )
         </script>
         <style>
             * {
@@ -43,145 +91,265 @@
                     "Segoe UI",
                     Roboto,
                     sans-serif;
+                font-size: 17px;
+                line-height: 1.5;
                 background: #0f172a;
                 color: #e2e8f0;
-                line-height: 1.5;
+                -webkit-text-size-adjust: 100%;
             }
             main {
-                max-width: 560px;
+                max-width: 520px;
                 margin: 0 auto;
-                padding: 28px 20px 48px;
+                padding: 20px 18px calc(48px + env(safe-area-inset-bottom));
             }
             header {
-                text-align: center;
-                margin-bottom: 24px;
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                margin-bottom: 18px;
             }
             header img {
-                width: 84px;
-                height: 84px;
-                border-radius: 20px;
+                width: 56px;
+                height: 56px;
+                border-radius: 14px;
             }
             h1 {
-                font-size: 26px;
-                margin: 12px 0 4px;
+                font-size: 21px;
+                line-height: 1.2;
+                margin: 0;
             }
             h2 {
-                font-size: 19px;
-                margin: 0 0 12px;
+                font-size: 23px;
+                line-height: 1.25;
+                margin: 0 0 8px;
+                outline: none;
             }
-            .sub {
-                color: #94a3b8;
+            p {
+                margin: 0 0 14px;
+            }
+            .sub,
+            .note {
+                color: #a3b1c6;
+                font-size: 15px;
                 margin: 0;
             }
             .card {
                 background: #1e293b;
                 border: 1px solid #334155;
-                border-radius: 16px;
+                border-radius: 18px;
                 padding: 20px;
                 margin-bottom: 16px;
             }
+            .warn {
+                background: #422006;
+                border: 1px solid #a16207;
+                border-radius: 12px;
+                color: #fde68a;
+                padding: 12px 14px;
+                margin: 0 0 14px;
+                font-size: 15px;
+            }
             .btn {
                 display: block;
+                width: 100%;
                 text-align: center;
-                background: #f8fafc;
-                color: #0f172a;
+                background: #38bdf8;
+                color: #082f49;
+                font: inherit;
                 font-weight: 700;
-                font-size: 17px;
+                font-size: 18px;
                 text-decoration: none;
-                border-radius: 12px;
-                padding: 15px;
-                margin: 14px 0 6px;
+                border: 0;
+                border-radius: 14px;
+                padding: 16px;
+                margin: 14px 0 0;
+                cursor: pointer;
             }
             .btn.secondary {
                 background: transparent;
                 color: #e2e8f0;
-                border: 1px solid #475569;
+                border: 1px solid #64748b;
+                font-size: 16px;
+                padding: 13px;
+            }
+            .btn:focus-visible,
+            .link:focus-visible,
+            summary:focus-visible {
+                outline: 3px solid #fff;
+                outline-offset: 2px;
+            }
+            .link {
+                display: block;
+                width: 100%;
+                background: none;
+                border: 0;
+                color: #93c5fd;
+                font: inherit;
                 font-size: 15px;
-                padding: 12px;
+                text-decoration: underline;
+                padding: 12px 4px 0;
+                cursor: pointer;
+                text-align: center;
+            }
+            /* Avvisi veri di Android (public/guida), con il pulsante cerchiato. */
+            .guide .note {
+                display: block;
+                margin-top: 10px;
+            }
+            .guide img,
+            details img {
+                display: block;
+                width: 100%;
+                max-width: 340px;
+                height: auto;
+                margin: 10px 0 0;
+            }
+            .slogan {
+                margin: 2px 0 4px;
+                color: #38bdf8;
+                font-weight: 600;
+            }
+            .icons {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-top: 10px;
+            }
+            .icons button {
+                background: none;
+                border: 3px solid transparent;
+                border-radius: 18px;
+                padding: 2px;
+                cursor: pointer;
+            }
+            .icons button[aria-checked="true"] {
+                border-color: #4ade80;
+            }
+            .icons img {
+                display: block;
+                width: 54px;
+                height: 54px;
+                border-radius: 12px;
+            }
+            .green {
+                color: #4ade80;
+            }
+            h3 {
+                font-size: 17px;
+                margin: 18px 0 4px;
+            }
+            .line {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+            }
+            .glyph {
+                display: inline-flex;
+                vertical-align: -6px;
+                width: 26px;
+                height: 26px;
+                border-radius: 7px;
+                background: #f8fafc;
+                color: #2563eb;
+                align-items: center;
+                justify-content: center;
             }
             ol {
-                padding-left: 22px;
-                margin: 8px 0 0;
+                list-style: none;
+                counter-reset: n;
+                padding: 0;
+                margin: 0;
             }
-            li {
-                margin-bottom: 8px;
+            ol > li {
+                counter-increment: n;
+                position: relative;
+                padding: 0 0 18px 44px;
             }
-            .note {
-                font-size: 14px;
-                color: #94a3b8;
-            }
-            .warn {
-                background: #422006;
-                border-color: #a16207;
-                color: #fde68a;
+            ol > li::before {
+                content: counter(n);
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 30px;
+                height: 30px;
+                border-radius: 50%;
+                background: #38bdf8;
+                color: #082f49;
+                font-weight: 700;
+                text-align: center;
+                line-height: 30px;
             }
             details {
-                margin-top: 10px;
+                border-top: 1px solid #334155;
+                padding: 12px 0;
+            }
+            details:last-of-type {
+                padding-bottom: 0;
             }
             summary {
                 cursor: pointer;
                 font-weight: 600;
             }
-            nav {
-                display: flex;
-                gap: 8px;
-                justify-content: center;
-                flex-wrap: wrap;
-                margin-bottom: 18px;
-            }
-            nav button {
-                background: #1e293b;
+            details p,
+            details ul {
+                font-size: 15px;
                 color: #cbd5e1;
-                border: 1px solid #334155;
-                border-radius: 999px;
-                padding: 7px 14px;
-                font-size: 14px;
-                cursor: pointer;
+                margin: 8px 0 0;
             }
-            nav button[aria-pressed="true"] {
-                background: #f8fafc;
-                color: #0f172a;
-            }
-            [hidden] {
-                display: none !important;
+            ul {
+                padding-left: 20px;
             }
             .url {
-                display: flex;
-                gap: 8px;
-                align-items: center;
                 background: #0f172a;
-                border: 1px solid #334155;
-                border-radius: 10px;
-                padding: 8px 8px 8px 12px;
-                margin: 10px 0 4px;
-            }
-            .url code {
-                flex: 1;
+                border: 1px solid #475569;
+                border-radius: 12px;
+                padding: 12px;
+                font-family: ui-monospace, monospace;
                 font-size: 14px;
-                color: #f8fafc;
                 word-break: break-all;
+                color: #f8fafc;
+                user-select: all;
+                -webkit-user-select: all;
             }
-            .url button {
-                background: #f8fafc;
-                color: #0f172a;
-                border: 0;
-                border-radius: 8px;
-                padding: 8px 12px;
-                font-weight: 700;
+            .qr {
+                display: block;
+                width: 200px;
+                height: 200px;
+                background: #fff;
+                border-radius: 14px;
+                padding: 10px;
+                margin: 14px auto 0;
+            }
+            nav {
+                text-align: center;
                 font-size: 14px;
+                color: #a3b1c6;
+                margin: 22px 0 0;
+            }
+            nav button {
+                background: none;
+                border: 0;
+                color: #93c5fd;
+                font: inherit;
+                text-decoration: underline;
+                padding: 8px 6px;
                 cursor: pointer;
             }
             footer {
                 font-size: 13px;
-                color: #94a3b8;
+                color: #a3b1c6;
                 text-align: center;
-                margin-top: 28px;
+                margin-top: 18px;
             }
             a {
                 color: #93c5fd;
             }
             b {
-                color: #f8fafc;
+                color: #fff;
+            }
+            [hidden] {
+                display: none !important;
             }
         </style>
     </head>
@@ -189,326 +357,747 @@
         <main>
             <header>
                 <img src="/icon-192.png" alt="" />
-                <h1>Registro Axios Righi</h1>
-                <p class="sub">
-                    Voti, compiti, orario, comunicazioni e tabellone in un'app
-                    sola.
-                </p>
-            </header>
-
-            <nav aria-label="Scegli il dispositivo">
-                <button type="button" data-show="ios">iPhone / iPad</button>
-                <button type="button" data-show="android">Android</button>
-                <button type="button" data-show="desktop">Computer</button>
-            </nav>
-
-            <!-- iPhone -->
-            <section data-for="ios" hidden>
-                <div class="card warn" id="not-safari" hidden>
-                    <b>Devi usare Safari.</b> Da Chrome, Instagram, WhatsApp o
-                    altre app non si può aggiungere l'app alla Home. Copia
-                    l'indirizzo qui sotto e incollalo nella barra di Safari.
+                <div>
+                    <h1>Registro Axios Righi</h1>
+                    <p class="slogan">Da studenti, per studenti.</p>
+                    <p class="sub">
+                        Accesso automatico, tabellone della scuola e nessuna
+                        comunicazione da leggere per forza all'avvio.
+                    </p>
                 </div>
+            </header>
+            <noscript
+                ><p class="warn">
+                    Per vedere le istruzioni attiva JavaScript, oppure
+                    <a
+                        href="https://github.com/itasimo/AxiosRighi/releases/latest"
+                        >scarica l'app da qui</a
+                    >.
+                </p></noscript
+            >
+
+            <!-- Browser interno di Instagram, WhatsApp, TikTok... -->
+            <section class="card" data-for="inapp" hidden>
+                <h2 tabindex="-1">
+                    Prima apri questa pagina in
+                    <span class="browser">Chrome</span>
+                </h2>
+                <p>
+                    L'hai aperta dentro un'altra app (per esempio Instagram): da
+                    qui l'installazione non funziona.
+                </p>
+                <a class="btn" id="open-out" href="#"
+                    >Apri in <span class="browser">Chrome</span></a
+                >
+                <p class="note" style="margin: 16px 0 8px">
+                    Non succede niente? Copia l'indirizzo e incollalo in
+                    <span class="browser">Chrome</span>:
+                </p>
+                <div class="url page-url"></div>
+                <button type="button" class="btn secondary copy">
+                    Copia l'indirizzo
+                </button>
+                <button type="button" class="link" data-go="skip-inapp">
+                    Sono già in <span class="browser">Chrome</span>, continua
+                </button>
+            </section>
+
+            <!-- Android: durante l'installazione gli avvisi coprono questa pagina,
+                 quindi le schermate si mostrano prima del download; dopo, la
+                 pagina serve solo a chi torna indietro perche' e' bloccato. -->
+            <section data-for="android" hidden>
                 <div class="card">
-                    <h2>Su iPhone</h2>
-                    <p class="note" style="margin: 0">
-                        L'app si usa da Safari e si aggiunge alla Home come
-                        un'app normale. L'indirizzo dell'app è:
-                    </p>
-                    <div class="url">
-                        <code class="app-url"></code>
-                        <button type="button" class="copy">Copia</button>
+                    <div data-step="1">
+                        <h2 tabindex="-1">Guarda prima, poi scarica</h2>
+                        <p>
+                            Mentre installi, il telefono
+                            <b>copre questa pagina</b>. Ecco cosa ti comparirà,
+                            in ordine. Ricorda solo una cosa: tocca il pulsante
+                            <b class="green">cerchiato in verde</b>.
+                        </p>
+                        <ol class="guide" id="guide">
+                            <li>
+                                <b>Scarica comunque</b>
+                                <img
+                                    src="/guida/scarica-comunque.webp"
+                                    width="640"
+                                    height="330"
+                                    alt="Avviso di Chrome «Potrebbe essere dannoso»: tocca Scarica comunque"
+                                />
+                            </li>
+                            <li>
+                                <b>Apri</b>, in alto, a download finito
+                                <img
+                                    src="/guida/file-scaricato.webp"
+                                    width="640"
+                                    height="121"
+                                    alt="Avviso «File scaricato»: tocca Apri"
+                                />
+                            </li>
+                            <li>
+                                <b>Impostazioni</b>, accendi l'interruttore e
+                                torna
+                                <b>indietro</b>
+                                <img
+                                    src="/guida/impostazioni.webp"
+                                    width="640"
+                                    height="351"
+                                    alt="Avviso sulle app sconosciute: tocca Impostazioni"
+                                />
+                                <img
+                                    src="/guida/interruttore.webp"
+                                    width="640"
+                                    height="231"
+                                    alt="Interruttore «Consenti da questa origine»: accendilo"
+                                />
+                                <span class="note"
+                                    >Solo Xiaomi, Redmi e POCO: tocca il
+                                    <b>cerchietto</b>, aspetta il conto alla
+                                    rovescia, poi <b>OK</b>.</span
+                                >
+                                <img
+                                    src="/guida/xiaomi.webp"
+                                    width="640"
+                                    height="236"
+                                    alt="Pagina «Pericolo» di Xiaomi: spunta il cerchietto e tocca OK"
+                                />
+                            </li>
+                            <li>
+                                <b>Installa</b>
+                                <img
+                                    src="/guida/installa.webp"
+                                    width="640"
+                                    height="300"
+                                    alt="«Vuoi installare questa app?»: tocca Installa"
+                                />
+                            </li>
+                            <li>
+                                Se compare Play Protect: <b>Analizza l'app</b>,
+                                aspetta circa 20 secondi, poi <b>Installa</b>
+                                <img
+                                    src="/guida/play-protect.webp"
+                                    width="640"
+                                    height="834"
+                                    alt="Play Protect «Analisi dell'app consigliata»: tocca Analizza l'app"
+                                />
+                            </li>
+                        </ol>
+                        <a class="btn" id="dl" href="#"
+                            >Ho capito, scarica l'app</a
+                        >
+                        <p
+                            class="note"
+                            id="dl-info"
+                            style="margin-top: 10px"
+                        ></p>
                     </div>
-                    <ol>
-                        <li>
-                            Apri l'app con <b>Safari</b>:
-                            <a class="btn" href="/">Apri l'app</a>
-                        </li>
-                        <li>
-                            Tocca <b>Condividi</b>: il quadrato con la freccia verso
-                            l'alto. Se non lo vedi, tocca prima i
-                            <b>•••</b> accanto alla barra dell'indirizzo.
-                        </li>
-                        <li>
-                            Tocca <b>Aggiungi alla schermata Home</b> (se non
-                            c'è, scorri l'elenco o tocca <b>Mostra altro</b>).
-                            Lascia attivo <b>Apri come app web</b>, se compare,
-                            e tocca <b>Aggiungi</b>.
-                        </li>
-                        <li>
-                            Apri <b>Axios Righi</b> dalla Home e accedi con le
-                            credenziali del registro.
-                        </li>
-                    </ol>
-                    <p class="note">
-                        Non serve l'App Store e non servono file .apk: quelli
-                        sono solo per Android.
-                    </p>
+
+                    <div data-step="2" hidden>
+                        <h2 tabindex="-1">Ora tocca «Scarica comunque»</h2>
+                        <p>
+                            Poi aspetta l'avviso in alto e tocca <b>Apri</b>. Da
+                            lì segui i pulsanti che hai visto. Se ti blocchi,
+                            <b>torna qui</b>.
+                        </p>
+                        <h3>Ti sei bloccato? Tocca quello che vedi</h3>
+                        <details>
+                            <summary>Il download non è partito</summary>
+                            <a class="btn secondary dl-again" href="#"
+                                >Scarica di nuovo</a
+                            >
+                        </details>
+                        <details>
+                            <summary>
+                                «Apri» è sparito, non trovo il file
+                            </summary>
+                            <p>
+                                Abbassa la tendina delle notifiche e tocca il
+                                file. Oppure in Chrome tocca <b>⋮</b> in alto a
+                                destra, poi <b>Download</b>, poi il file.
+                            </p>
+                        </details>
+                        <details>
+                            <summary>
+                                Non può installare app sconosciute
+                            </summary>
+                            <p>
+                                Tocca <b>Impostazioni</b>, accendi
+                                l'interruttore e torna <b>indietro</b>. Se hai
+                                toccato «Annulla», riapri il file scaricato.
+                            </p>
+                            <img
+                                src="/guida/impostazioni.webp"
+                                width="640"
+                                height="351"
+                                alt="Avviso sulle app sconosciute: tocca Impostazioni"
+                            />
+                            <img
+                                src="/guida/interruttore.webp"
+                                width="640"
+                                height="231"
+                                alt="Interruttore «Consenti da questa origine»: accendilo"
+                            />
+                        </details>
+                        <details>
+                            <summary>
+                                Pagina «Pericolo» e OK non funziona
+                            </summary>
+                            <p>
+                                Tocca prima il <b>cerchietto</b> in basso,
+                                aspetta la fine del conto e poi tocca <b>OK</b>.
+                            </p>
+                            <img
+                                src="/guida/xiaomi.webp"
+                                width="640"
+                                height="236"
+                                alt="Pagina «Pericolo» di Xiaomi: spunta il cerchietto e tocca OK"
+                            />
+                        </details>
+                        <details>
+                            <summary>Play Protect mi ferma</summary>
+                            <p>
+                                Tocca <b>Analizza l'app</b>, aspetta circa 20
+                                secondi e poi <b>Installa</b>. Se invece dice
+                                che l'app è bloccata: <b>Altri dettagli</b> e
+                                poi <b>Installa comunque</b>. Se hai toccato
+                                «Non installare», riapri il file scaricato. Non
+                                disattivare Play Protect.
+                            </p>
+                            <img
+                                src="/guida/play-protect.webp"
+                                width="640"
+                                height="834"
+                                alt="Play Protect «Analisi dell'app consigliata»: tocca Analizza l'app"
+                            />
+                        </details>
+                        <button type="button" class="btn" data-go="fine">
+                            L'app è installata
+                        </button>
+                        <button type="button" class="link" data-go="1">
+                            Rivedi tutte le schermate
+                        </button>
+                    </div>
+
+                    <div data-step="fine" hidden>
+                        <h2 tabindex="-1">Ci siamo!</h2>
+                        <p>
+                            Apri <b>Registro Axios Righi</b> dalla Home o
+                            dall'elenco delle app ed entra con il codice utente
+                            e la password del registro.
+                        </p>
+                        <p>
+                            Non la ricordi? Tocca
+                            <b>Non ricordi la password?</b>: l'app ti guida
+                            passo per passo.
+                        </p>
+                        <p class="note">
+                            Per gli aggiornamenti non devi tornare qui: ci pensa
+                            l'app.
+                        </p>
+                        <button type="button" class="link" data-go="1">
+                            Ricomincia da capo
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card" id="help">
+                    <h2 style="font-size: 19px">Qualcosa non va?</h2>
+                    <details id="h-samsung">
+                        <summary>
+                            Samsung: «Blocco automatico» impedisce
+                            l'installazione
+                        </summary>
+                        <p>
+                            Apri <b>Impostazioni</b> →
+                            <b>Sicurezza e privacy</b> →
+                            <b>Blocco automatico</b> e spegnilo. Installa l'app,
+                            poi riaccendilo: l'app continua a funzionare.
+                        </p>
+                    </details>
+                    <details>
+                        <summary>Dice «App non installata»</summary>
+                        <p>Controlla quale di questi è il tuo caso:</p>
+                        <ul>
+                            <li>
+                                <b>Hai già l'app ufficiale Axios Famiglia:</b>
+                                le due non possono stare insieme. Scarica la
+                                versione qui sotto.
+                            </li>
+                            <li>
+                                <b
+                                    >Hai già una vecchia versione di questa app
+                                    (prima della 1.0.12):</b
+                                >
+                                disinstallala e riprova. Dovrai rifare
+                                l'accesso.
+                            </li>
+                            <li>
+                                <b>Il telefono è pieno:</b> libera un po' di
+                                spazio e riprova.
+                            </li>
+                        </ul>
+                        <a class="btn secondary alt" href="#"
+                            >Ho Axios Famiglia: scarica l'altra versione</a
+                        >
+                    </details>
+                    <details>
+                        <summary>
+                            Ho un Huawei o un telefono senza Play Store
+                        </summary>
+                        <p>
+                            Serve la versione che riceve le notifiche senza i
+                            servizi Google. Tiene una piccola notifica fissa: è
+                            normale.
+                        </p>
+                        <a class="btn secondary alt" href="#"
+                            >Scarica la versione senza Google</a
+                        >
+                    </details>
+                    <details>
+                        <summary>
+                            Dice che lo sviluppatore non è verificato o di
+                            aspettare un giorno
+                        </summary>
+                        <p>
+                            È una nuova regola di Google per le app fuori dal
+                            Play Store. Intanto usa la versione web, che non si
+                            installa da file.
+                        </p>
+                        <a class="btn secondary" href="/"
+                            >Usa la versione web</a
+                        >
+                    </details>
+                    <details>
+                        <summary>
+                            Non ci riesco, o non voglio installarla
+                        </summary>
+                        <p>
+                            C'è la versione web: quasi le stesse funzioni, ma
+                            senza notifiche e senza widget.
+                        </p>
+                        <a class="btn secondary" href="/"
+                            >Usa la versione web</a
+                        >
+                    </details>
                 </div>
             </section>
 
-            <!-- Android -->
-            <section data-for="android" hidden>
-                <div class="card">
-                    <h2>Su Android: scarica l'app</h2>
-                    <p class="note" style="margin: 0">
-                        L'app completa, con le notifiche delle comunicazioni.
-                    </p>
-                    <a class="btn" id="dl-main" href="#">Scarica l'app</a>
-                    <p class="note" id="dl-info" style="margin: 0">&nbsp;</p>
-                    <ol>
-                        <li>Tocca <b>Scarica l'app</b> e apri il file scaricato.</li>
+            <!-- iPhone e iPad -->
+            <section class="card" data-for="ios" hidden>
+                <h2 tabindex="-1">Aggiungi l'app alla Home</h2>
+                <p>Su iPhone non si scarica niente: bastano pochi tocchi.</p>
+                <p class="warn" id="not-safari" hidden>
+                    Le istruzioni sono per <b>Safari</b>. Se puoi, apri questa
+                    pagina lì.
+                    <button
+                        type="button"
+                        class="link copy"
+                        style="color: inherit"
+                    >
+                        Copia l'indirizzo
+                    </button>
+                </p>
+                <ol>
+                    <li>
+                        Scegli l'<b>icona</b>. Dopo non si può più cambiare
+                        senza rimettere il collegamento.
+                        <div
+                            class="icons"
+                            id="icons"
+                            role="radiogroup"
+                            aria-label="Icona"
+                        ></div>
+                    </li>
+                    <li>
+                        Tocca <b>Condividi</b>
+                        <span class="glyph" aria-hidden="true"
+                            ><svg
+                                width="16"
+                                height="18"
+                                viewBox="0 0 16 18"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <path
+                                    d="M8 11V1.5M4.8 4.5 8 1.3l3.2 3.2M5 7H2v9.5h12V7h-3"
+                                /></svg></span
+                        >, il quadrato con la freccia in su.
+                        <span class="note" style="display: block"
+                            >Non lo vedi? Tocca prima i tre puntini
+                            <b>•••</b> vicino all'indirizzo.</span
+                        >
+                    </li>
+                    <li>
+                        Scorri e tocca <b>Aggiungi alla schermata Home</b>, poi
+                        <b>Aggiungi</b> in alto.
+                        <span class="note" style="display: block"
+                            >Se vedi «Apri come app web», lascialo acceso.</span
+                        >
+                    </li>
+                    <li style="padding-bottom: 0">
+                        Chiudi Safari, apri <b>Axios Righi</b> dalla Home ed
+                        entra con il codice utente e la password del registro.
+                    </li>
+                </ol>
+                <p class="note" style="margin-top: 16px">
+                    Fai l'accesso <b>solo dall'icona sulla Home</b>: quello
+                    fatto in Safari non vale per l'app.
+                </p>
+                <details style="margin-top: 14px">
+                    <summary>Ho già l'app e voglio cambiare icona</summary>
+                    <p>Bisogna rimettere il collegamento sulla Home:</p>
+                    <ul>
                         <li>
-                            Se Android chiede di consentire le app da questa
-                            fonte, tocca <b>Impostazioni</b> e attiva
-                            <b>Consenti da questa fonte</b>, poi torna indietro.
+                            Scegli l'icona qui sopra e aggiungi di nuovo l'app
+                            alla Home.
                         </li>
-                        <li>Tocca <b>Installa</b>, apri l'app e accedi.</li>
-                    </ol>
-                    <details>
-                        <summary>Compare un avviso di sicurezza?</summary>
-                        <p class="note">
-                            Android avvisa per ogni app installata fuori dal Play
-                            Store, anche se non è dannosa. Il codice dell'app è
-                            pubblico e chiunque può controllarlo.
-                        </p>
-                        <ul class="note">
-                            <li>
-                                Chrome: <i>"il file potrebbe essere dannoso"</i> →
-                                <b>Scarica comunque</b>.
-                            </li>
-                            <li>
-                                Play Protect: <i>"app non sicura"</i> o
-                                <i>"scansiona l'app"</i> → <b>Altri dettagli</b> →
-                                <b>Installa comunque</b> (oppure lascia fare la
-                                scansione e poi installa).
-                            </li>
-                        </ul>
-                    </details>
-                    <details>
-                        <summary>Avevi già una versione precedente alla 1.0.12?</summary>
-                        <p class="note">
-                            Disinstallala prima (tieni premuta l'icona → Info app
-                            → Disinstalla), poi installa questa e rifai l'accesso.
-                            Serve solo questa volta.
-                        </p>
-                    </details>
-                    <details>
-                        <summary>FCM o MCS? Altre versioni</summary>
-                        <p class="note">
-                            Le due versioni sono uguali in tutto, cambia solo
-                            il modo in cui arrivano le notifiche. Installane
-                            <b>una sola</b>.
-                        </p>
-                        <ul class="note">
-                            <li>
-                                <b>FCM</b> (consigliata): le notifiche arrivano
-                                tramite i servizi Google del telefono, come per
-                                le altre app. Consuma pochissima batteria e
-                                funziona insieme all'app ufficiale Axios
-                                Studenti, ma non insieme ad Axios Famiglia.
-                            </li>
-                            <li>
-                                <b>MCS</b>: l'app tiene da sola il collegamento
-                                per le notifiche, con una notifica fissa
-                                "in ascolto". Va bene sui telefoni senza Google
-                                Play (es. alcuni Huawei) o se sul telefono c'è
-                                l'app Axios Famiglia.
-                            </li>
-                        </ul>
-                        <a class="btn secondary" id="dl-alt" href="#">&nbsp;</a>
-                        <p class="note" id="dl-alt-info">&nbsp;</p>
-                    </details>
-                </div>
-                <div class="card">
-                    <h2>Non vuoi installare niente?</h2>
-                    <p class="note" style="margin: 0">
-                        Usa la versione web: stesse funzioni, senza notifiche.
-                        Da Chrome: menu ⋮ → <b>Installa app</b> (o
-                        <b>Aggiungi a schermata Home</b>).
-                    </p>
-                    <div class="url">
-                        <code class="app-url"></code>
-                        <button type="button" class="copy">Copia</button>
-                    </div>
-                    <a class="btn secondary" href="/">Apri la versione web</a>
-                </div>
+                        <li>
+                            Aprila dalla nuova icona e rifai l'accesso. Non
+                            ricordi la password? Lì puoi reimpostarla.
+                        </li>
+                        <li>
+                            Solo quando sei dentro, togli il collegamento
+                            vecchio.
+                        </li>
+                    </ul>
+                </details>
             </section>
 
             <!-- Computer -->
-            <section data-for="desktop" hidden>
-                <div class="card">
-                    <h2>Sul computer</h2>
-                    <p class="note" style="margin: 0">
-                        Funziona direttamente nel browser. Con Chrome o Edge puoi
-                        anche installarla: icona di installazione nella barra
-                        degli indirizzi.
-                    </p>
-                    <div class="url">
-                        <code class="app-url"></code>
-                        <button type="button" class="copy">Copia</button>
-                    </div>
-                    <a class="btn" href="/">Apri l'app</a>
-                </div>
+            <section class="card" data-for="desktop" hidden>
+                <h2 tabindex="-1">Installala sul telefono</h2>
+                <p>Inquadra questo codice con la fotocamera del telefono.</p>
+                <img
+                    class="qr"
+                    src="/qr-installa.svg"
+                    alt="Codice QR di questa pagina"
+                />
+                <p style="margin-top: 20px">
+                    Poi <b>lascia aperta questa pagina qui</b>: mentre installi,
+                    il telefono copre la guida. Su Android ti comparirà questo:
+                </p>
+                <div id="guide-desktop"></div>
+                <a class="btn secondary" href="/" style="margin-top: 20px"
+                    >Oppure usala qui sul computer</a
+                >
             </section>
 
             <div class="card">
-                <h2>È sicura?</h2>
-                <ul class="note" style="padding-left: 20px; margin: 0">
-                    <li>
-                        Le credenziali restano salvate solo sul tuo dispositivo e
-                        servono solo per accedere al registro Axios.
-                    </li>
-                    <li>Nessuna pubblicità, nessun tracciamento.</li>
-                    <li>
-                        Il codice è pubblico:
-                        <a href="https://github.com/itasimo/AxiosRighi"
-                            >github.com/itasimo/AxiosRighi</a
-                        >.
-                    </li>
-                </ul>
+                <details style="border: 0; padding: 0">
+                    <summary>È sicura? Chi l'ha fatta?</summary>
+                    <ul>
+                        <li>
+                            L'ha fatta uno studente. Non è un'app ufficiale di
+                            Axios né della scuola.
+                        </li>
+                        <li>
+                            La password resta sul tuo dispositivo e viene
+                            inviata solo ad Axios, per entrare nel registro.
+                        </li>
+                        <li>
+                            Niente pubblicità. L'unica statistica è un conteggio
+                            anonimo delle installazioni.
+                        </li>
+                        <li>
+                            Il codice è pubblico:
+                            <a href="https://github.com/itasimo/AxiosRighi"
+                                >github.com/itasimo/AxiosRighi</a
+                            >.
+                        </li>
+                        <li>
+                            Scaricala solo da questa pagina, non da file mandati
+                            in chat.
+                        </li>
+                    </ul>
+                </details>
             </div>
 
+            <nav aria-label="Cambia dispositivo">
+                Hai un altro dispositivo?<br />
+                <button type="button" data-show="android">Android</button>
+                <button type="button" data-show="ios">iPhone o iPad</button>
+                <button type="button" data-show="desktop">Computer</button>
+            </nav>
             <footer>
-                App non ufficiale, realizzata da uno studente. Non è affiliata ad
-                Axios Italia né all'IIS Falcone-Righi.
+                App non ufficiale, non affiliata ad Axios Italia né all'IIS
+                Falcone-Righi.
             </footer>
         </main>
 
         <script>
-            // Versione Android proposta di default ("fcm" o "mcs").
-            var DEFAULT_APK = "fcm"
             var REPO = "itasimo/AxiosRighi"
-            var VARIANTS = {
-                mcs: {
-                    pkg: "com.axios.righi",
-                    label: "MCS",
-                    alt: "Per telefoni senza Google Play o con l'app Axios Famiglia installata.",
-                },
-                fcm: {
-                    pkg: "com.axiositalia.re.family",
-                    label: "FCM",
-                    alt: "Consigliata per i telefoni con Google Play.",
-                },
+            var PACKAGES = {
+                fcm: "com.axiositalia.re.family",
+                mcs: "com.axios.righi",
             }
-            // Usati se l'elenco delle release non si può leggere (aggiornali a
-            // ogni release; dopo l'installazione l'app si aggiorna da sola).
-            var FALLBACK = {
+            // Ultima release: la scrive scripts/pwa-postbuild.js a ogni deploy.
+            // Dal Wi-Fi della scuola GitHub spesso non risponde (60 richieste
+            // all'ora per tutta la rete), quindi deve essere sempre valida.
+            var RELEASE = /*RELEASE*/ {
                 version: "1.0.12",
-                mcs:
-                    "https://github.com/" +
-                    REPO +
-                    "/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axios.righi.apk",
-                fcm:
-                    "https://github.com/" +
-                    REPO +
-                    "/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axiositalia.re.family.apk",
-            }
+                fcm: {
+                    url: "https://github.com/itasimo/AxiosRighi/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axiositalia.re.family.apk",
+                    size: 86145953,
+                },
+                mcs: {
+                    url: "https://github.com/itasimo/AxiosRighi/releases/download/v1.0.12/AxiosRighi-1.0.12-com.axios.righi.apk",
+                    size: 84983583,
+                },
+            } /*FINE*/
+
+            // Icone del catalogo (src/constants/appIdentity.ts): le scrive
+            // scripts/pwa-postbuild.js.
+            var ICONS = /*ICONE*/ [
+                ["original", "Originale"],
+                ["righi_1", "Righi chiaro"],
+                ["righi_2", "Righi azzurro"],
+                ["righi_3", "Righi scuro"],
+                ["righi_4", "Righi blu"],
+            ] /*FINE ICONE*/
 
             var ua = navigator.userAgent
             var isIOS =
                 /iPhone|iPad|iPod/.test(ua) ||
-                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-            var isAndroid = /Android/.test(ua)
+                (navigator.platform === "MacIntel" &&
+                    navigator.maxTouchPoints > 1)
+            // Con "Sito desktop" attivo Chrome su Android si presenta come Linux:
+            // senza questo controllo il telefono vedrebbe il codice QR.
+            var isAndroid =
+                /Android/.test(ua) ||
+                (/Linux/.test(ua) && navigator.maxTouchPoints > 0)
             var device = isIOS ? "ios" : isAndroid ? "android" : "desktop"
+            // "; wv)" e' la WebView di Android: vale per tutte le app.
+            var inApp =
+                /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|TikTok|musical_ly|BytedanceWebview|Snapchat|Telegram|Line\//i.test(
+                    ua,
+                ) ||
+                (isAndroid && /; wv\)/.test(ua))
+            // Senza servizi Google le notifiche normali non arrivano.
+            var main = /HuaweiBrowser|HMSCore/i.test(ua) ? "mcs" : "fcm"
+
+            function all(sel, fn) {
+                Array.prototype.forEach.call(document.querySelectorAll(sel), fn)
+            }
+            function byId(id) {
+                return document.getElementById(id)
+            }
+            // Il telefono passa dalle Impostazioni e la pagina puo' ricaricarsi:
+            // il passo va ricordato.
+            function store(key, value) {
+                try {
+                    if (value === undefined) return sessionStorage.getItem(key)
+                    sessionStorage.setItem(key, value)
+                } catch (e) {}
+                return null
+            }
 
             function show(which) {
-                document.querySelectorAll("section[data-for]").forEach(function (s) {
+                all("section[data-for]", function (s) {
                     s.hidden = s.getAttribute("data-for") !== which
                 })
-                document.querySelectorAll("nav button").forEach(function (b) {
-                    b.setAttribute("aria-pressed", String(b.dataset.show === which))
+                all("nav button", function (b) {
+                    var to = b.getAttribute("data-show")
+                    // Il codice QR serve solo a chi guarda da un computer.
+                    b.hidden =
+                        to === which ||
+                        (to === "desktop" && device !== "desktop")
                 })
             }
-            document.querySelectorAll("nav button").forEach(function (b) {
-                b.addEventListener("click", function () {
-                    show(b.dataset.show)
+            function step(name, focus) {
+                var order = ["1", "2", "fine"]
+                if (order.indexOf(name) < 0) name = "1"
+                all("[data-step]", function (el) {
+                    el.hidden = el.getAttribute("data-step") !== name
                 })
-            })
-            show(device)
-
-            // Indirizzo dell'app (la home di questo sito), da copiare.
-            var APP_URL = location.origin + "/"
-            document.querySelectorAll(".app-url").forEach(function (el) {
-                el.textContent = APP_URL
-            })
-            document.querySelectorAll(".copy").forEach(function (btn) {
-                btn.addEventListener("click", function () {
-                    function done() {
-                        btn.textContent = "Copiato!"
-                        setTimeout(function () {
-                            btn.textContent = "Copia"
-                        }, 2000)
-                    }
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(APP_URL).then(done, fallback)
-                    } else {
-                        fallback()
-                    }
-                    function fallback() {
-                        var r = document.createRange()
-                        var code = btn.parentNode.querySelector("code")
-                        r.selectNodeContents(code)
-                        var sel = getSelection()
-                        sel.removeAllRanges()
-                        sel.addRange(r)
-                        try {
-                            document.execCommand("copy")
-                            done()
-                        } catch (e) {}
-                    }
-                })
-            })
-
-            // Safari "vero": niente Chrome/Firefox/Edge per iOS ne' browser
-            // interni di Instagram, Facebook, WhatsApp, TikTok...
-            if (isIOS) {
-                var inApp = /FBAN|FBAV|Instagram|WhatsApp|TikTok|Line\//.test(ua)
-                var otherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)
-                if (inApp || otherBrowser) {
-                    document.getElementById("not-safari").hidden = false
+                byId("help").hidden = name === "fine"
+                store("passo", name)
+                if (focus) {
+                    window.scrollTo(0, 0)
+                    var h = document.querySelector(
+                        '[data-step="' + name + '"] h2',
+                    )
+                    if (h) h.focus({ preventScroll: true })
                 }
             }
 
-            function setLinks(version, urls) {
-                var alt = DEFAULT_APK === "mcs" ? "fcm" : "mcs"
-                document.getElementById("dl-main").href = urls[DEFAULT_APK]
-                document.getElementById("dl-info").textContent =
-                    "Versione " +
-                    VARIANTS[DEFAULT_APK].label +
-                    " " +
-                    version +
-                    " · circa 40 MB · consigliata per i telefoni con Google Play"
-                var a = document.getElementById("dl-alt")
-                a.href = urls[alt]
-                a.textContent = "Scarica la versione " + alt.toUpperCase()
-                document.getElementById("dl-alt-info").textContent =
-                    VARIANTS[alt].alt
-            }
-            setLinks(FALLBACK.version, FALLBACK)
+            all("nav button", function (b) {
+                b.addEventListener("click", function () {
+                    show(b.getAttribute("data-show"))
+                    window.scrollTo(0, 0)
+                })
+            })
+            all("[data-go]", function (b) {
+                b.addEventListener("click", function () {
+                    var to = b.getAttribute("data-go")
+                    if (to !== "skip-inapp") return step(to, true)
+                    store("continua", "1")
+                    show(device)
+                })
+            })
+            // Il download parte dal link: la pagina passa al passo 2 da sola.
+            byId("dl").addEventListener("click", function () {
+                setTimeout(function () {
+                    step("2", true)
+                }, 400)
+            })
+            all(".alt", function (a) {
+                a.addEventListener("click", function () {
+                    setTimeout(function () {
+                        step("2", true)
+                    }, 400)
+                })
+            })
 
-            // Prova a leggere l'ultima release, cosi' la pagina non va
-            // aggiornata a mano a ogni versione.
-            if (device === "android" && window.fetch) {
-                fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
+            var copy = byId("guide").cloneNode(true)
+            copy.removeAttribute("id")
+            byId("guide-desktop").appendChild(copy)
+
+            ICONS.forEach(function (icon) {
+                var b = document.createElement("button")
+                b.type = "button"
+                b.setAttribute("role", "radio")
+                b.setAttribute("aria-label", icon[1])
+                b.setAttribute("aria-checked", String(icon[0] === ICON))
+                var i = document.createElement("img")
+                i.src = iconUrl(icon[0]) + "?v=" + BUILD
+                i.alt = ""
+                // Mai un'immagine rotta: l'icona che non si carica sparisce.
+                i.onerror = function () {
+                    b.remove()
+                    if (ICON === icon[0]) ICON = useIcon("original")
+                }
+                b.appendChild(i)
+                b.addEventListener("click", function () {
+                    ICON = useIcon(icon[0])
+                    all("#icons button", function (o) {
+                        o.setAttribute("aria-checked", String(o === b))
+                    })
+                    history.replaceState(
+                        null,
+                        "",
+                        location.pathname +
+                            (ICON === "original" ? "" : "?icona=" + ICON),
+                    )
+                })
+                byId("icons").appendChild(b)
+            })
+
+            var PAGE = location.origin + "/installa"
+            all(".page-url", function (el) {
+                el.textContent = PAGE
+            })
+            all(".browser", function (el) {
+                el.textContent = isIOS ? "Safari" : "Chrome"
+            })
+            byId("open-out").href = isIOS
+                ? "x-safari-" + PAGE
+                : "intent://" +
+                  PAGE.replace(/^https?:\/\//, "") +
+                  "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" +
+                  encodeURIComponent(PAGE) +
+                  ";end"
+            all(".copy", function (btn) {
+                var label = btn.textContent
+                function said(text) {
+                    btn.textContent = text
+                    setTimeout(function () {
+                        btn.textContent = label
+                    }, 2500)
+                }
+                function old() {
+                    var t = document.createElement("textarea")
+                    t.value = PAGE
+                    document.body.appendChild(t)
+                    t.select()
+                    var ok = false
+                    try {
+                        ok = document.execCommand("copy")
+                    } catch (e) {}
+                    document.body.removeChild(t)
+                    said(
+                        ok
+                            ? "Copiato!"
+                            : "Tieni premuto l'indirizzo per copiarlo",
+                    )
+                }
+                btn.addEventListener("click", function () {
+                    if (navigator.clipboard && navigator.clipboard.writeText)
+                        navigator.clipboard.writeText(PAGE).then(function () {
+                            said("Copiato!")
+                        }, old)
+                    else old()
+                })
+            })
+
+            function setLinks(rel) {
+                byId("dl").href = rel[main].url
+                all(".dl-again", function (a) {
+                    a.href = rel[main].url
+                })
+                // Le due voci "altra versione" sono sempre quella senza Google.
+                all(".alt", function (a) {
+                    a.href = rel.mcs.url
+                })
+                var mb = Math.round(rel[main].size / 1e6)
+                byId("dl-info").textContent =
+                    "Versione " +
+                    rel.version +
+                    (mb ? " · " + mb + " MB, meglio con il Wi-Fi" : "")
+            }
+            setLinks(RELEASE)
+
+            if (inApp && store("continua") !== "1") show("inapp")
+            else show(device)
+            step(store("passo") || "1")
+            if (isIOS && (inApp || /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)))
+                byId("not-safari").hidden = false
+
+            // Samsung in evidenza: il blocco e' attivo su molti modelli.
+            function samsung() {
+                var d = byId("h-samsung")
+                d.open = true
+            }
+            if (/SamsungBrowser|SM-[A-Z]\d/.test(ua)) samsung()
+            else if (
+                navigator.userAgentData &&
+                navigator.userAgentData.getHighEntropyValues
+            )
+                navigator.userAgentData
+                    .getHighEntropyValues(["model"])
+                    .then(function (v) {
+                        if (/^SM-/.test(v.model || "")) samsung()
+                    })
+                    .catch(function () {})
+
+            // Se il sito non e' ancora stato ripubblicato dopo una release.
+            if (window.fetch) {
+                fetch(
+                    "https://api.github.com/repos/" + REPO + "/releases/latest",
+                )
                     .then(function (r) {
                         return r.ok ? r.json() : null
                     })
                     .then(function (rel) {
                         if (!rel || !rel.assets) return
-                        var urls = {}
-                        Object.keys(VARIANTS).forEach(function (k) {
-                            var pkg = VARIANTS[k].pkg
-                            rel.assets.forEach(function (as) {
-                                var n = as.name
-                                if (/\.apk$/i.test(n) && n.indexOf(pkg + ".") >= 0) {
-                                    urls[k] = as.browser_download_url
-                                }
+                        var found = {
+                            version: String(rel.tag_name || "").replace(
+                                /^v/,
+                                "",
+                            ),
+                        }
+                        Object.keys(PACKAGES).forEach(function (k) {
+                            rel.assets.forEach(function (a) {
+                                if (a.name.indexOf(PACKAGES[k] + ".apk") >= 0)
+                                    found[k] = {
+                                        url: a.browser_download_url,
+                                        size: a.size,
+                                    }
                             })
                         })
-                        if (urls.mcs && urls.fcm) {
-                            setLinks(String(rel.tag_name || "").replace(/^v/, ""), urls)
-                        }
+                        if (found.fcm && found.mcs) setLinks(found)
                     })
                     .catch(function () {})
             }

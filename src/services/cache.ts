@@ -27,6 +27,9 @@ const memory = new Map<string, Entry>()
 // one network request, shared.
 const inflight = new Map<string, Promise<any>>()
 let warmed: Promise<void> | null = null
+// Aumenta quando la cache si svuota: una risposta arrivata dopo il logout e'
+// dell'account precedente e non va salvata.
+let generation = 0
 // While the user is pulling to refresh, `maxAgeMs` is lowered to this, so
 // an explicit refresh always goes to the network (but not in a burst).
 const USER_REFRESH_MIN_AGE_MS = 30 * 1000
@@ -103,6 +106,8 @@ export const DataCache = {
     },
 
     async clear() {
+        generation++
+        inflight.clear()
         memory.clear()
         setStatus({ offline: false, savedAt: null })
         try {
@@ -158,9 +163,11 @@ export const DataCache = {
         }
         const running = inflight.get(key)
         if (running) return running as Promise<T>
+        const started = generation
         const request = (async () => {
             try {
                 const data = await fetcher()
+                if (started !== generation) return data
                 this.set(key, data)
                 this.markOnline()
                 return data
@@ -176,7 +183,7 @@ export const DataCache = {
         try {
             return await request
         } finally {
-            inflight.delete(key)
+            if (inflight.get(key) === request) inflight.delete(key)
         }
     },
 }

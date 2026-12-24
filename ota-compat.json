@@ -1,0 +1,55 @@
+{
+    "1.0.7": {
+        "librerie": {
+            "@react-native-async-storage/async-storage": "2.2.0",
+            "expo": "57.0.26",
+            "expo-application": "57.0.3",
+            "expo-asset": "57.0.21",
+            "expo-calendar": "57.0.5",
+            "expo-clipboard": "57.0.2",
+            "expo-constants": "57.0.23",
+            "expo-eas-client": "57.0.5",
+            "expo-file-system": "57.0.7",
+            "expo-font": "57.0.4",
+            "expo-image-loader": "57.0.1",
+            "expo-image-picker": "57.0.21",
+            "expo-intent-launcher": "57.0.1",
+            "expo-json-utils": "57.0.2",
+            "expo-manifests": "57.0.2",
+            "expo-modules-core": "57.0.21",
+            "expo-secure-store": "57.0.4",
+            "expo-structured-headers": "57.0.1",
+            "expo-system-ui": "57.0.4",
+            "expo-updates": "57.0.25",
+            "expo-updates-interface": "57.0.2",
+            "react-native": "0.86.3",
+            "react-native-android-widget": "0.22.1",
+            "react-native-safe-area-context": "5.7.0",
+            "react-native-svg": "15.15.4"
+        },
+        "metodi": [
+            "AndroidWidgetBridge.consumeLastPinnedWidget/1",
+            "AndroidWidgetBridge.getWidgetInstances/1",
+            "AndroidWidgetBridge.requestWidgetPin/3",
+            "AndroidWidgetBridge.setWidgetPayload/2",
+            "AndroidWidgetBridge.syncWidgetContents/2",
+            "AxiosAppIcon.canPinShortcut/1",
+            "AxiosAppIcon.pinShortcut/5",
+            "AxiosAppIcon.repair/1",
+            "AxiosPush.addListener/1",
+            "AxiosPush.deleteToken/1",
+            "AxiosPush.getToken/1",
+            "AxiosPush.init/2",
+            "AxiosPush.removeListeners/1",
+            "AxiosPush.stop/1",
+            "AxiosPush.subscribeTopic/2",
+            "AxiosPush.unsubscribeTopic/2"
+        ],
+        "facoltativi": [
+            "AxiosPush.drainLog/1",
+            "AxiosPush.dumpLogcat/1",
+            "AxiosPush.setLogEndpoint/3",
+            "AxiosPush.setRecipient/3"
+        ]
+    }
+}

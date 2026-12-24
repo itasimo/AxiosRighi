@@ -12,6 +12,7 @@ import { RefreshControl } from "../components/RefreshControl"
 import { setStringAsync } from "expo-clipboard"
 import { toast } from "../components/ui"
 import { ApiService } from "../services/apiService"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors } from "../constants/colors"
 
@@ -22,7 +23,9 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         () => ApiService.peek("libri") ?? [],
     )
     const [refreshing, setRefreshing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [status, setStatus] = useState<LoadStatus>(() =>
+        ApiService.peek("libri") ? "ok" : "loading",
+    )
     const isDark = theme === "dark"
     const colors = getColors(theme)
 
@@ -30,10 +33,10 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             const res = await ApiService.getLibri()
             setBooks(Array.isArray(res) ? res : [])
-            setError(null)
+            setStatus("ok")
         } catch (e) {
             console.warn("Error loading Libri:", e)
-            setError("Impossibile caricare i libri di testo.")
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }
 
@@ -84,129 +87,130 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 </Text>
             </View>
 
-            {error && <Text style={styles.errorText}>{error}</Text>}
-
-            {books.length > 0
-                ? books.map((item, idx) => {
-                      const daAcquistare = item?.daAcquistare === "SI"
-                      return (
-                          <View key={item?.isbn || idx}>
-                              <UniversalCard
-                                  subject={item?.materia || "Libro"}
-                                  date={
-                                      item?.isbn
-                                          ? `ISBN: ${item.isbn}`
-                                          : "ISBN N/D"
-                                  }
-                                  title={item?.titolo}
-                                  content={`Autore: ${item?.autore || "N/D"} | Editore: ${
-                                      item?.editore || "N/D"
-                                  } | Prezzo: € ${item?.prezzo || "N/D"}`}
-                                  type="Libro"
-                                  badgeText={
-                                      daAcquistare
-                                          ? "DA ACQUISTARE"
-                                          : "POSSEDUTO"
-                                  }
-                                  badgeColor={
-                                      daAcquistare ? "#D97706" : "#10B981"
-                                  }
-                                  theme={theme}
-                              />
-                              <View style={styles.actionRow}>
-                                  <TouchableOpacity
-                                      style={[
-                                          styles.smallBtn,
-                                          isDark
-                                              ? styles.darkCard
-                                              : styles.lightCard,
-                                      ]}
-                                      onPress={() =>
-                                          handleCopy("ISBN", item?.isbn)
-                                      }
-                                  >
-                                      <Text
-                                          style={[
-                                              styles.smallBtnText,
-                                              isDark
-                                                  ? styles.textLight
-                                                  : styles.textDark,
-                                          ]}
-                                      >
-                                          <AppIcon
-                                              name="clipboard"
-                                              size={14}
-                                              color={
-                                                  isDark ? "#FFFFFF" : "#111827"
-                                              }
-                                          />{" "}
-                                          Copia ISBN
-                                      </Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity
-                                      style={[
-                                          styles.smallBtn,
-                                          isDark
-                                              ? styles.darkCard
-                                              : styles.lightCard,
-                                      ]}
-                                      onPress={() =>
-                                          handleCopy("Titolo", item?.titolo)
-                                      }
-                                  >
-                                      <Text
-                                          style={[
-                                              styles.smallBtnText,
-                                              isDark
-                                                  ? styles.textLight
-                                                  : styles.textDark,
-                                          ]}
-                                      >
-                                          <AppIcon
-                                              name="clipboard"
-                                              size={14}
-                                              color={
-                                                  isDark ? "#FFFFFF" : "#111827"
-                                              }
-                                          />{" "}
-                                          Copia Titolo
-                                      </Text>
-                                  </TouchableOpacity>
-                                  <TouchableOpacity
-                                      style={[
-                                          styles.smallBtn,
-                                          {
-                                              backgroundColor: colors.accent,
-                                              borderColor: colors.accent,
-                                          },
-                                      ]}
-                                      onPress={() =>
-                                          Linking.openURL(
-                                              "https://www.google.com/search?q=" +
-                                                  encodeURIComponent(
-                                                      `${item?.titolo || ""} libro isbn ${item?.isbn || ""}`,
-                                                  ),
-                                          )
-                                      }
-                                  >
-                                      <Text style={styles.primaryBtnText}>
-                                          <AppIcon
-                                              name="globe"
-                                              size={14}
-                                              color="#FFFFFF"
-                                          />{" "}
-                                          Cerca
-                                      </Text>
-                                  </TouchableOpacity>
-                              </View>
-                          </View>
-                      )
-                  })
-                : !error && (
-                      <Text style={styles.emptyText}>
-                          Nessun libro di testo trovato.
-                      </Text>
-                  )}
+            {books.length > 0 ? (
+                books.map((item, idx) => {
+                    const daAcquistare = item?.daAcquistare === "SI"
+                    return (
+                        <View key={item?.isbn || idx}>
+                            <UniversalCard
+                                subject={item?.materia || "Libro"}
+                                date={item?.isbn ? `ISBN: ${item.isbn}` : ""}
+                                title={item?.titolo}
+                                content={[
+                                    item?.autore && `Autore: ${item.autore}`,
+                                    item?.editore && `Editore: ${item.editore}`,
+                                    item?.prezzo && `Prezzo: € ${item.prezzo}`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" | ")}
+                                type="Libro"
+                                badgeText={
+                                    daAcquistare
+                                        ? "DA ACQUISTARE"
+                                        : "NON DA ACQUISTARE"
+                                }
+                                badgeColor={
+                                    daAcquistare ? "#D97706" : "#10B981"
+                                }
+                                theme={theme}
+                            />
+                            <View style={styles.actionRow}>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.smallBtn,
+                                        isDark
+                                            ? styles.darkCard
+                                            : styles.lightCard,
+                                    ]}
+                                    onPress={() =>
+                                        handleCopy("ISBN", item?.isbn)
+                                    }
+                                >
+                                    <Text
+                                        style={[
+                                            styles.smallBtnText,
+                                            isDark
+                                                ? styles.textLight
+                                                : styles.textDark,
+                                        ]}
+                                    >
+                                        <AppIcon
+                                            name="clipboard"
+                                            size={14}
+                                            color={
+                                                isDark ? "#FFFFFF" : "#111827"
+                                            }
+                                        />{" "}
+                                        Copia ISBN
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.smallBtn,
+                                        isDark
+                                            ? styles.darkCard
+                                            : styles.lightCard,
+                                    ]}
+                                    onPress={() =>
+                                        handleCopy("Titolo", item?.titolo)
+                                    }
+                                >
+                                    <Text
+                                        style={[
+                                            styles.smallBtnText,
+                                            isDark
+                                                ? styles.textLight
+                                                : styles.textDark,
+                                        ]}
+                                    >
+                                        <AppIcon
+                                            name="clipboard"
+                                            size={14}
+                                            color={
+                                                isDark ? "#FFFFFF" : "#111827"
+                                            }
+                                        />{" "}
+                                        Copia Titolo
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.smallBtn,
+                                        {
+                                            backgroundColor: colors.accent,
+                                            borderColor: colors.accent,
+                                        },
+                                    ]}
+                                    onPress={() =>
+                                        Linking.openURL(
+                                            "https://www.google.com/search?q=" +
+                                                encodeURIComponent(
+                                                    `${item?.titolo || ""} libro isbn ${item?.isbn || ""}`,
+                                                ),
+                                        )
+                                    }
+                                >
+                                    <Text style={styles.primaryBtnText}>
+                                        <AppIcon
+                                            name="globe"
+                                            size={14}
+                                            color="#FFFFFF"
+                                        />{" "}
+                                        Cerca
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    )
+                })
+            ) : (
+                <ListState
+                    status={status}
+                    empty="Nessun libro di testo trovato."
+                    onRetry={loadData}
+                    theme={theme}
+                />
+            )}
         </ScrollView>
     )
 }

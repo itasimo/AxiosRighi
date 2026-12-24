@@ -3,8 +3,10 @@
 // Updates work like the OTA of the Android app: every deploy writes
 // /version.json and the build id into index.html. When the page loads or
 // comes back to the foreground it compares the two and, if a newer build
-// is online, reloads (a quick "flash", like the Android app).
+// is online, reloads: only right after opening the page or after a few
+// minutes away, and never while something is being typed or sent.
 import { Platform } from "react-native"
+import { isAppBusy } from "./appBusy"
 
 const isWeb = Platform.OS === "web" && typeof window !== "undefined"
 
@@ -17,6 +19,23 @@ function currentBuild(): string | null {
 
 let checking = false
 let lastCheck = 0
+let hiddenAt = 0
+const openedAt = Date.now()
+const AWAY_MS = 5 * 60 * 1000
+const RELOADED_FOR = "axios-pwa-reloaded-for"
+
+/** Nessuno sta usando la pagina: ricaricarla non fa perdere nulla. */
+function canReload(online: string): boolean {
+    if (isAppBusy()) return false
+    // Una sola volta per versione: se la pagina resta vecchia (cache di rete
+    // o del browser) ricaricherebbe all'infinito.
+    try {
+        if (sessionStorage.getItem(RELOADED_FOR) === online) return false
+    } catch {}
+    const justOpened = Date.now() - openedAt < 10_000
+    const wasAway = hiddenAt > 0 && Date.now() - hiddenAt > AWAY_MS
+    return justOpened || wasAway
+}
 
 async function checkForWebUpdate(reason: string) {
     const build = currentBuild()
@@ -29,7 +48,10 @@ async function checkForWebUpdate(reason: string) {
         })
         if (!res.ok) return
         const { build: online } = await res.json()
-        if (online && online !== build) {
+        if (online && online !== build && canReload(online)) {
+            try {
+                sessionStorage.setItem(RELOADED_FOR, online)
+            } catch {}
             console.log(
                 "web update (" + reason + "): " + build + " -> " + online,
             )
@@ -122,10 +144,15 @@ export function startWebApp() {
         })
     }
 
+    // Safari cancella i dati dei siti poco usati: chiede di conservarli.
+    navigator.storage?.persist?.().catch(() => {})
+
     checkForWebUpdate("avvio")
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
             checkForWebUpdate("ritorno in app")
+        } else {
+            hiddenAt = Date.now()
         }
     })
 }

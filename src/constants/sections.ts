@@ -59,7 +59,7 @@ export const SECTION_META: { [key: string]: { icon: string; label: string } } =
 export const ALWAYS_VISIBLE_SECTIONS = ["Home", "Settings"]
 export const HOME_WIDGETS: AppSection[] = [
     { key: "oggi", label: "Oggi in breve", icon: "sun-o" },
-    { key: "timeline", label: "Timeline del giorno", icon: "calendar" },
+    { key: "timeline", label: "La giornata", icon: "calendar" },
     { key: "verifiche", label: "Prossime Verifiche", icon: "flask" },
     { key: "compiti", label: "Compiti da fare", icon: "pencil" },
     { key: "voti", label: "Ultimi Voti & Media", icon: "bar-chart" },

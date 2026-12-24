@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react"
-import { View, StyleSheet, ActivityIndicator } from "react-native"
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native"
 import { SvgXml } from "react-native-svg"
 import QRCode from "qrcode"
 
 interface VisualQRCodeProps {
-    value: string
+    /** null: codice non disponibile. */
+    value: string | null
     size?: number
 }
 
@@ -15,10 +16,11 @@ export const VisualQRCode: React.FC<VisualQRCodeProps> = ({
     const [svgContent, setSvgContent] = useState<string | null>(null)
 
     useEffect(() => {
+        setSvgContent(null)
+        if (!value) return
         const generateQR = async () => {
             try {
-                const textToEncode = value || "AXIOS-SECURE-STUDENT-PASS-2026"
-                const svg = await QRCode.toString(textToEncode, {
+                const svg = await QRCode.toString(value, {
                     type: "svg",
                     version: 11,
                     errorCorrectionLevel: "L",
@@ -30,14 +32,11 @@ export const VisualQRCode: React.FC<VisualQRCodeProps> = ({
                 console.warn("QR generation error:", e)
                 // Fallback to basic generation if version 11 throws range error due to string length
                 try {
-                    const fallbackSvg = await QRCode.toString(
-                        value || "AXIOS-SECURE-STUDENT-PASS-2026",
-                        {
-                            type: "svg",
-                            errorCorrectionLevel: "L",
-                            margin: 2,
-                        },
-                    )
+                    const fallbackSvg = await QRCode.toString(value, {
+                        type: "svg",
+                        errorCorrectionLevel: "L",
+                        margin: 2,
+                    })
                     setSvgContent(fallbackSvg)
                 } catch (err) {
                     console.warn("Fallback QR error:", err)
@@ -47,6 +46,17 @@ export const VisualQRCode: React.FC<VisualQRCodeProps> = ({
 
         generateQR()
     }, [value])
+
+    if (!value) {
+        return (
+            <View style={[styles.container, { width: size }]}>
+                <Text style={styles.missing}>
+                    Codice non disponibile. Controlla internet, chiudi e riapri
+                    questa finestra.
+                </Text>
+            </View>
+        )
+    }
 
     if (!svgContent) {
         return (
@@ -64,6 +74,13 @@ export const VisualQRCode: React.FC<VisualQRCodeProps> = ({
 }
 
 const styles = StyleSheet.create({
+    missing: {
+        color: "#111827",
+        fontSize: 15,
+        lineHeight: 21,
+        textAlign: "center",
+        paddingVertical: 24,
+    },
     container: {
         padding: 16,
         backgroundColor: "#FFFFFF",

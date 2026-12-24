@@ -13,6 +13,7 @@ import {
 } from "react-native"
 import { setStringAsync } from "expo-clipboard"
 import { getColors, type ThemeMode } from "../constants/colors"
+import { useHoldApp } from "../services/appBusy"
 import { AppIcon } from "./AppIcon"
 import { ModalOverlay } from "./ModalOverlay"
 import { PressableScale } from "./ui"
@@ -129,6 +130,8 @@ export const DialogHost: React.FC<{ theme?: ThemeMode }> = ({
             listeners.delete(setCurrent)
         }
     }, [])
+
+    useHoldApp(!!current)
 
     // Montata solo quando serve: cosi' sta sopra le finestre gia' aperte.
     if (!current) return null

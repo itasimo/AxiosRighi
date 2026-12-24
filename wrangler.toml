@@ -35,9 +35,14 @@ crons = ["0 5 * * 1"]
 [observability]
 enabled = false
 
-# Optional: max 10 logs per minute per IP. Needs a recent wrangler; uncomment
-# after `npm i -D wrangler@latest`.
-# [[ratelimits]]
-# name = "LOG_LIMITER"
-# namespace_id = "1001"
-# simple = { limit = 10, period = 60 }
+# Segnalazioni e conteggio: tetto per indirizzo (la scuola intera esce da uno
+# solo, quindi largo) e tetto totale, sotto il limite di scritture di GitHub.
+[[ratelimits]]
+name = "IP_LIMITER"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LOG_LIMITER"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }

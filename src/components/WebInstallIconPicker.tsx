@@ -12,6 +12,7 @@ import {
 import { Asset } from "expo-asset"
 import { getColors, type ThemeMode } from "../constants/colors"
 import { APP_ICONS } from "../constants/appIdentity"
+import { INSTALL_PAGE_URL } from "../constants/updateConfig"
 import { WebInstallIcon } from "../services/webInstallIcon"
 import { WebInstall } from "../services/webApp"
 import { AppIcon } from "./AppIcon"
@@ -25,6 +26,21 @@ const CHOICES = [
     },
     ...APP_ICONS,
 ]
+
+/** L'icona si decide quando si aggiunge: dopo, il telefono non la cambia. */
+const REPLACE_STEPS = WebInstall.isIOS()
+    ? [
+          "Apri in Safari " +
+              INSTALL_PAGE_URL.replace("https://", "") +
+              " e scegli l'icona.",
+          "Aggiungi di nuovo l'app alla Home, aprila da lì e rifai l'accesso.",
+          "Solo quando sei dentro, togli il collegamento vecchio.",
+      ]
+    : [
+          "Rimuovi l'app e apri il sito nel browser.",
+          "Torna in questa pagina, scegli icona e nome e tocca «Usa per l'installazione».",
+          "Installa di nuovo l'app.",
+      ]
 
 const uriOf = (mod: any) => Asset.fromModule(mod).uri
 
@@ -42,11 +58,20 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
 
     if (WebInstall.isStandalone()) {
         return (
-            <Text style={[styles.desc, { color: colors.textSecondary }]}>
-                L'app è già installata. Per cambiare icona o nome rimuovila
-                dalla schermata Home e installala di nuovo dal browser: prima di
-                installarla potrai sceglierli qui.
-            </Text>
+            <>
+                <Text style={[styles.desc, { color: colors.textPrimary }]}>
+                    Per cambiare icona o nome bisogna rimettere il collegamento
+                    sulla Home:
+                </Text>
+                {REPLACE_STEPS.map((step, i) => (
+                    <Text
+                        key={step}
+                        style={[styles.desc, { color: colors.textSecondary }]}
+                    >
+                        {i + 1}. {step}
+                    </Text>
+                ))}
+            </>
         )
     }
 
@@ -116,8 +141,9 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
             <Text style={[styles.desc, { color: colors.textSecondary }]}>
                 Scegli icona e nome, premi «Usa per l'installazione» e poi
                 installa l'app sulla Home. Non viene salvato niente: se
-                ricarichi la pagina torna quella originale. Per cambiarla dopo,
-                rimuovi l'app dalla Home e reinstallala.
+                ricarichi la pagina torna quella originale. Se l'app è già sulla
+                Home, la sua icona non cambia: aggiungila di nuovo e poi togli
+                il collegamento vecchio.
             </Text>
             <View style={styles.grid}>
                 {CHOICES.map((c) => tile(c.key, c.image, c.label))}

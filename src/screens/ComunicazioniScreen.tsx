@@ -13,6 +13,9 @@ import { RefreshControl } from "../components/RefreshControl"
 import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
+import { useHoldApp } from "../services/appBusy"
+import { friendlyError } from "../utils/errors"
+import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { ModalOverlay } from "../components/ModalOverlay"
 import { LinkifiedText } from "../components/LinkifiedText"
@@ -44,6 +47,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
     const [comunicazioni, setComunicazioni] = useState<any[]>([])
+    const [status, setStatus] = useState<LoadStatus>("loading")
     const [loadingMore, setLoadingMore] = useState(false)
     const [archiveLoaded, setArchiveLoaded] = useState(false)
     const [refreshing, setRefreshing] = useState(false)
@@ -60,6 +64,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [pin, setPin] = useState("")
     const [sending, setSending] = useState(false)
 
+    useHoldApp(!!selectedItem)
     const isDark = theme === "dark"
 
     // "Scelta", "Testo" o "Scelta e testo"
@@ -90,8 +95,8 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 testo: conTesto ? testoRisposta : undefined,
             })
             toast.success("Risposta inviata alla scuola")
-        } catch (e: any) {
-            toast.error(e?.message || "Risposta non inviata.")
+        } catch (e) {
+            showDialog("Risposta non confermata", friendlyError(e))
         } finally {
             setSending(false)
             setSelectedItem(null)
@@ -208,6 +213,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     // Non lette: dalla più recente alla più vecchia, poi lette: dalla più recente alla più vecchia
     const sortByReadState = (items: any[]) =>
         [...items].sort((a, b) => {
+            // Prima quelle a cui la scuola aspetta una risposta.
+            const replyA = daRispondere(a)
+            const replyB = daRispondere(b)
+            if (replyA !== replyB) return replyA ? -1 : 1
             const readA = isRead(a)
             const readB = isRead(b)
             if (readA !== readB) return readA ? 1 : -1
@@ -224,8 +233,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             const mobileData = await ApiService.getComunicazioniMobile()
             setComunicazioni(Array.isArray(mobileData) ? mobileData : [])
             setArchiveLoaded(false)
+            setStatus("ok")
         } catch (e) {
             console.warn("Error loading comunicazioni:", e)
+            setStatus((now) => (now === "ok" ? now : "error"))
         }
     }
 
@@ -287,6 +298,16 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         setRefreshing(false)
     }
 
+    const confirmArchive = () =>
+        showDialog(
+            "Mostrare tutte le circolari?",
+            "Il registro segnerà come lette anche quelle che non hai ancora aperto. In quest'app restano segnate da leggere.",
+            [
+                { text: "Annulla", style: "cancel" },
+                { text: "Mostra", onPress: loadMoreArchive },
+            ],
+        )
+
     const loadMoreArchive = async () => {
         if (loadingMore || archiveLoaded) return
         setLoadingMore(true)
@@ -319,6 +340,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setArchiveLoaded(true)
         } catch (e) {
             console.warn("Error loading archive:", e)
+            showDialog("Circolari non caricate", friendlyError(e))
         } finally {
             setLoadingMore(false)
         }
@@ -350,11 +372,23 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     <Text style={styles.headerSubtitle}>
                         {unreadCount > 0
                             ? `${unreadCount} da leggere`
-                            : "Tutte lette"}
+                            : status === "ok"
+                              ? comunicazioni.length > 0
+                                  ? "Tutte lette"
+                                  : "Nessuna circolare recente"
+                              : " "}
                         {replyCount > 0 && ` · ${replyCount} da rispondere`}
                     </Text>
                 </View>
 
+                {comunicazioni.length === 0 && status !== "ok" && (
+                    <ListState
+                        status={status}
+                        empty=""
+                        onRetry={loadInitial}
+                        theme={theme}
+                    />
+                )}
                 {sortByReadState(comunicazioni).map((item, idx) => (
                     <UniversalCard
                         key={`${item.intId ?? item.id ?? ""}-${idx}`}
@@ -377,26 +411,26 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         badgeRightColor={
                             daRispondere(item) ? "#EF4444" : "#D97706"
                         }
-                        unread={!isRead(item)}
+                        unread={!isRead(item) || daRispondere(item)}
                         theme={theme}
                         onPress={() => openItem(item)}
                     />
                 ))}
 
-                {!archiveLoaded && (
+                {!archiveLoaded && status === "ok" && (
                     <TouchableOpacity
                         style={[
                             styles.loadMoreButton,
                             isDark ? styles.darkCard : styles.lightCard,
                         ]}
-                        onPress={loadMoreArchive}
+                        onPress={confirmArchive}
                         disabled={loadingMore}
                     >
                         {loadingMore ? (
                             <ActivityIndicator color="#38BDF8" />
                         ) : (
                             <Text style={styles.loadMoreText}>
-                                Carica Altre Circolari
+                                Mostra le circolari più vecchie
                             </Text>
                         )}
                     </TouchableOpacity>
@@ -444,6 +478,38 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 ]}
                                 linkColor={isDark ? "#38BDF8" : "#0284C7"}
                             />
+                            {(selectedItem?.allegati ?? []).map(
+                                (att: any, aIdx: number) => (
+                                    <TouchableOpacity
+                                        key={aIdx}
+                                        style={[
+                                            styles.attachmentButton,
+                                            { marginTop: 12 },
+                                        ]}
+                                        accessibilityRole="button"
+                                        onPress={() =>
+                                            openAttachment(att, aIdx)
+                                        }
+                                    >
+                                        <Text
+                                            style={styles.attachmentText}
+                                            numberOfLines={2}
+                                        >
+                                            {openingIdx === aIdx
+                                                ? "Apro l'allegato…"
+                                                : "Apri " +
+                                                  (String(
+                                                      att?.nome ?? "",
+                                                  ).trim() || "l'allegato")}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ),
+                            )}
+                            {attachmentError && (
+                                <Text style={styles.attachmentError}>
+                                    {attachmentError}
+                                </Text>
+                            )}
                         </ScrollView>
 
                         {/* Fuori dal testo: con le circolari lunghe non si vedeva */}
@@ -595,32 +661,6 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     </>
                                 )}
                             </ScrollView>
-                        )}
-
-                        {/* Inline Attachment Viewer Trigger */}
-                        {selectedItem?.allegati &&
-                            selectedItem.allegati.length > 0 &&
-                            selectedItem.allegati.map(
-                                (att: any, aIdx: number) => (
-                                    <TouchableOpacity
-                                        key={aIdx}
-                                        style={styles.attachmentButton}
-                                        onPress={() =>
-                                            openAttachment(att, aIdx)
-                                        }
-                                    >
-                                        <Text style={styles.attachmentText}>
-                                            {openingIdx === aIdx
-                                                ? "Apertura..."
-                                                : "Visualizza"}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ),
-                            )}
-                        {attachmentError && (
-                            <Text style={styles.attachmentError}>
-                                {attachmentError}
-                            </Text>
                         )}
 
                         <TouchableOpacity

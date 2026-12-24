@@ -33,7 +33,7 @@ async function bundledImagePath(module: number): Promise<string> {
     const asset = Asset.fromModule(module)
     await asset.downloadAsync()
     const uri = asset.localUri || asset.uri
-    if (!uri) throw new Error("Immagine dell icona non disponibile")
+    if (!uri) throw new Error("Immagine non disponibile")
     return uri
 }
 
@@ -81,15 +81,17 @@ export const AppShortcutService = {
         name: string,
         customUri?: string | null,
     ): Promise<boolean> {
-        if (!native) throw new Error("Disponibile solo nell app Android.")
+        if (!native) throw new Error("Disponibile solo nell'app Android.")
         if (!(await native.canPinShortcut()))
-            throw new Error("Il launcher non supporta le scorciatoie.")
+            throw new Error(
+                "Questo telefono non permette di aggiungere icone alla Home.",
+            )
 
         const label = this.displayName(name)
         let path: string
         let fullBleed = true
         if (iconKey === CUSTOM_ICON_KEY) {
-            if (!customUri) throw new Error("Carica prima un immagine.")
+            if (!customUri) throw new Error("Carica prima un'immagine.")
             path = customUri
             fullBleed = false // foto: rimpicciolita per non essere tagliata
         } else {

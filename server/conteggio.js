@@ -19,13 +19,18 @@ const PIU =
     " OR EXISTS (SELECT 1 FROM totali WHERE chiave = ?1) ON CONFLICT(chiave) DO UPDATE SET n = n + 1"
 const MENO = "UPDATE totali SET n = n - 1 WHERE chiave = ?1 AND n > 0"
 
-/** Restituisce lo stato HTTP. */
-export async function conta(dati, db) {
+/**
+ * Restituisce lo stato HTTP. `versioni`: Set delle versioni pubblicate, cosi'
+ * nessuno puo' riempire la tabella con versioni inventate.
+ */
+export async function conta(dati, db, versioni) {
     const { app, versione, da, origine } = dati || {}
     if (!APPS.includes(app) || !VERSIONE.test(String(versione))) return 400
     const aggiornamento = da !== undefined
     if (aggiornamento ? !VERSIONE.test(String(da)) : !ORIGINI.includes(origine))
         return 400
+    const nota = (v) => v === "web" || versioni.has(v)
+    if (!nota(versione) || (aggiornamento && !nota(da))) return 400
     await db.prepare(CREA).run()
     const righe = [db.prepare(PIU).bind(`app|${app}|${versione}`)]
     if (aggiornamento) righe.push(db.prepare(MENO).bind(`app|${app}|${da}`))

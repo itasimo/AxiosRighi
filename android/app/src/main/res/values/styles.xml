@@ -4,8 +4,11 @@
     <item name="colorPrimary">@color/colorPrimary</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
+    <!-- Stesso colore dello splash: niente lampo bianco prima dell'app. -->
+    <item name="android:windowBackground">@color/splashscreen_background</item>
   </style>
+  <!-- Fino ad Android 11: sfondo e logo centrato, non stirato. -->
   <style name="Theme.App.SplashScreen" parent="AppTheme">
-    <item name="android:windowBackground">@drawable/splashscreen_logo</item>
+    <item name="android:windowBackground">@drawable/ic_launcher_background</item>
   </style>
 </resources>

@@ -11,6 +11,7 @@
 // pubblica niente. Il commit viene fatto prima dell'OTA, cosi' l'update su
 // EAS e' collegato al commit giusto.
 const { spawnSync } = require("child_process")
+const { assertCompatible } = require("./native-compat")
 
 const args = process.argv.slice(2)
 const flags = new Set(args.filter((a) => a.startsWith("--")))
@@ -46,6 +47,8 @@ function run(cmd, cmdArgs, { allowFail = false, capture = false } = {}) {
 // 1. Controlli
 run("npm", ["run", "typecheck"])
 run("npm", ["run", "format:check"])
+
+if (!flags.has("--no-ota")) assertCompatible()
 
 // 2. Commit (saltato se non c'e' niente da committare)
 run("git", ["add", "-A"])

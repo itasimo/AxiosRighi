@@ -1,5 +1,7 @@
 package com.axios.righi.push
 
+import com.axios.righi.R
+
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
@@ -40,16 +42,24 @@ class McsService : Service() {
             this, CHANNEL, "Connessione notifiche", NotificationManager.IMPORTANCE_MIN,
         )
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Notifiche attive")
             .setContentText("In ascolto del registro")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIF_ID, notif)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (e: Exception) {
+            // Riavviato dal sistema in background: da Android 12 puo' non
+            // essere permesso. Si riparte alla prossima apertura dell'app.
+            PushLog.event(this, "mcs servizio non avviato", e.toString())
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (client == null) client = McsClient(applicationContext)
         client!!.start()
@@ -85,7 +95,7 @@ class McsService : Service() {
     }
 }
 
-/** Riavvia il servizio dopo il riavvio del telefono. */
+/** Riavvia il servizio dopo il riavvio del telefono o un aggiornamento. */
 class McsBootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (PushPrefs.get(ctx).getBoolean("mcs_enabled", false)) {

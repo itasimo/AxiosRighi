@@ -7,6 +7,11 @@
 // as issues in a private GitHub repo. Failed sends are retried with backoff.
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import Constants from "expo-constants"
+import {
+    isAxiosError,
+    isExpectedRefusal,
+    isNetworkError,
+} from "../utils/errors"
 import { AppState, Dimensions, NativeModules, Platform } from "react-native"
 
 // ---------------------------------------------------------------- config
@@ -31,8 +36,10 @@ const MAX_BREADCRUMBS = VERBOSE ? 5000 : 400
 const MAX_ENTRY_CHARS = VERBOSE ? 60_000 : 4000
 /** Estratti di richieste/risposte di rete. */
 const NET_PREVIEW_CHARS = VERBOSE ? 60_000 : 1500
-const MAX_REPORT_CHARS = 900_000
-const MAX_REPORTS = 20
+// Il worker gratuito ha 10 ms di calcolo per richiesta, e sul web tutta
+// l'app ha circa 5 MB di spazio: log piu' grandi si perderebbero.
+const MAX_REPORT_CHARS = VERBOSE ? 900_000 : 200_000
+const MAX_REPORTS = Platform.OS === "web" ? 5 : 20
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000
 /** Same error again within this window: log it, but don't ask twice. */
 const PROMPT_DEDUPE_MS = 10 * 60 * 1000
@@ -47,7 +54,7 @@ const RETRY_STEPS_MS = [
 // --------------------------------------------------------------- redaction
 
 const SECRET_KEY =
-    /pass(word)?|pwd|psw|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$/i
+    /pass(word)?|pwd|psw|session|guid|token|pin$|^pin|codice.?fiscale|^cf$|cookie|authori[sz]ation|secret|vendor|usersession|jsonrequest|qrcode|^qr$|nascita|indirizzo|residenza|telefono|cellulare|e-?mail|idalunno/i
 const CODICE_FISCALE = /\b[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]\b/gi
 const REDACTED = "[redatto]"
 
@@ -98,7 +105,7 @@ function redactUrl(raw: string): string {
     try {
         const url = new URL(raw)
         url.searchParams.forEach((_, key) => {
-            if (SECRET_KEY.test(key) || key === "json") {
+            if (SECRET_KEY.test(key) || /^(json|s)$/.test(key)) {
                 url.searchParams.set(key, REDACTED)
             }
         })
@@ -137,7 +144,7 @@ export type Category =
     | "console"
     | "error"
 
-interface Breadcrumb {
+export interface Breadcrumb {
     /** Progressivo: serve all'invio incrementale delle build development. */
     n?: number
     t: number
@@ -271,6 +278,9 @@ function installNetworkLogging() {
                         entry.size = text.length
                         if (isAxiosWs(url)) {
                             entry.response = "[cifrata, vedi evento axios]"
+                        } else if (!VERBOSE && /<html|<!doctype/i.test(text)) {
+                            // Pagine del portale: anagrafica, voti, contatti.
+                            entry.response = "[pagina HTML]"
                         } else {
                             entry.response = text
                                 .replace(/<script[\s\S]*?<\/script>/gi, "")
@@ -518,13 +528,6 @@ export interface ReportMeta {
     nextAttemptAt: number
 }
 
-const NETWORK_ERROR =
-    /network request failed|failed to fetch|fetch failed|timeout|non risponde|offline|internet|ENOTFOUND|ECONN/i
-
-export function isNetworkError(error: unknown): boolean {
-    return NETWORK_ERROR.test(String((error as any)?.message ?? error))
-}
-
 function newId(): string {
     const rnd = Math.random().toString(36).slice(2, 10)
     return Date.now().toString(36) + "-" + rnd
@@ -581,6 +584,9 @@ export const ErrorReporter = {
      * reported. With prompt=true the user is asked to send it (or it is
      * sent at once when "invia sempre" is on).
      */
+    /** La finestra di una segnalazione e' aperta. */
+    isPrompting: () => !!currentPrompt,
+
     async report(
         error: unknown,
         opts: {
@@ -590,17 +596,25 @@ export const ErrorReporter = {
             /** Build development: solo questi eventi, invio immediato. */
             breadcrumbs?: Breadcrumb[]
             extra?: Record<string, any>
+            /** Messaggio scritto dall'utente: si invia subito. */
+            feedback?: string
+            /** Cosa ha notato l'app (vedi services/feedback). */
+            anomaly?: Record<string, any> | null
+            /** Eventi fino al problema, al posto di quelli attuali. */
+            events?: Breadcrumb[]
         } = {},
     ): Promise<ReportMeta | null> {
         const message = String(
             (error as any)?.message ?? error ?? "Errore sconosciuto",
         )
-        if (!opts.breadcrumbs)
+        const isFeedback = opts.feedback !== undefined
+        if (!opts.breadcrumbs && !isFeedback)
             Logger.log(
                 "error",
                 (opts.context ? opts.context + ": " : "") + message,
             )
-        if (isNetworkError(error)) return null
+        if (!isFeedback && (isNetworkError(error) || isExpectedRefusal(error)))
+            return null
         try {
             const environment = appContext()
             for (const [name, fn] of Object.entries(providers)) {
@@ -620,8 +634,11 @@ export const ErrorReporter = {
                     undefined,
                 context: opts.context || "",
                 environment,
-                breadcrumbs: opts.breadcrumbs ?? Logger.snapshot(),
+                breadcrumbs:
+                    opts.breadcrumbs ?? opts.events ?? Logger.snapshot(),
             }
+            if (isFeedback) (report as any).feedback = opts.feedback
+            if (opts.anomaly) (report as any).anomaly = redact(opts.anomaly)
             if (opts.breadcrumbs) {
                 ;(report as any).dev = true
                 Object.assign(report, opts.extra ?? {})
@@ -641,7 +658,9 @@ export const ErrorReporter = {
             await AsyncStorage.setItem(REPORT_PREFIX + report.id, body)
 
             const auto =
-                !!opts.breadcrumbs || (await ErrorReporter.getAutoSend())
+                !!opts.breadcrumbs ||
+                isFeedback ||
+                (await ErrorReporter.getAutoSend())
             const meta: ReportMeta = {
                 id: report.id,
                 createdAt: report.createdAt,
@@ -667,7 +686,9 @@ export const ErrorReporter = {
 
             if (auto) {
                 ErrorReporter.flush()
-            } else if (opts.prompt !== false) {
+            } else if (opts.prompt !== false && !isAxiosError(error)) {
+                // Una risposta negativa di Axios resta nelle segnalazioni
+                // salvate, ma non e' un guasto dell'app da far notare.
                 const key = report.title + "|" + report.message
                 const last = lastPromptAt.get(key) ?? 0
                 if (!currentPrompt && Date.now() - last > PROMPT_DEDUPE_MS) {
@@ -968,4 +989,4 @@ export const LOG_CONTENTS: string[] = [
 
 export const LOG_EXCLUDED = VERBOSE
     ? "Build di sviluppo: il log contiene tutto (payload interi, token, codici, risposte del registro), tranne le password, e viene inviato automaticamente."
-    : "Mai inclusi: password, codice fiscale, PIN, token e identificativi di sessione."
+    : "Mai inclusi: password, codice fiscale, PIN, data di nascita, indirizzi, telefono, email e identificativi di sessione."

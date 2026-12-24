@@ -15,13 +15,19 @@ import {
     Image,
     Platform,
     ActivityIndicator,
+    PermissionsAndroid,
 } from "react-native"
 import * as Calendar from "expo-calendar/legacy"
 import {
     StorageService,
     CalendarSyncConfig,
     UserSettings,
+    compitoKey,
 } from "../services/storage"
+import { PushService } from "../push/pushService"
+import { Feedback } from "../services/feedback"
+import { FeedbackBox } from "../components/FeedbackPrompt"
+import { friendlyError } from "../utils/errors"
 import { showDialog } from "../components/Dialog"
 import { ApiService } from "../services/apiService"
 import { SecureAuthService } from "../services/secureAuth"
@@ -57,10 +63,13 @@ import {
     WidgetSyncService,
 } from "../services/widgetSync"
 
+/** Compiti gia' copiati nel calendario del telefono. */
+const CALENDAR_ADDED = "calendario_aggiunti"
+
 interface SettingsScreenProps {
     theme: ThemeMode
     onToggleTheme: () => void
-    onLogout: () => void
+    onLogout: () => Promise<void>
     /** Controllo manuale aggiornamenti (OTA + APK). Restituisce un messaggio. */
     onCheckForUpdates?: () => Promise<string | null>
     onUpdateSettings: () => void
@@ -93,7 +102,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const syncAndroidWidgetContents = async () => {
         try {
             await WidgetSyncService.syncWidgetData(
-                ApiService.getQRCode() || "AXIOS-SECURE-STUDENT-PASS-2026",
+                ApiService.getQRCode(),
                 theme,
             )
         } catch (error) {
@@ -154,7 +163,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             } else {
                 showDialog(
                     "Consenti l'aggiunta alla schermata Home",
-                    "Android o il launcher non ha accettato la richiesta. Se sul tuo dispositivo è presente l'autorizzazione “Scorciatoie schermata Home” o “Aggiungi alla schermata Home”, abilitala nelle impostazioni dell'app Axios Righi e riprova. In alternativa, aggiungi il widget dalla schermata Home.",
+                    "Il telefono non ha aggiunto il widget. Nelle impostazioni dell'app cerca il permesso «Scorciatoie schermata Home», attivalo e riprova.\n\nOppure tieni premuto su uno spazio vuoto della Home e scegli Widget.",
                     [
                         { text: "Non ora", style: "cancel" },
                         {
@@ -176,7 +185,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 )
             }
         } catch (error: any) {
-            toast.error(error?.message || "Impossibile aggiungere il widget.")
+            console.warn("widget:", error)
+            toast.error("Widget non aggiunto. Riprova.")
         } finally {
             setAddingWidget(null)
         }
@@ -233,6 +243,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [sendingLogs, setSendingLogs] = useState(false)
     const [showLogInfo, setShowLogInfo] = useState(false)
 
+    const [leaving, setLeaving] = useState(false)
+    // Chi non ricorda la password resterebbe fuori: prima la puo' vedere.
+    const confirmLogout = () =>
+        showDialog(
+            "Uscire dall'account?",
+            "Per rientrare servono codice utente e password. Se non li ricordi, guardali prima di uscire.",
+            [
+                { text: "Annulla", style: "cancel" },
+                ...(canConfirmDeviceOwner
+                    ? [{ text: "Mostra password", onPress: showPassword }]
+                    : []),
+                {
+                    text: "Esci",
+                    style: "destructive" as const,
+                    onPress: async () => {
+                        setLeaving(true)
+                        await onLogout()
+                    },
+                },
+            ],
+        )
+
     const showPassword = async () => {
         try {
             const confirmed = await confirmDeviceOwner(
@@ -266,7 +298,26 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )
     }
 
+    const [askFeedback, setAskFeedback] = useState(true)
+    // Notifiche: null = non disponibili qui (web, Android vecchi).
+    const [pushAllowed, setPushAllowed] = useState<boolean | null>(null)
+    useEffect(() => {
+        if (!PushService.isAvailable() || Number(Platform.Version) < 33) return
+        const read = () =>
+            PermissionsAndroid.check(
+                PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+            )
+                .then(setPushAllowed)
+                .catch(() => {})
+        read()
+        const sub = AppState.addEventListener("change", (state) => {
+            if (state === "active") read()
+        })
+        return () => sub.remove()
+    }, [])
+
     const refreshLogs = async () => {
+        setAskFeedback(await Feedback.isEnabled())
         setLogAutoSend(await ErrorReporter.getAutoSend())
         setLogReports(await ErrorReporter.list())
     }
@@ -280,8 +331,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             await ErrorReporter.queueAll()
             const left = await ErrorReporter.list()
             setLogReports(left)
-            if (left.length === 0) toast.success("Log inviati, grazie!")
-            else toast.info("Invio non riuscito: riprovo in automatico")
+            if (left.length === 0)
+                toast.success("Segnalazioni inviate, grazie!")
+            else toast.info("Non inviate: riprovo da solo più tardi")
         } finally {
             setSendingLogs(false)
         }
@@ -295,7 +347,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             const message = await onCheckForUpdates()
             if (message) toast.success(message)
         } catch (error: any) {
-            toast.error(String(error?.message || "Controllo non riuscito."))
+            toast.error(
+                friendlyError(
+                    error,
+                    "Non riesco a controllare gli aggiornamenti. Riprova.",
+                ),
+            )
         } finally {
             setCheckingUpdates(false)
         }
@@ -315,9 +372,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             setCustomIconUri(uri)
             setAppIconDraft(CUSTOM_ICON_KEY)
         } catch (error: any) {
-            toast.error(
-                "Immagine non caricata: " + String(error?.message || error),
-            )
+            console.warn("immagine:", error)
+            toast.error("Non riesco a usare questa immagine.")
         }
     }
 
@@ -343,11 +399,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 cleanName,
                 customIconUri,
             )
-            if (!ok) throw new Error("Il launcher ha rifiutato la scorciatoia.")
+            if (!ok)
+                throw new Error(
+                    "Il telefono non ha aggiunto l'icona alla Home.",
+                )
             toast.success("Salvato: conferma la scorciatoia sulla Home")
         } catch (error: any) {
+            console.warn("scorciatoia:", error)
             toast.error(
-                "Scorciatoia non creata: " + String(error?.message || error),
+                friendlyError(error, "Icona non aggiunta alla Home. Riprova."),
             )
         } finally {
             setSavingIdentity(false)
@@ -429,6 +489,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )
     }
 
+    const confirmSyncCalendar = () =>
+        showDialog(
+            "Aggiungere i compiti al calendario?",
+            "Aggiungo al calendario del telefono i compiti dei prossimi giorni. Per toglierli dovrai cancellarli dal calendario.",
+            [
+                { text: "Annulla", style: "cancel" },
+                { text: "Aggiungi", onPress: handleSyncCalendar },
+            ],
+        )
+
     const handleSyncCalendar = async () => {
         if (syncingCalendar) return
         setSyncingCalendar(true)
@@ -452,38 +522,44 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 return
             }
 
-            const compiti = await ApiService.getCompiti()
-            let addedCount = 0
+            // Solo i compiti ancora da fare e non gia' aggiunti: ogni tocco in
+            // piu' creerebbe doppioni.
+            const added: string[] =
+                (await StorageService.getFlag(CALENDAR_ADDED)) || []
+            const today = new Date().setHours(0, 0, 0, 0)
             const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-
-            for (const c of compiti) {
-                if (c.perGiorno) {
-                    const parts = c.perGiorno.split("/")
-                    if (parts.length === 3) {
-                        const day = parseInt(parts[0])
-                        const month = parseInt(parts[1]) - 1
-                        const year = parseInt(parts[2])
-
-                        const startDate = new Date(year, month, day, 8, 0, 0)
-                        const endDate = new Date(year, month, day, 9, 0, 0)
-
-                        await Calendar.createEventAsync(targetCalendar.id, {
-                            title: `[Compito] ${c.materia}: ${c.compito}`,
-                            startDate,
-                            endDate,
-                            timeZone: tz,
-                            allDay: true,
-                            notes: c.compito,
-                        })
-                        addedCount++
-                    }
-                }
+            let count = 0
+            for (const c of await ApiService.getCompiti()) {
+                const [d, m, y] = String(c?.perGiorno ?? "")
+                    .split("/")
+                    .map(Number)
+                const start = new Date(y, m - 1, d, 8)
+                const key = compitoKey(c)
+                if (!(start.getTime() >= today) || added.includes(key)) continue
+                await Calendar.createEventAsync(targetCalendar.id, {
+                    title: `[Compito] ${c.materia}: ${c.compito}`,
+                    startDate: start,
+                    endDate: new Date(y, m - 1, d, 9),
+                    timeZone: tz,
+                    allDay: true,
+                    notes: c.compito,
+                })
+                added.push(key)
+                count++
+                await StorageService.setFlag(CALENDAR_ADDED, added.slice(-500))
             }
             toast.success(
-                `${addedCount} compiti aggiunti al calendario ${targetCalendar.title || "principale"}`,
+                count === 0
+                    ? "Nessun compito nuovo da aggiungere"
+                    : count === 1
+                      ? "1 compito aggiunto al calendario"
+                      : `${count} compiti aggiunti al calendario`,
             )
         } catch (e: any) {
-            toast.error(e?.message || "Impossibile sincronizzare.")
+            console.warn("calendario:", e)
+            toast.error(
+                friendlyError(e, "Non riesco a scrivere nel calendario."),
+            )
         } finally {
             setSyncingCalendar(false)
         }
@@ -589,6 +665,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     return (
         <>
             <ScrollView
+                keyboardShouldPersistTaps="handled"
                 style={[
                     styles.container,
                     { backgroundColor: colors.background },
@@ -604,10 +681,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Rendi la tua app unica: home, sezioni, colori e
-                        navigazione.
+                        Aspetto, notifiche, account e aggiornamenti.
                     </Text>
                 </View>
+
+                {/* In cima: chi ha un problema deve poterlo scrivere subito. */}
+                {renderCard(
+                    <>
+                        <AppIcon
+                            name="comment"
+                            size={16}
+                            color={colors.textPrimary}
+                        />{" "}
+                        Qualcosa non va?
+                    </>,
+                    <FeedbackBox theme={theme} />,
+                )}
 
                 {/* ASPETTO & PREFERENZE */}
                 {renderCard(
@@ -617,7 +706,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             size={16}
                             color={colors.textPrimary}
                         />{" "}
-                        Aspetto & Tema
+                        Aspetto
                     </>,
                     <>
                         <Text
@@ -626,7 +715,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Modalità Tema
+                            Tema
                         </Text>
                         <View style={styles.dropdownRow}>
                             <TouchableOpacity
@@ -699,7 +788,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Colore accento
+                            Colore dell'app
                         </Text>
                         <View style={styles.swatchRow}>
                             {ACCENT_PALETTE.map((option) => {
@@ -761,8 +850,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         </Text>
 
                         {renderSwitchRow(
-                            "Mostra etichette nella barra inferiore",
-                            "Visualizza il testo sotto le icone della tab bar",
+                            "Mostra i nomi sotto le icone in basso",
+                            "Utile finché non riconosci le icone",
                             userSettings?.showTabLabels ?? true,
                             (val) => updateSettings({ showTabLabels: val }),
                         )}
@@ -775,7 +864,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    Vista predefinita Compiti
+                                    Compiti: apri come
                                 </Text>
                                 <Text
                                     style={[
@@ -783,8 +872,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    Scegli se aprire prima il Calendario o la
-                                    Lista
+                                    Calendario oppure elenco
                                 </Text>
                             </View>
                             <View style={styles.segmentedMini}>
@@ -811,7 +899,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                             },
                                         ]}
                                     >
-                                        Cal
+                                        Calendario
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -863,7 +951,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             ]}
                         >
                             {Platform.OS === "android"
-                                ? "Scegli un icona (o caricane una tua) e un nome: con Salva viene aggiunta alla schermata Home una scorciatoia che apre l app. L icona originale resta nel cassetto app e puoi toglierla dalla Home."
+                                ? "Scegli un'icona (o caricane una tua) e un nome: con Salva compare sulla schermata Home una seconda icona che apre l'app. Quella originale resta tra le app e puoi toglierla dalla Home."
                                 : "Il nome personalizzato compare nella schermata di accesso e nel titolo della pagina."}
                         </Text>
 
@@ -930,7 +1018,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         onPress={pickCustomIcon}
 
                                         accessibilityRole="button"
-                                        accessibilityLabel="Carica un immagine"
+                                        accessibilityLabel="Carica un'immagine"
                                         style={[
                                             styles.iconTile,
                                             {
@@ -1239,13 +1327,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                         {renderSwitchRow(
                             "Orario in Home: mostra domani",
-                            "Se attivo mostra l orario di domani invece di quello di oggi (nessun orario nei giorni di scuola non previsti).",
+                            "Mostra le lezioni di domani invece di quelle di oggi",
                             userSettings?.homeOrarioNextDay === true,
                             (val) => updateSettings({ homeOrarioNextDay: val }),
                         )}
                         {renderSwitchRow(
                             "Assenze: solo da giustificare",
-                            "In Home mostra solo le assenze da giustificare e i ritardi/uscite di oggi o futuri (anche giustificati). Se disattivo, mostra tutte le assenze.",
+                            "In Home solo quelle da giustificare, più i ritardi e le uscite di oggi",
                             userSettings?.homeAssenzeOnlyPending === true,
                             (val) =>
                                 updateSettings({
@@ -1263,7 +1351,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             size={16}
                             color={colors.textPrimary}
                         />{" "}
-                        Configurazione Sezioni & Barra
+                        Sezioni e barra in basso
                     </>,
                     <>
                         <Text
@@ -1353,7 +1441,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                             {!shown
                                                                 ? "Sezione nascosta"
                                                                 : inBar
-                                                                  ? `Barra Inferiore (Spot ${visibleCount})`
+                                                                  ? `Barra in basso, posto ${visibleCount}`
                                                                   : "Menu Altro"}
                                                         </Text>
                                                     </View>
@@ -1811,16 +1899,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     },
                                 ]}
                             >
-                                Esporta i compiti scolastici nel calendario
-                                nativo del dispositivo.
+                                Copia i compiti dei prossimi giorni nel
+                                calendario del telefono.
                             </Text>
                             <ActionButton
                                 theme={theme}
                                 icon="calendar"
-                                label="Sincronizza compiti ora"
-                                loadingLabel="Sincronizzazione..."
+                                label="Aggiungi i compiti"
+                                loadingLabel="Aggiungo…"
                                 loading={syncingCalendar}
-                                onPress={handleSyncCalendar}
+                                onPress={confirmSyncCalendar}
                             />
                         </>,
                     )}
@@ -1865,7 +1953,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                     )
                                                 } catch {
                                                     toast.error(
-                                                        "Studente non cambiato: controlla la connessione",
+                                                        "Studente non cambiato. Controlla internet e riprova.",
                                                     )
                                                     return
                                                 }
@@ -2043,7 +2131,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             size={16}
                             color={colors.textPrimary}
                         />{" "}
-                        Segnalazione errori
+                        Problemi e messaggi
                     </>,
                     <>
                         <Text
@@ -2052,13 +2140,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Quando qualcosa va storto l'app salva un log sul
-                            telefono e chiede se inviarlo allo sviluppatore. I
-                            log non inviati vengono eliminati dopo 7 giorni.
+                            Quando qualcosa va storto l'app prepara una
+                            segnalazione e chiede se inviarla allo sviluppatore.
+                            Quelle non inviate si eliminano dopo 7 giorni.
                         </Text>
                         {renderSwitchRow(
-                            "Invia i log in automatico",
-                            "Invia i log di errore senza chiedere. Se l'invio non riesce, riprova da solo.",
+                            "Invia le segnalazioni in automatico",
+                            "Senza chiedere ogni volta",
                             logAutoSend,
                             async (val) => {
                                 setLogAutoSend(val)
@@ -2086,10 +2174,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     size={12}
                                     color={colors.accent}
                                 />{" "}
-                                Quali dati contiene un log
+                                Cosa contiene una segnalazione
                             </Text>
                         </TouchableOpacity>
                         {showLogInfo && <LogContentsNotice theme={theme} />}
+                        {renderSwitchRow(
+                            "Chiedi quando qualcosa non torna",
+                            "Al massimo una volta a settimana, solo se l'app nota un comportamento strano",
+                            askFeedback,
+                            (val) => {
+                                setAskFeedback(val)
+                                Feedback.setEnabled(val)
+                            },
+                        )}
                         <Text
                             style={[
                                 styles.settingDesc,
@@ -2097,10 +2194,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                             ]}
                         >
                             {logReports.length === 0
-                                ? "Nessun log salvato."
+                                ? "Nessuna segnalazione da inviare."
                                 : logReports.length === 1
-                                  ? "1 log salvato"
-                                  : logReports.length + " log salvati"}
+                                  ? "1 segnalazione salvata"
+                                  : logReports.length + " segnalazioni salvate"}
                             {logReports.some((r) => r.status === "queued")
                                 ? " · in attesa di invio"
                                 : ""}
@@ -2119,11 +2216,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     theme={theme}
                                     icon="trash"
                                     variant="secondary"
-                                    label="Elimina log salvati"
+                                    label="Elimina le segnalazioni"
                                     onPress={async () => {
                                         await ErrorReporter.deleteAll()
                                         await refreshLogs()
-                                        toast.success("Log eliminati")
+                                        toast.success("Segnalazioni eliminate")
                                     }}
                                     style={{ marginTop: 8 }}
                                 />
@@ -2131,6 +2228,41 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         )}
                     </>,
                 )}
+
+                {/* NOTIFICHE */}
+                {pushAllowed !== null &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="bell"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            Notifiche
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {pushAllowed
+                                    ? "Attive: l'app ti avvisa di voti, compiti e circolari."
+                                    : "Disattivate: il telefono non ti avvisa. Tocca il pulsante, apri «Notifiche» e attivale."}
+                            </Text>
+                            {!pushAllowed && (
+                                <ActionButton
+                                    theme={theme}
+                                    label="Attiva le notifiche"
+                                    onPress={() =>
+                                        Linking.openSettings().catch(() => {})
+                                    }
+                                    style={{ marginTop: 10 }}
+                                />
+                            )}
+                        </>,
+                    )}
 
                 {/* ACCOUNT & LOGOUT */}
                 {renderCard(
@@ -2155,10 +2287,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         )}
                         <TouchableOpacity
                             style={styles.logoutButton}
-                            onPress={onLogout}
+                            onPress={confirmLogout}
+                            disabled={leaving}
+                            accessibilityRole="button"
                         >
                             <Text style={styles.logoutButtonText}>
-                                Disconnetti (Logout)
+                                {leaving ? "Esco…" : "Esci dall'account"}
                             </Text>
                         </TouchableOpacity>
                         <TouchableOpacity

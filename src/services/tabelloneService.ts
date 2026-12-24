@@ -144,7 +144,7 @@ async function fetchSessionToken(): Promise<string> {
     })
     if (!response.ok)
         throw new Error(
-            "Tabellone non disponibile (HTTP " + response.status + ")",
+            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
         )
     const html = await response.text()
     if (html.indexOf("goog.script.init(") < 0)
@@ -206,7 +206,7 @@ async function callGetInformazioni(token: string): Promise<any> {
     })
     if (!response.ok)
         throw new Error(
-            "Tabellone non disponibile (HTTP " + response.status + ")",
+            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
         )
     return parseCallbackResponse(await response.text())
 }
@@ -238,7 +238,7 @@ async function loadRawDataWeb(): Promise<any> {
     } as RequestInit)
     if (!response.ok)
         throw new Error(
-            "Tabellone non disponibile (HTTP " + response.status + ")",
+            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
         )
     const data = parseCallbackResponse(await response.text())
     webMemo = { data, at: Date.now() }
