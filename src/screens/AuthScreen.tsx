@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import {
     AppState,
@@ -48,9 +49,9 @@ import {
 const SOURCE_URL = "https://github.com/itasimo/AxiosRighi"
 
 const RESET_STEPS = [
-    "Scrivi codice utente ed email della scuola",
-    "Copia la password temporanea che ti arriva per email",
-    "Fatto: la nuova password la crea e la ricorda l'app",
+    testi.auth.scriviCodiceUtenteEdEmail,
+    testi.auth.copiaLaPasswordTemporaneaChe,
+    testi.auth.fattoLaNuovaPasswordLa,
 ]
 
 /** login; poi i tre passi del reset. */
@@ -71,8 +72,8 @@ interface AuthScreenProps {
 /** Perche' non si e' entrati, con cosa fare. */
 const loginError = (e: unknown) =>
     isCredentialError(e) && !/blocc|scadut|disabilit/i.test(axiosMessage(e))
-        ? "Codice utente o password non corretti.\n\nSono quelli dell'app Axios, non quelli dell'email della scuola. Se non ricordi la password puoi reimpostarla qui sotto."
-        : friendlyError(e, "Il registro non risponde. Riprova tra poco.")
+        ? testi.auth.codiceUtenteOPasswordNon
+        : friendlyError(e, testi.comuni.ilRegistroNonRispondeRiprova)
 
 /** iPhone nel browser: l'app sulla Home ha una memoria separata. */
 const installFirst =
@@ -191,8 +192,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         if (requests >= 3)
             Feedback.signal({
                 reason: "reset-ripetuto",
-                happened: `Per entrare hai chiesto ${requests} volte l'email con la password temporanea.`,
-                wrong: "Doveva bastarne una.",
+                happened: riempi(testi.auth.perEntrareHaiChiestoVolte, {
+                    requests,
+                }),
+                wrong: testi.auth.dovevaBastarneUna,
                 facts: { atteso: 1, ricevuto: requests },
             })
         onLoginSuccess(!!reset)
@@ -224,10 +227,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         const user = username.trim()
         if (!user || !pass) {
             showDialog(
-                "Campi obbligatori",
+                testi.auth.campiObbligatori,
                 step === "mail"
-                    ? "Inserisci la password temporanea che trovi nella mail."
-                    : "Inserisci Codice Utente e Password.",
+                    ? testi.auth.inserisciLaPasswordTemporaneaChe
+                    : testi.auth.inserisciCodiceUtenteEPassword,
             )
             return
         }
@@ -236,7 +239,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             await enterOrPending(user, pass)
         } catch (error) {
             setCopied(null)
-            showDialog("Accesso non riuscito", loginError(error))
+            showDialog(testi.auth.accessoNonRiuscito, loginError(error))
         } finally {
             setIsLoading(false)
         }
@@ -247,8 +250,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         const address = completeEmail(email)
         if (!user || !isEmail(address)) {
             showDialog(
-                "Dati mancanti",
-                "Inserisci il codice utente e un indirizzo email valido.",
+                testi.auth.datiMancanti,
+                testi.auth.inserisciIlCodiceUtenteE,
             )
             return
         }
@@ -263,16 +266,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         } catch (error: any) {
             if (!isAxiosError(error)) {
                 showDialog(
-                    "Nessuna conferma",
-                    "Il registro non ha risposto. Prima di riprovare controlla la posta: la mail potrebbe essere partita lo stesso.",
+                    testi.auth.nessunaConferma,
+                    testi.auth.ilRegistroNonHaRisposto,
                 )
             } else if (/trovare l'utente/i.test(error.message)) {
                 showDialog(
-                    "Dati non trovati",
-                    "Codice utente ed email non corrispondono. Controlla il codice o prova l'altra email che hai dato alla scuola. Se nessuna va bene, chiedi in segreteria quale hanno registrato.\n\nLa tua password non è cambiata.",
+                    testi.auth.datiNonTrovati,
+                    testi.auth.codiceUtenteEdEmailNon,
                 )
             } else {
-                showDialog("Password non reimpostata", friendlyError(error))
+                showDialog(
+                    testi.auth.passwordNonReimpostata,
+                    friendlyError(error),
+                )
             }
         } finally {
             setIsLoading(false)
@@ -285,8 +291,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         const found = temporaryPasswordFrom(text)
         if (!found) {
             showDialog(
-                "Password non trovata",
-                "Copia la password temporanea dalla mail e riprova, oppure scrivila nel campo.",
+                testi.auth.passwordNonTrovata,
+                testi.auth.copiaLaPasswordTemporaneaDalla,
             )
             return
         }
@@ -310,14 +316,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )
             if (await enter(username.trim(), chosen)) {
                 showDialog(
-                    "Password cambiata",
+                    testi.auth.passwordCambiata,
                     installFirst
-                        ? "Copiala adesso: ti servirà per entrare nell'app dopo averla aggiunta alla schermata Home."
-                        : `Qui resta salvata${canConfirmDeviceOwner ? " e la ritrovi in Impostazioni" : ""}. Ti serve solo per l'app ufficiale, il sito di Axios o un altro telefono.`,
-                    [{ text: "Chiudi", style: "cancel" }],
+                        ? testi.auth.copialaAdessoTiServiraPer
+                        : riempi(testi.auth.quiRestaSalvataTiServe, {
+                              valore: canConfirmDeviceOwner
+                                  ? testi.auth.eLaRitroviInImpostazioni
+                                  : "",
+                          }),
+                    [{ text: testi.comuni.chiudi, style: "cancel" }],
                     [
-                        { label: "Codice utente", value: username.trim() },
-                        { label: "Nuova password", value: chosen },
+                        {
+                            label: testi.comuni.codiceUtente,
+                            value: username.trim(),
+                        },
+                        { label: testi.auth.nuovaPassword, value: chosen },
                     ],
                 )
             }
@@ -328,14 +341,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 ResetStore.clear()
                 goTo("login")
                 showDialog(
-                    changed ? "Password cambiata" : "Nessuna conferma",
                     changed
-                        ? "Ora accedi con la nuova password."
-                        : "Il registro non ha risposto. Tocca Accedi: provo con la nuova password, che ho salvato. Se non funziona scrivi quella temporanea.",
+                        ? testi.auth.passwordCambiata
+                        : testi.auth.nessunaConferma,
+                    changed
+                        ? testi.auth.oraAccediConLaNuova
+                        : testi.auth.ilRegistroNonHaRisposto2,
                 )
             } else {
                 await PendingPassword.clear()
-                showDialog("Password non cambiata", friendlyError(error))
+                showDialog(testi.auth.passwordNonCambiata, friendlyError(error))
             }
         } finally {
             setIsLoading(false)
@@ -344,23 +359,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
     const stepNumber = { login: 0, dati: 1, mail: 2, cambia: 3 }[step]
     const title = {
-        login: appName?.trim() || "Registro Axios",
-        dati: "Reimposta la password",
-        mail: "Controlla la posta",
-        cambia: "Nuova password",
+        login: appName?.trim() || testi.auth.registroAxios,
+        dati: testi.auth.reimpostaLaPassword,
+        mail: testi.auth.controllaLaPosta,
+        cambia: testi.auth.nuovaPassword,
     }[step]
     const secondary = { color: colors.textSecondary }
 
     const userField = (
         <AuthField
-            label="Codice utente"
+            label={testi.comuni.codiceUtente}
             theme={theme}
             value={username}
             onChangeText={(text) => {
                 setTyped(true)
                 setUsername(text)
             }}
-            placeholder="Inserisci codice utente"
+            placeholder={testi.auth.inserisciCodiceUtente}
             autoComplete="username"
             textContentType="username"
             importantForAutofill="yes"
@@ -404,7 +419,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         <View
                             style={styles.progress}
                             accessible
-                            accessibilityLabel={`Passo ${stepNumber} di 3`}
+                            accessibilityLabel={riempi(testi.auth.passo, {
+                                numero: stepNumber,
+                            })}
                         >
                             {[1, 2, 3].map((n) => (
                                 <View
@@ -450,20 +467,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                         ]}
                                     >
                                         {notice ||
-                                            "Prima di accedere aggiungi l'app alla schermata Home e aprila da lì: altrimenti dovrai rifare l'accesso."}
+                                            testi.auth.primaDiAccedereAggiungiL}
                                     </Text>
                                     {!notice &&
-                                        link("Fammi vedere come", () =>
+                                        link(testi.auth.fammiVedereCome, () =>
                                             window.location.assign("/installa"),
                                         )}
                                 </View>
                             )}
                             <Text style={[styles.subtitle, secondary]}>
-                                Accedi con le stesse credenziali dell'app Axios
+                                {testi.auth.accediConLeStesseCredenziali}
                             </Text>
                             {userField}
                             <AuthField
-                                label="Password"
+                                label={testi.comuni.password}
                                 theme={theme}
                                 password
                                 value={password}
@@ -471,7 +488,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                     setTyped(true)
                                     setPassword(text)
                                 }}
-                                placeholder="Inserisci password"
+                                placeholder={testi.auth.inserisciPassword}
                                 autoComplete="current-password"
                                 textContentType="password"
                                 importantForAutofill="yes"
@@ -479,13 +496,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 onSubmitEditing={() => handleLogin()}
                             />
                             <ActionButton
-                                label="Accedi"
+                                label={testi.auth.accedi}
                                 theme={theme}
                                 loading={isLoading}
                                 onPress={() => handleLogin()}
                             />
                             {firstLogin === false &&
-                                link("Password dimenticata?", () =>
+                                link(testi.auth.passwordDimenticata, () =>
                                     goTo("dati"),
                                 )}
                             {firstLogin && (
@@ -504,10 +521,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                             { color: colors.textPrimary },
                                         ]}
                                     >
-                                        Non ricordi la password?
+                                        {testi.auth.nonRicordiLaPassword}
                                     </Text>
                                     <Text style={[styles.text, secondary]}>
-                                        Puoi reimpostarla da qui:
+                                        {testi.auth.puoiReimpostarlaDaQui}
                                     </Text>
                                     {RESET_STEPS.map((text, i) => (
                                         <View key={text} style={styles.row}>
@@ -531,7 +548,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                         </View>
                                     ))}
                                     <ActionButton
-                                        label="Reimposta la password"
+                                        label={testi.auth.reimpostaLaPassword}
                                         icon="key"
                                         variant="outline"
                                         theme={theme}
@@ -542,17 +559,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 </View>
                             )}
                             <Text style={[styles.notice, secondary]}>
-                                App non ufficiale e open source, non affiliata
-                                ad Axios Italia né alla scuola. Le credenziali
-                                restano salvate solo su questo dispositivo e
-                                servono solo per accedere al registro Axios.
-                                L'app invia un conteggio anonimo delle
-                                installazioni (tipo di app e versione).{" "}
+                                {testi.auth.appNonUfficialeEOpen}{" "}
                                 <Text
                                     style={styles.noticeLink}
                                     onPress={() => Linking.openURL(SOURCE_URL)}
                                 >
-                                    Codice sorgente
+                                    {testi.auth.codiceSorgente}
                                 </Text>
                             </Text>
                         </>
@@ -561,13 +573,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     {step === "dati" && (
                         <>
                             <Text style={[styles.subtitle, secondary]}>
-                                Axios ti invia per email una password
-                                temporanea. Quella attuale smetterà di
-                                funzionare, anche nell'app ufficiale.
+                                {testi.auth.axiosTiInviaPerEmail}
                             </Text>
                             {userField}
                             <AuthField
-                                label="Email registrata a scuola"
+                                label={testi.auth.emailRegistrataAScuola}
                                 theme={theme}
                                 value={email}
                                 onChangeText={setEmail}
@@ -579,32 +589,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 onSubmitEditing={handleReset}
                                 hint={
                                     email.trim() && !email.includes("@")
-                                        ? "Invio a " + completeEmail(email)
-                                        : "Per l'email della scuola basta nome.cognome. In alternativa scrivi per intero quella personale."
+                                        ? riempi(testi.auth.invioA, {
+                                              completeEmail:
+                                                  completeEmail(email),
+                                          })
+                                        : testi.auth.perLEmailDellaScuola
                                 }
                             />
                             <ActionButton
-                                label="Invia la password temporanea"
+                                label={testi.auth.inviaLaPasswordTemporanea}
                                 theme={theme}
                                 loading={isLoading}
                                 onPress={handleReset}
                             />
-                            {link("Torna all'accesso", backToLogin)}
+                            {link(testi.auth.tornaAllAccesso, backToLogin)}
                         </>
                     )}
 
                     {step === "mail" && (
                         <>
                             <Text style={[styles.subtitle, secondary]}>
-                                La password temporanea è stata inviata a{" "}
+                                {testi.auth.laPasswordTemporaneaEStata}{" "}
                                 <Text style={{ color: colors.textPrimary }}>
                                     {email}
                                 </Text>
-                                . Copiala e torna qui: va bene anche copiare
-                                tutta la mail.
+                                {testi.auth.copialaETornaQuiVa}
                             </Text>
                             <ActionButton
-                                label="Apri la posta"
+                                label={testi.auth.apriLaPosta}
                                 icon="envelope"
                                 variant={copied ? "secondary" : "primary"}
                                 theme={theme}
@@ -615,7 +627,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                             />
                             {(copied || Platform.OS === "web") && (
                                 <ActionButton
-                                    label="Usa la password copiata"
+                                    label={testi.auth.usaLaPasswordCopiata}
                                     icon="clipboard"
                                     variant={copied ? "primary" : "secondary"}
                                     theme={theme}
@@ -626,7 +638,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                             )}
                             <View style={styles.separator} />
                             <AuthField
-                                label="Oppure scrivila qui"
+                                label={testi.auth.oppureScrivilaQui}
                                 theme={theme}
                                 password
                                 value={password}
@@ -639,13 +651,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                             : text,
                                     )
                                 }
-                                placeholder="Password temporanea"
+                                placeholder={testi.auth.passwordTemporanea}
                                 autoComplete="off"
                                 editable={!isLoading}
                                 onSubmitEditing={() => handleLogin()}
                             />
                             <ActionButton
-                                label="Continua"
+                                label={testi.auth.continua}
                                 variant="secondary"
                                 theme={theme}
                                 loading={isLoading}
@@ -653,20 +665,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 onPress={() => handleLogin()}
                             />
                             <Text style={[styles.notice, secondary]}>
-                                Non arriva? Aspetta qualche minuto e guarda
-                                nello spam. Se ne chiedi un'altra vale solo
-                                l'ultima.
+                                {testi.auth.nonArrivaAspettaQualcheMinuto}
                             </Text>
-                            {link("Richiedi un'altra mail", () => goTo("dati"))}
-                            {link("Torna all'accesso", backToLogin)}
+                            {link(testi.auth.richiediUnAltraMail, () =>
+                                goTo("dati"),
+                            )}
+                            {link(testi.auth.tornaAllAccesso, backToLogin)}
                         </>
                     )}
 
                     {step === "cambia" && (
                         <>
                             <Text style={[styles.subtitle, secondary]}>
-                                La password è temporanea o scaduta: Axios chiede
-                                di cambiarla.
+                                {testi.auth.scegliUnaNuovaPassword}
                             </Text>
                             {generated ? (
                                 <>
@@ -690,32 +701,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                             {generated}
                                         </Text>
                                         <Text style={[styles.text, secondary]}>
-                                            Creata per te. Non devi impararla:
-                                            la ricorda l'app.
+                                            {testi.auth.creataPerTeNonDevi}
                                         </Text>
                                     </View>
                                     <ActionButton
-                                        label="Usa questa ed entra"
+                                        label={testi.auth.usaQuestaEdEntra}
                                         theme={theme}
                                         loading={isLoading}
                                         onPress={() => handleChange(generated)}
                                     />
-                                    {link("Preferisco sceglierla io", () =>
-                                        setGenerated(null),
+                                    {link(
+                                        testi.auth.preferiscoSceglierlaIo,
+                                        () => setGenerated(null),
                                     )}
                                 </>
                             ) : (
                                 <>
                                     <AuthField
-                                        label="Nuova password"
+                                        label={testi.auth.nuovaPassword}
                                         theme={theme}
                                         password
                                         value={newPassword}
                                         onChangeText={setNewPassword}
-                                        placeholder="Nuova password"
+                                        placeholder={testi.auth.nuovaPassword}
                                         autoComplete="new-password"
                                         textContentType="newPassword"
-                                        hint="Axios non accetta le ultime 10 password che hai usato."
+                                        hint={
+                                            testi.auth.axiosNonAccettaLeUltime
+                                        }
                                         editable={!isLoading}
                                     />
                                     <View style={styles.rules}>
@@ -726,7 +739,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                                     key={label}
                                                     style={styles.row}
                                                     accessible
-                                                    accessibilityLabel={`${label}: ${done ? "sì" : "no"}`}
+                                                    accessibilityLabel={`${label}: ${done ? testi.auth.si : "no"}`}
                                                 >
                                                     <AppIcon
                                                         name={
@@ -756,23 +769,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                         })}
                                     </View>
                                     <AuthField
-                                        label="Ripeti la nuova password"
+                                        label={testi.auth.ripetiLaNuovaPassword}
                                         theme={theme}
                                         password
                                         value={repeated}
                                         onChangeText={setRepeated}
-                                        placeholder="Ripeti la nuova password"
+                                        placeholder={
+                                            testi.auth.ripetiLaNuovaPassword
+                                        }
                                         autoComplete="new-password"
                                         textContentType="newPassword"
                                         editable={!isLoading}
                                         hint={
                                             repeated && repeated !== newPassword
-                                                ? "Le due password non sono uguali."
+                                                ? testi.auth
+                                                      .leDuePasswordNonSono
                                                 : undefined
                                         }
                                     />
                                     <ActionButton
-                                        label="Salva ed entra"
+                                        label={testi.auth.salvaEdEntra}
                                         theme={theme}
                                         loading={isLoading}
                                         disabled={
@@ -783,12 +799,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                             handleChange(newPassword)
                                         }
                                     />
-                                    {link("Creala per me", () =>
+                                    {link(testi.auth.crealaPerMe, () =>
                                         setGenerated(generatePassword()),
                                     )}
                                 </>
                             )}
-                            {link("Torna all'accesso", backToLogin)}
+                            {link(testi.auth.tornaAllAccesso, backToLogin)}
                         </>
                     )}
                 </View>

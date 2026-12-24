@@ -43,6 +43,11 @@ export interface UserSettings {
     homeShowHeader: boolean
     showQrFab: boolean
     accentColor: string | null
+    /** Colori scelti per le materie (vedi utils/colorHasher). */
+    subjectColors: Record<string, string>
+    orarioStyle: "linee" | "pieno"
+    /** Spento: circolari in ordine di data, lette e non lette insieme. */
+    unreadFirst: boolean
     homeAssenzeOnlyPending: boolean
     /** Set once the "only pending" default was applied to old installs. */
     homeAssenzePendingDefault: boolean
@@ -102,6 +107,9 @@ const DEFAULT_SETTINGS: UserSettings = {
     homeOrarioNextDay: false,
     homeOggiSeen: true,
     accentColor: null,
+    subjectColors: {},
+    orarioStyle: "linee",
+    unreadFirst: false,
     appName: null,
     appIconKey: null,
     appIconCustomUri: null,
@@ -241,6 +249,13 @@ export const StorageService = {
                     typeof parsed.accentColor === "string"
                         ? parsed.accentColor
                         : null,
+                subjectColors:
+                    parsed.subjectColors &&
+                    typeof parsed.subjectColors === "object"
+                        ? parsed.subjectColors
+                        : {},
+                unreadFirst: parsed.unreadFirst === true,
+                orarioStyle: parsed.orarioStyle === "pieno" ? "pieno" : "linee",
                 appName:
                     typeof parsed.appName === "string" && parsed.appName.trim()
                         ? String(parsed.appName).trim()

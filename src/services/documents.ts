@@ -3,6 +3,7 @@
 // I file del portale richiedono il cookie di sessione, che il browser non
 // ha: li scarica l'app e poi li apre. I link firmati delle circolari si
 // aprono direttamente, dopo averli rinnovati se sono scaduti.
+import { testi } from "../testi"
 import { Linking, Platform } from "react-native"
 import { ApiService } from "./apiService"
 import { Feedback } from "./feedback"
@@ -96,7 +97,7 @@ async function downloadAndOpen(getUrl: (api: any) => Promise<string>) {
         await view(target.contentUri, type, 1) // FLAG_GRANT_READ_URI_PERMISSION
     } catch (e) {
         console.warn("apertura documento:", e)
-        throw new Error("Nessuna app installata può aprire questo file")
+        throw new Error(testi.documents.nessunaAppInstallataPuoAprire)
     }
 }
 
@@ -153,7 +154,7 @@ async function openLink(link: string, name: string) {
             console.warn("Nessuna app per", type, "- apro il browser:", e)
         }
     }
-    if (expired) await openLinkAfterWait(url, "Documento pronto")
+    if (expired) await openLinkAfterWait(url, testi.documents.documentoPronto)
     else await Linking.openURL(url)
 }
 
@@ -169,11 +170,14 @@ export async function openPagella(periodo: string, url: string | null) {
                     .toUpperCase()
             const pagelle: string[] = await api.getOpzioni("pagelle")
             const i = pagelle.findIndex((p) => nome(p) === nome(periodo))
-            if (i < 0) throw new Error("Stampa della pagella non disponibile")
+            if (i < 0)
+                throw new Error(
+                    testi.documents.stampaDellaPagellaNonDisponibile,
+                )
             return api.web.getPagellaPdfUrl(i)
         }),
     )
 }
 
 export const documentError = (e: unknown): string =>
-    friendlyError(e, "Il documento non si è aperto. Riprova.")
+    friendlyError(e, testi.documents.ilDocumentoNonSiE)

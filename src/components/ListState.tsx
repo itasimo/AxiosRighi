@@ -1,6 +1,7 @@
 // Al posto di un elenco che non c'e': sta caricando, non e' arrivato, oppure
 // e' davvero vuoto. Tre casi diversi: "nessun voto" quando manca internet
 // farebbe credere una cosa falsa.
+import { testi } from "../testi"
 import React from "react"
 import { StyleSheet, Text, View } from "react-native"
 import { getColors, type ThemeMode } from "../constants/colors"
@@ -21,12 +22,12 @@ export const ListState: React.FC<{
         <View style={styles.box}>
             <Text style={[styles.text, { color: colors.textSecondary }]}>
                 {status === "error"
-                    ? "Non riesco a caricare questa pagina. Controlla internet e riprova."
+                    ? testi.listState.nonRiescoACaricareQuesta
                     : empty}
             </Text>
             {status === "error" && (
                 <ActionButton
-                    label="Riprova"
+                    label={testi.comuni.riprova}
                     icon="refresh"
                     variant="outline"
                     theme={theme}

@@ -137,6 +137,21 @@ try {
 const version = JSON.parse(fs.readFileSync(path.join(ROOT, "app.json"), "utf8"))
     .expo.version
 
+const startedAt = Date.now()
+
+/** Legge un file dentro l'APK (il tar di Windows apre anche gli zip). */
+function readFromApk(apk, entry) {
+    const res = IS_WIN
+        ? spawnSync(
+              path.join(process.env.SystemRoot, "System32", "tar.exe"),
+              ["-xOf", apk, entry],
+              { encoding: "utf8" },
+          )
+        : spawnSync("unzip", ["-p", apk, entry], { encoding: "utf8" })
+    if (res.status !== 0) fail(`${entry} non leggibile nell'APK.`)
+    return res.stdout
+}
+
 /** Controlla l'APK appena compilato e lo copia in apk/ con un nome chiaro. */
 function collect(transport) {
     const { label, id } = VARIANTS[transport]
@@ -154,6 +169,19 @@ function collect(transport) {
         fail(
             `Versione sbagliata: ${name} invece di ${expected}.`,
             "version (app.json) e versionName (build.gradle) devono coincidere.",
+        )
+    // L'app usa il codice piu' recente tra il proprio e gli OTA: con una data
+    // vecchia userebbe un OTA precedente all'APK.
+    const embedded = JSON.parse(
+        readFromApk(
+            path.join(RELEASE, meta.elements[0].outputFile),
+            "assets/app.manifest",
+        ),
+    )
+    if (embedded.commitTime < startedAt)
+        fail(
+            "Il codice nell'APK ha una data vecchia: " +
+                new Date(embedded.commitTime).toISOString(),
         )
     fs.mkdirSync(OUT, { recursive: true })
     // Il package resta nel nome: il worker sceglie l'APK da li'.

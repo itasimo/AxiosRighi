@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     View,
@@ -34,7 +35,7 @@ const yearLabel = (item: any): string => {
     const a = Array.isArray(item?.annoScolastico) ? item.annoScolastico : null
     if (a && a.length >= 2) return a[0] + "/" + a[1]
     if (item?.annoScolastico) return String(item.annoScolastico)
-    return "Anno scolastico"
+    return testi.comuni.annoScolastico
 }
 
 const startYear = (item: any): number => {
@@ -91,19 +92,22 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Curriculum
+                    {testi.comuni.curriculum}
                 </Text>
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
-                    Percorso scolastico, esiti e crediti formativi
+                    {testi.curriculum.percorsoScolasticoEsitiECrediti}
                 </Text>
             </View>
 
             {sorted.length === 0 ? (
                 <ListState
                     status={status}
-                    empty={"Nessuna informazione sul curriculum disponibile."}
+                    empty={
+                        testi.curriculum
+                            .nessunaInformazioneSulCurriculumDisponibile
+                    }
                     onRetry={loadData}
                     theme={theme}
                 />
@@ -118,9 +122,17 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
                     const lines: string[] = []
                     if (item?.indirizzo) lines.push(decode(item.indirizzo))
                     if (item?.scuola)
-                        lines.push("Scuola: " + decode(item.scuola))
+                        lines.push(
+                            riempi(testi.curriculum.scuola, {
+                                decode: decode(item.scuola),
+                            }),
+                        )
                     if (creditiForm)
-                        lines.push("Crediti formativi: " + creditiForm)
+                        lines.push(
+                            riempi(testi.curriculum.creditiFormativi, {
+                                creditiForm,
+                            }),
+                        )
                     const ammesso =
                         /AMMESS/i.test(esito) &&
                         !/NON AMMESS|RESPINTO|BOCCIAT/i.test(esito)
@@ -131,9 +143,9 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
                     let badgeColor = "#38BDF8"
                     if (esito) {
                         badgeText = ammesso
-                            ? "AMMESSO"
+                            ? testi.curriculum.ammesso
                             : nonAmmesso
-                              ? "NON AMMESSO"
+                              ? testi.curriculum.nonAmmesso
                               : esito.toUpperCase().slice(0, 24)
                         badgeColor = ammesso
                             ? "#10B981"
@@ -152,17 +164,20 @@ export const CurriculumScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 "-" +
                                 idx
                             }
-                            subject={
-                                "Classe " +
-                                (item?.classe || "?") +
-                                (item?.sezione ? " " + item.sezione : "")
-                            }
+                            subject={riempi(testi.curriculum.classe, {
+                                classe: item?.classe || "?",
+                                valore: item?.sezione ? " " + item.sezione : "",
+                            })}
                             date={yearLabel(item)}
                             content={lines.join(NL)}
                             badgeText={badgeText}
                             badgeColor={badgeColor}
                             badgeRightText={
-                                credits ? "Crediti: " + credits : undefined
+                                credits
+                                    ? riempi(testi.curriculum.crediti, {
+                                          credits,
+                                      })
+                                    : undefined
                             }
                             badgeRightColor="#38BDF8"
                             theme={theme}

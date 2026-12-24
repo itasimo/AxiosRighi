@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useEffect, useRef, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -34,7 +35,7 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const open = async (link: string) => {
         if (opening.current) return
         opening.current = true
-        toast.info("Apro il documento...")
+        toast.info(testi.documenti.aproIlDocumento)
         try {
             await openDocument(link)
         } catch (e) {
@@ -73,7 +74,7 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         isDark ? styles.textLight : styles.textDark,
                     ]}
                 >
-                    Documenti
+                    {testi.comuni.documenti}
                 </Text>
             </View>
 
@@ -81,12 +82,12 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 documents.map((item, idx) => (
                     <UniversalCard
                         key={item?.downloadLink || idx}
-                        subject="Documento"
-                        date={item?.data || "Segreteria"}
+                        subject={testi.documenti.documento}
+                        date={item?.data || testi.documenti.segreteria}
                         title={item?.title || item?.titolo}
                         content={item?.description || ""}
                         type="Documento"
-                        badgeText="APRI"
+                        badgeText={testi.documenti.apri}
                         badgeColor="#38BDF8"
                         theme={theme}
                         onPress={() =>
@@ -97,7 +98,7 @@ export const DocumentiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ) : (
                 <ListState
                     status={status}
-                    empty="Nessun documento disponibile."
+                    empty={testi.documenti.nessunDocumentoDisponibile}
                     onRetry={loadData}
                     theme={theme}
                 />

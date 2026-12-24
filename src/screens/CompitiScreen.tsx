@@ -1,5 +1,6 @@
+import { riempi, testi } from "../testi"
 import { AppIcon } from "../components/AppIcon"
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import {
     View,
     Text,
@@ -47,6 +48,7 @@ const { width } = Dimensions.get("window")
 export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
+    "use memo"
     // Anno passato: solo consultazione (niente modifiche personali, che
     // riguardano l'anno corrente) e calendario su quell'anno.
     const pastYear = SchoolYear.isPast()
@@ -67,6 +69,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [edits, setEdits] = useState<AgendaEdit[]>([])
     const [sheet, setSheet] = useState<AgendaSheetTarget | null>(null)
     const [refreshing, setRefreshing] = useState(false)
+    const [chosenSubject, setChosenSubject] = useState<string | null>(null)
     const [failed, setFailed] = useState(false)
     useHoldApp(!!sheet)
     const [currentDate, setCurrentDate] = useState(() => viewedToday())
@@ -97,15 +100,12 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setVerifiche(vData)
             setDoneIds(dIds)
             setFailed(false)
-            if (settings && settings.defaultCompitiView) {
-                setViewMode(settings.defaultCompitiView)
-            }
+            setViewMode(settings.defaultCompitiView)
         } catch (e) {
             console.warn("Error:", e)
             setFailed(true)
-        } finally {
-            setInitialLoading(false)
         }
+        setInitialLoading(false)
     }
 
     useEffect(() => {
@@ -167,8 +167,21 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     // Registro data with the personal edits applied. Moved items appear
     // twice (faded on the old date), cancelled ones stay faded: both are
     // left out of counts and difficulty via isAgendaActive.
-    const allVerifiche = applyAgendaEdits("verifica", verifiche, activeEdits)
-    const allCompiti = applyAgendaEdits("compito", compiti, activeEdits)
+    const everyVerifica = applyAgendaEdits("verifica", verifiche, activeEdits)
+    const everyCompito = applyAgendaEdits("compito", compiti, activeEdits)
+
+    const materiaOf = (x: any) => String(x?.materia ?? "").trim()
+    const subjects = Array.from(
+        new Set([...everyCompito, ...everyVerifica].map(materiaOf)),
+    )
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, "it"))
+    // Una materia per volta, nel calendario e nell'elenco (null = tutte).
+    const subject =
+        chosenSubject && subjects.includes(chosenSubject) ? chosenSubject : null
+    const ofSubject = (x: any) => !subject || materiaOf(x) === subject
+    const allVerifiche = everyVerifica.filter(ofSubject)
+    const allCompiti = everyCompito.filter(ofSubject)
 
     const byDateThenSubject = (a: any, b: any) => {
         const diff = parseDate(a.perGiorno) - parseDate(b.perGiorno)
@@ -219,14 +232,6 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         )
         .sort((a, b) => parseDate(b.perGiorno) - parseDate(a.perGiorno))
 
-    const subjects = Array.from(
-        new Set(
-            [...compiti, ...verifiche]
-                .map((x) => String(x?.materia ?? "").trim())
-                .filter(Boolean),
-        ),
-    ).sort((a, b) => a.localeCompare(b))
-
     const openItem = (kind: AgendaKind, item: any) => {
         if (!pastYear) setSheet({ type: "item", kind, item })
     }
@@ -248,12 +253,13 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             subject={v.materia}
             date={v.perGiorno}
             title={
-                past
-                    ? `Verifica svolta: ${v.verifica || ""}`
-                    : `VERIFICA: ${v.verifica || "Verifica in programma"}`
+                v.verifica ||
+                (past
+                    ? testi.comuni.verifica
+                    : testi.compiti.verificaInProgramma)
             }
             content={v.descrizione || v.note || ""}
-            badgeText={past ? "SVOLTA" : "VERIFICA"}
+            badgeText={past ? testi.compiti.svolta : testi.comuni.verifica3}
             badgeColor={
                 past || !isAgendaActive(v) ? colors.cardAlt : colors.danger
             }
@@ -338,17 +344,15 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const year = currentDate.getFullYear()
     const month = currentDate.getMonth()
 
-    let touchStartX = 0
-    let touchStartTime = 0
+    const touchStart = useRef({ x: 0, at: 0 })
 
     const handleTouchStart = (e: any) => {
-        touchStartX = e.nativeEvent.pageX
-        touchStartTime = Date.now()
+        touchStart.current = { x: e.nativeEvent.pageX, at: Date.now() }
     }
 
     const handleTouchEnd = (e: any) => {
-        const diff = e.nativeEvent.pageX - touchStartX
-        const elapsed = Date.now() - touchStartTime
+        const diff = e.nativeEvent.pageX - touchStart.current.x
+        const elapsed = Date.now() - touchStart.current.at
         if (Math.abs(diff) > 60 && elapsed < 400) {
             if (diff > 0) handleMonthChange(-1)
             else handleMonthChange(1)
@@ -397,19 +401,25 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             <View style={styles.calendarGrid}>
                 {/* Weekday headers: Lun to Dom */}
                 <View style={styles.weekDaysRow}>
-                    {["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"].map(
-                        (d, idx) => (
-                            <Text
-                                key={idx}
-                                style={[
-                                    styles.weekDayLabel,
-                                    { color: colors.textSecondary },
-                                ]}
-                            >
-                                {d}
-                            </Text>
-                        ),
-                    )}
+                    {[
+                        testi.comuni.lun,
+                        testi.comuni.mar,
+                        testi.comuni.mer,
+                        testi.comuni.gio,
+                        testi.comuni.ven,
+                        testi.comuni.sab,
+                        testi.compiti.dom,
+                    ].map((d, idx) => (
+                        <Text
+                            key={idx}
+                            style={[
+                                styles.weekDayLabel,
+                                { color: colors.textSecondary },
+                            ]}
+                        >
+                            {d}
+                        </Text>
+                    ))}
                 </View>
 
                 {rows.map((row, i) => (
@@ -613,6 +623,50 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 ))}
             </View>
 
+            {subjects.length > 1 && (
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.subjectScroll}
+                    contentContainerStyle={styles.subjectRow}
+                >
+                    {[null, ...subjects].map((name) => {
+                        const active = name === subject
+                        return (
+                            <TouchableOpacity
+                                key={name ?? "tutte"}
+                                onPress={() => setChosenSubject(name)}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: active }}
+                                style={[
+                                    styles.subjectPill,
+                                    {
+                                        backgroundColor: active
+                                            ? colors.accent
+                                            : colors.card,
+                                        borderColor: active
+                                            ? colors.accent
+                                            : colors.border,
+                                    },
+                                ]}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: 13,
+                                        fontWeight: "600",
+                                        color: active
+                                            ? "#FFFFFF"
+                                            : colors.textSecondary,
+                                    }}
+                                >
+                                    {name ?? testi.comuni.tutte}
+                                </Text>
+                            </TouchableOpacity>
+                        )
+                    })}
+                </ScrollView>
+            )}
+
             <ScrollView
                 refreshControl={
                     <RefreshControl
@@ -703,7 +757,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         size={14}
                                         color="#FFFFFF"
                                     />{" "}
-                                    Vai a Oggi
+                                    {testi.compiti.vaiAOggi}
                                 </Text>
                             </TouchableOpacity>
                         </View>
@@ -718,42 +772,46 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    Attività di {formattedDateStr}
+                                    {riempi(testi.compiti.attivitaDi, {
+                                        formattedDateStr,
+                                    })}
                                 </Text>
+                                {/* Il carico della giornata conta tutte le materie. */}
                                 <View style={styles.difficultyRow}>
-                                    {Array.from({ length: totalDots }).map(
-                                        (_, idx) => {
-                                            const d = idx + 1
-                                            const isActive =
-                                                d <= activeDotsCount
-                                            return (
-                                                <Text
-                                                    key={d}
-                                                    style={{
-                                                        fontSize: 14,
-                                                        color: isActive
-                                                            ? dotColor
-                                                            : colors.border,
-                                                        marginHorizontal: 1,
-                                                    }}
-                                                >
-                                                    <AppIcon
-                                                        name={
-                                                            isActive
-                                                                ? "circle"
-                                                                : "circle-o"
-                                                        }
-                                                        size={12}
-                                                        color={
-                                                            isActive
+                                    {!subject &&
+                                        Array.from({ length: totalDots }).map(
+                                            (_, idx) => {
+                                                const d = idx + 1
+                                                const isActive =
+                                                    d <= activeDotsCount
+                                                return (
+                                                    <Text
+                                                        key={d}
+                                                        style={{
+                                                            fontSize: 14,
+                                                            color: isActive
                                                                 ? dotColor
-                                                                : colors.border
-                                                        }
-                                                    />
-                                                </Text>
-                                            )
-                                        },
-                                    )}
+                                                                : colors.border,
+                                                            marginHorizontal: 1,
+                                                        }}
+                                                    >
+                                                        <AppIcon
+                                                            name={
+                                                                isActive
+                                                                    ? "circle"
+                                                                    : "circle-o"
+                                                            }
+                                                            size={12}
+                                                            color={
+                                                                isActive
+                                                                    ? dotColor
+                                                                    : colors.border
+                                                            }
+                                                        />
+                                                    </Text>
+                                                )
+                                            },
+                                        )}
                                 </View>
                             </View>
 
@@ -773,13 +831,19 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    Nessuna attività o verifica per questo
-                                    giorno.
+                                    {subject
+                                        ? riempi(
+                                              testi.compiti
+                                                  .nienteDiPerQuestoGiorno,
+                                              { subject },
+                                          )
+                                        : testi.compiti
+                                              .nessunaAttivitaOVerificaPer}
                                 </Text>
                             )}
                             {addButton(
                                 toDdMmYyyy(selectedDateObj),
-                                "Aggiungi verifica o compito",
+                                testi.compiti.aggiungiVerificaOCompito,
                             )}
                             {!pastYear && (
                                 <Text
@@ -788,8 +852,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    Tocca una verifica o un compito per
-                                    spostarlo o annullarlo.
+                                    {testi.compiti.toccaUnaVerificaOUn}
                                 </Text>
                             )}
                         </View>
@@ -799,7 +862,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         <View style={{ marginBottom: 10 }}>
                             {addButton(
                                 toDdMmYyyy(new Date()),
-                                "Aggiungi verifica o compito",
+                                testi.compiti.aggiungiVerificaOCompito,
                             )}
                         </View>
                         {/* 1. Verifiche */}
@@ -826,7 +889,10 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Verifiche in programma (
+                                                {
+                                                    testi.compiti
+                                                        .verificheInProgramma
+                                                }
                                                 {countActive(activeVerifiche)}){" "}
                                                 {expandedTiers.verifiche ? (
                                                     <AppIcon
@@ -875,7 +941,10 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Passati, non spuntati (
+                                                {
+                                                    testi.compiti
+                                                        .passatiNonSpuntati
+                                                }
                                                 {countActive(mancati)}){" "}
                                                 {expandedTiers.mancati ? (
                                                     <AppIcon
@@ -924,7 +993,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Per oggi e domani (
+                                                {testi.compiti.perOggiEDomani}
                                                 {countActive(domani)}){" "}
                                                 {expandedTiers.domani ? (
                                                     <AppIcon
@@ -973,7 +1042,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Più avanti (
+                                                {testi.compiti.piuAvanti}
                                                 {countActive(futuri)}){" "}
                                                 {expandedTiers.futuri ? (
                                                     <AppIcon
@@ -1023,7 +1092,7 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                     { color: tc.text },
                                                 ]}
                                             >
-                                                Completati (
+                                                {testi.compiti.completati}
                                                 {completatiCompiti.length +
                                                     pastVerifiche.length}
                                                 ){" "}
@@ -1069,6 +1138,15 @@ export const CompitiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 }
 
 const styles = StyleSheet.create({
+    // Senza flexShrink 0 un elenco lungo sotto schiaccia la riga.
+    subjectScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 12 },
+    subjectRow: { paddingHorizontal: 16, gap: 8 },
+    subjectPill: {
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 20,
+        borderWidth: 1,
+    },
     container: { flex: 1 },
     switcherContainer: {
         flexDirection: "row",

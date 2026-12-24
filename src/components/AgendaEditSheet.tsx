@@ -1,5 +1,6 @@
 // Bottom sheet to move, cancel, restore or add compiti and verifiche.
 // Edits are personal: they are saved on the phone and never sent to Axios.
+import { riempi, testi } from "../testi"
 import React, { useContext, useEffect, useMemo, useState } from "react"
 import {
     KeyboardAvoidingView,
@@ -82,7 +83,7 @@ const DatePicker: React.FC<{
             <View style={styles.pickerHead}>
                 <PressableScale
                     onPress={() => setMonth(new Date(y, m - 1, 1, 12))}
-                    accessibilityLabel="Mese precedente"
+                    accessibilityLabel={testi.agendaEditSheet.mesePrecedente}
                     style={styles.pickerNav}
                 >
                     <AppIcon
@@ -98,7 +99,7 @@ const DatePicker: React.FC<{
                 </Text>
                 <PressableScale
                     onPress={() => setMonth(new Date(y, m + 1, 1, 12))}
-                    accessibilityLabel="Mese successivo"
+                    accessibilityLabel={testi.agendaEditSheet.meseSuccessivo}
                     style={styles.pickerNav}
                 >
                     <AppIcon
@@ -236,8 +237,10 @@ export const AgendaEditSheet: React.FC<{
         }
     }
 
-    const noun = kind === "compito" ? "compito" : "verifica"
-    const end = kind === "compito" ? "o" : "a"
+    const noun =
+        kind === "compito"
+            ? testi.agendaEditSheet.compitoMinuscolo
+            : testi.agendaEditSheet.verificaMinuscolo
     const canSaveForm = materia.trim().length > 0 && !busy
 
     const button = (
@@ -324,13 +327,15 @@ export const AgendaEditSheet: React.FC<{
                                     fontWeight: "700",
                                 }}
                             >
-                                {k === "verifica" ? "Verifica" : "Compito"}
+                                {k === "verifica"
+                                    ? testi.comuni.verifica
+                                    : testi.agendaEditSheet.compito}
                             </Text>
                         </PressableScale>
                     ))}
                 </View>
             )}
-            {label("MATERIA")}
+            {label(testi.agendaEditSheet.materia)}
             <TextInput
                 value={materia}
                 onChangeText={setMateria}
@@ -367,20 +372,24 @@ export const AgendaEditSheet: React.FC<{
                     ))}
                 </ScrollView>
             )}
-            {label(kind === "compito" ? "COMPITO" : "ARGOMENTO (FACOLTATIVO)")}
+            {label(
+                kind === "compito"
+                    ? testi.comuni.compito
+                    : "ARGOMENTO (FACOLTATIVO)",
+            )}
             <TextInput
                 value={text}
                 onChangeText={setText}
                 placeholder={
                     kind === "compito"
-                        ? "Es. Esercizi pag. 120"
+                        ? testi.agendaEditSheet.esEserciziPag120
                         : "Es. Derivate"
                 }
                 placeholderTextColor={colors.textSecondary}
                 style={[inputStyle, { minHeight: 44 }]}
                 multiline
             />
-            {label("DATA")}
+            {label(testi.agendaEditSheet.data)}
             <DatePicker value={date} onChange={setDate} theme={theme} />
             <Text style={[styles.dateLine, { color: colors.textPrimary }]}>
                 {longDate(date)}
@@ -413,7 +422,9 @@ export const AgendaEditSheet: React.FC<{
                         {(k === "compito"
                             ? original?.compito
                             : original?.verifica) ||
-                            (k === "verifica" ? "Verifica" : "Compito")}
+                            (k === "verifica"
+                                ? testi.comuni.verifica
+                                : testi.agendaEditSheet.compito)}
                     </Text>
                     <Text
                         style={[
@@ -421,7 +432,9 @@ export const AgendaEditSheet: React.FC<{
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Sul registro: {longDate(original?.perGiorno)}
+                        {riempi(testi.agendaEditSheet.sulRegistro, {
+                            longDate: longDate(original?.perGiorno),
+                        })}
                     </Text>
                     {edited && (
                         <Text
@@ -435,7 +448,7 @@ export const AgendaEditSheet: React.FC<{
                     )}
                 </View>
 
-                {label("SPOSTA A UN'ALTRA DATA")}
+                {label(testi.agendaEditSheet.spostaAUnAltraData)}
                 <DatePicker
                     value={date}
                     onChange={setDate}
@@ -447,8 +460,10 @@ export const AgendaEditSheet: React.FC<{
                 </Text>
                 {button(
                     date === original?.perGiorno
-                        ? "Riporta alla data del registro"
-                        : "Sposta a " + longDate(date).toLowerCase(),
+                        ? testi.agendaEditSheet.riportaAllaDataDelRegistro
+                        : riempi(testi.agendaEditSheet.spostaA, {
+                              valore: longDate(date).toLowerCase(),
+                          }),
                     "calendar",
                     () => run(() => AgendaEdits.move(k, original, date)),
                     "primary",
@@ -456,7 +471,9 @@ export const AgendaEditSheet: React.FC<{
                 )}
                 {status !== "cancelled" &&
                     button(
-                        "Segna come annullat" + (k === "compito" ? "o" : "a"),
+                        k === "compito"
+                            ? testi.agendaEditSheet.segnaCompitoAnnullato
+                            : testi.agendaEditSheet.segnaVerificaAnnullata,
                         "ban",
                         () => run(() => AgendaEdits.cancel(k, original)),
                         "danger",
@@ -464,7 +481,7 @@ export const AgendaEditSheet: React.FC<{
                     )}
                 {edited &&
                     button(
-                        "Annulla le modifiche (come sul registro)",
+                        testi.agendaEditSheet.annullaLeModificheComeSul,
                         "undo",
                         () => run(() => AgendaEdits.restore(k, original)),
                         "neutral",
@@ -476,9 +493,11 @@ export const AgendaEditSheet: React.FC<{
 
     const title =
         target?.type === "add"
-            ? "Aggiungi"
+            ? testi.comuni.aggiungi
             : isAdded
-              ? "Modifica " + noun + " aggiunt" + end
+              ? kind === "compito"
+                  ? testi.agendaEditSheet.modificaCompitoAggiunto
+                  : testi.agendaEditSheet.modificaVerificaAggiunta
               : (item?.materia || "").toString()
 
     return (
@@ -500,7 +519,7 @@ export const AgendaEditSheet: React.FC<{
                                 ]}
                             >
                                 {target?.type === "add"
-                                    ? "NUOVA ATTIVITÀ"
+                                    ? testi.agendaEditSheet.nuovaAttivita
                                     : noun.toUpperCase()}
                             </Text>
                             <Text
@@ -515,7 +534,7 @@ export const AgendaEditSheet: React.FC<{
                         </View>
                         <PressableScale
                             onPress={onClose}
-                            accessibilityLabel="Chiudi"
+                            accessibilityLabel={testi.comuni.chiudi}
                             style={styles.close}
                         >
                             <AppIcon
@@ -536,8 +555,11 @@ export const AgendaEditSheet: React.FC<{
                                 {renderForm()}
                                 {button(
                                     target?.type === "add"
-                                        ? "Aggiungi " + noun
-                                        : "Salva modifiche",
+                                        ? riempi(
+                                              testi.agendaEditSheet.aggiungi,
+                                              { noun },
+                                          )
+                                        : testi.agendaEditSheet.salvaModifiche,
                                     "check",
                                     () =>
                                         run(() =>
@@ -554,7 +576,7 @@ export const AgendaEditSheet: React.FC<{
                                 {isAdded &&
                                     meta?.edit &&
                                     button(
-                                        "Elimina",
+                                        testi.comuni.elimina,
                                         "trash",
                                         () =>
                                             run(() =>
@@ -575,8 +597,7 @@ export const AgendaEditSheet: React.FC<{
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Le modifiche restano solo su questo telefono: il
-                            registro non cambia.
+                            {testi.agendaEditSheet.leModificheRestanoSoloSu}
                         </Text>
                     </ScrollView>
                 </View>

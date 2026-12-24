@@ -1,5 +1,6 @@
 // Dialog shown when an error report was saved: explains what the log
 // contains and lets the user send it, keep it for later, or always send.
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import { Modal, ScrollView, StyleSheet, Text, View } from "react-native"
 import { getColors, type ThemeMode } from "../constants/colors"
@@ -78,9 +79,12 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                 (m) => m.id === report.id,
             )
             if (still) {
-                toast.info("La segnalazione partirà appena possibile")
+                toast.info(
+                    testi.errorReportDialog
+                        .laSegnalazionePartiraAppenaPossibile,
+                )
             } else {
-                toast.success("Segnalazione inviata, grazie!")
+                toast.success(testi.errorReportDialog.segnalazioneInviataGrazie)
             }
         } finally {
             setBusy(false)
@@ -136,16 +140,19 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                 ]}
                             >
                                 {crashed
-                                    ? "L'app si è chiusa per un errore"
-                                    : "Qualcosa è andato storto"}
+                                    ? testi.errorReportDialog.lAppSiEChiusa
+                                    : testi.errorReportDialog
+                                          .qualcosaEAndatoStorto}
                             </Text>
                         </View>
 
                         <Text
                             style={[styles.body, { color: colors.textPrimary }]}
                         >
-                            Vuoi inviare una segnalazione allo sviluppatore?
-                            Serve a capire cosa è successo e a correggerlo.
+                            {
+                                testi.errorReportDialog
+                                    .vuoiInviareUnaSegnalazioneAllo
+                            }
                         </Text>
 
                         <PressableScale
@@ -163,7 +170,7 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                             <Text
                                 style={[styles.link, { color: colors.accent }]}
                             >
-                                Cosa contiene
+                                {testi.errorReportDialog.cosaContiene}
                             </Text>
                         </PressableScale>
                         {showContents && (
@@ -203,8 +210,9 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                         ]}
                                     >
                                         {raw === null
-                                            ? "Mostra tutto"
-                                            : "Nascondi"}
+                                            ? testi.errorReportDialog
+                                                  .mostraTutto
+                                            : testi.errorReportDialog.nascondi}
                                     </Text>
                                 </PressableScale>
                                 {raw !== null && (
@@ -267,7 +275,10 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                     { color: colors.textPrimary },
                                 ]}
                             >
-                                Invia sempre in automatico, senza chiedere
+                                {
+                                    testi.errorReportDialog
+                                        .inviaSempreInAutomaticoSenza
+                                }
                             </Text>
                         </PressableScale>
 
@@ -277,8 +288,7 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Se non la invii resta solo su questo dispositivo per
-                            7 giorni, poi si elimina.
+                            {testi.errorReportDialog.seNonLaInviiResta}
                         </Text>
                     </ScrollView>
 
@@ -298,7 +308,7 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                                     { color: colors.textPrimary },
                                 ]}
                             >
-                                Non ora
+                                {testi.comuni.nonOra}
                             </Text>
                         </PressableScale>
                         <PressableScale
@@ -311,7 +321,9 @@ export const ErrorReportDialog: React.FC<{ theme: ThemeMode }> = ({
                             accessibilityRole="button"
                         >
                             <Text style={[styles.btnText, { color: "#FFF" }]}>
-                                {busy ? "Invio…" : "Invia"}
+                                {busy
+                                    ? testi.comuni.invioInCorso
+                                    : testi.comuni.invia}
                             </Text>
                         </PressableScale>
                     </View>

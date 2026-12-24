@@ -1,5 +1,6 @@
 // Barra mostrata mentre si guarda un anno scolastico passato.
 // Un tocco torna all'anno corrente.
+import { riempi, testi } from "../testi"
 import React from "react"
 import { Pressable, StyleSheet, Text } from "react-native"
 import { getColors, type ThemeMode } from "../constants/colors"
@@ -16,11 +17,10 @@ export const SchoolYearBanner: React.FC<{
         <Pressable
             onPress={() => SchoolYear.select(null)}
             accessibilityRole="button"
-            accessibilityLabel={
-                "Stai guardando l'anno " +
-                year +
-                ". Tocca per tornare all'anno corrente"
-            }
+            accessibilityLabel={riempi(
+                testi.schoolYearBanner.staiGuardandoLAnnoTocca,
+                { year },
+            )}
             style={[
                 styles.bar,
                 {
@@ -31,7 +31,9 @@ export const SchoolYearBanner: React.FC<{
         >
             <AppIcon name="history" size={13} color={colors.accent} />
             <Text style={[styles.text, { color: colors.textPrimary }]}>
-                Anno {year} · tocca per tornare all'anno corrente
+                {riempi(testi.schoolYearBanner.annoToccaPerTornareAll, {
+                    year,
+                })}
             </Text>
         </Pressable>
     )

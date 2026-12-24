@@ -4,6 +4,7 @@
 // first loads the /exec page, reads the token that goog.script.init receives
 // (it is empty for anonymous visitors, and the web-app is public), then calls
 // the /callback endpoint like google.script.run does. No cookies are needed.
+import { testi } from "../testi"
 import { Platform } from "react-native"
 import { webApiBase } from "./webProxy"
 
@@ -97,8 +98,12 @@ async function fetchWithTimeout(
         })
     } catch (error: any) {
         if (error?.name === "AbortError")
-            throw new Error("Il tabellone non risponde, riprova più tardi.")
-        throw new Error("Connessione al tabellone non riuscita.")
+            throw new Error(
+                testi.tabelloneService.ilTabelloneNonRispondeRiprova,
+            )
+        throw new Error(
+            testi.tabelloneService.connessioneAlTabelloneNonRiuscita,
+        )
     } finally {
         if (timer) clearTimeout(timer)
     }
@@ -143,12 +148,12 @@ async function fetchSessionToken(): Promise<string> {
         },
     })
     if (!response.ok)
-        throw new Error(
-            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
-        )
+        throw new Error(testi.tabelloneService.ilTabelloneDellaScuolaNon)
     const html = await response.text()
     if (html.indexOf("goog.script.init(") < 0)
-        throw new Error("Pagina del tabellone non riconosciuta.")
+        throw new Error(
+            testi.tabelloneService.paginaDelTabelloneNonRiconosciuta,
+        )
     return extractSessionToken(html)
 }
 
@@ -160,7 +165,8 @@ function parseCallbackResponse(rawText: string): any {
         .map((l) => l.trim())
         .filter(Boolean)
     const execLine = lines.find((line) => line.indexOf("op.exec") >= 0)
-    if (!execLine) throw new Error("Risposta del tabellone non valida.")
+    if (!execLine)
+        throw new Error(testi.tabelloneService.rispostaDelTabelloneNonValida)
 
     const parsed = JSON.parse(execLine)
     const execEntry = Array.isArray(parsed)
@@ -170,10 +176,10 @@ function parseCallbackResponse(rawText: string): any {
         : null
     const payload = execEntry ? execEntry[1] : null
     if (!Array.isArray(payload))
-        throw new Error("Risposta del tabellone non valida.")
+        throw new Error(testi.tabelloneService.rispostaDelTabelloneNonValida)
     // payload[0] is the status: 0 = ok, anything else is a script error.
     if (payload[0] !== 0)
-        throw new Error("Il tabellone ha restituito un errore.")
+        throw new Error(testi.tabelloneService.ilTabelloneHaRestituitoUn)
 
     let data: any = payload[1]
     // The script returns JSON.stringify(...) which google.script.run wraps
@@ -181,7 +187,7 @@ function parseCallbackResponse(rawText: string): any {
     for (let i = 0; i < 3 && typeof data === "string"; i++)
         data = JSON.parse(data)
     if (!data || typeof data !== "object")
-        throw new Error("Dati del tabellone non validi.")
+        throw new Error(testi.tabelloneService.datiDelTabelloneNonValidi)
     return data
 }
 
@@ -205,9 +211,7 @@ async function callGetInformazioni(token: string): Promise<any> {
         body: REQUEST_BODY,
     })
     if (!response.ok)
-        throw new Error(
-            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
-        )
+        throw new Error(testi.tabelloneService.ilTabelloneDellaScuolaNon)
     return parseCallbackResponse(await response.text())
 }
 
@@ -237,9 +241,7 @@ async function loadRawDataWeb(): Promise<any> {
         cache: "no-store",
     } as RequestInit)
     if (!response.ok)
-        throw new Error(
-            "Il tabellone della scuola non è disponibile. Riprova più tardi.",
-        )
+        throw new Error(testi.tabelloneService.ilTabelloneDellaScuolaNon)
     const data = parseCallbackResponse(await response.text())
     webMemo = { data, at: Date.now() }
     return data

@@ -138,8 +138,14 @@ object PushDispatcher {
         }
         val rc = ctxRef?.get()
         if (rc != null && rc.hasActiveReactInstance()) emit(rc, "AxiosPushNotification", n)
-        val shown = !foreground && show(ctx, n)
-        PushLog.add(ctx, n, if (shown) "mostrata" else if (foreground) "app aperta" else "senza testo")
+        val d = PushRules.decide(PushPrefs.get(ctx).getString("rules", null), n)
+        val shown = !foreground && d.show && show(ctx, n, d.title, d.body)
+        PushLog.add(ctx, n, when {
+            !d.show -> "disattivata"
+            shown -> "mostrata"
+            foreground -> "app aperta"
+            else -> "senza testo"
+        }, d)
     }
 
     /** Destinatario salvato da JS dopo il login (setRecipient). */
@@ -161,9 +167,7 @@ object PushDispatcher {
         return null
     }
 
-    private fun show(ctx: Context, n: JSONObject): Boolean {
-        val title = n.optString("title")
-        val body = n.optString("body")
+    private fun show(ctx: Context, n: JSONObject, title: String, body: String): Boolean {
         // Il push e' solo un trigger: senza testo non c'e' nulla da mostrare.
         if (title.isEmpty() && body.isEmpty()) return false
         val cfg = PushConfig.load(ctx)
@@ -279,7 +283,7 @@ object PushLog {
     private const val KEY = "recent_log"
     private val MAX = if (BuildConfig.VERBOSE_LOG) 200 else 30
 
-    fun add(ctx: Context, n: JSONObject, outcome: String) {
+    fun add(ctx: Context, n: JSONObject, outcome: String, d: PushRules.Decision? = null) {
         try {
             val data = n.optJSONObject("data")
             val keys = data?.keys()?.asSequence()?.filterNot { it.startsWith("google.") }?.sorted()?.toList()
@@ -288,6 +292,8 @@ object PushLog {
                 .put("kind", "notifica")
                 .put("source", n.optString("source"))
                 .put("outcome", outcome)
+                .put("tipo", d?.type ?: "")
+                .put("titoloMostrato", d?.title ?: "")
                 .put("title", n.optString("title"))
                 .put("body", if (BuildConfig.VERBOSE_LOG) n.optString("body") else n.optString("body").take(200))
                 .put("topic", n.has("topic"))

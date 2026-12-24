@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import { AppIcon } from "./AppIcon"
 import { LinkifiedText } from "./LinkifiedText"
 import React from "react"
@@ -29,6 +30,8 @@ interface UniversalCardProps extends UniversalCardData {
     indicator?: { text: string; color: string }
     unread?: boolean
     sideNote?: string
+    /** Voto, grande a destra. */
+    grade?: { text: string; color: string }
     isCompleted?: boolean
     muted?: boolean
     onToggleComplete?: () => void
@@ -37,7 +40,7 @@ interface UniversalCardProps extends UniversalCardData {
     theme?: ThemeMode
 }
 
-export const UniversalCard: React.FC<UniversalCardProps> = ({
+const Card: React.FC<UniversalCardProps> = ({
     subject,
     date,
     title,
@@ -51,6 +54,7 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
     indicator,
     unread,
     sideNote,
+    grade,
     isCompleted = false,
     muted = false,
     onToggleComplete,
@@ -58,6 +62,7 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
     style,
     theme = "dark",
 }) => {
+    "use memo"
     const accentColor = getSubjectColor(type || subject)
     const colors = getColors(theme)
 
@@ -112,7 +117,9 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                             { color: isUnread ? colors.warning : accentColor },
                         ]}
                     >
-                        {subject ? subject.toUpperCase() : "GENERALE"}
+                        {subject
+                            ? subject.toUpperCase()
+                            : testi.comuni.generale}
                     </Text>
                     <Text
                         style={[
@@ -128,28 +135,45 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
                     </Text>
                 </View>
 
-                {title ? (
-                    <Text
-                        style={[
-                            styles.titleText,
-                            { color: colors.textPrimary },
-                            isUnread && styles.unreadTitle,
-                        ]}
-                    >
-                        {title}
-                    </Text>
-                ) : null}
+                <View style={styles.body}>
+                    <View style={styles.bodyText}>
+                        {title ? (
+                            <Text
+                                style={[
+                                    styles.titleText,
+                                    { color: colors.textPrimary },
+                                    isUnread && styles.unreadTitle,
+                                ]}
+                            >
+                                {title}
+                            </Text>
+                        ) : null}
 
-                <LinkifiedText
-                    text={content}
-                    selectable={false}
-                    linkColor={colors.accent}
-                    style={[
-                        styles.contentText,
-                        { color: colors.textPrimary },
-                        isCompleted && styles.completedText,
-                    ]}
-                />
+                        <LinkifiedText
+                            text={content}
+                            selectable={false}
+                            linkColor={colors.accent}
+                            style={[
+                                styles.contentText,
+                                { color: colors.textPrimary },
+                                isCompleted && styles.completedText,
+                            ]}
+                        />
+                    </View>
+                    {grade?.text ? (
+                        <Text
+                            numberOfLines={1}
+                            style={[
+                                styles.grade,
+                                { color: grade.color },
+                                // Giudizi a parole ("Buono"): piu' piccoli.
+                                grade.text.length > 4 && styles.gradeLong,
+                            ]}
+                        >
+                            {grade.text}
+                        </Text>
+                    ) : null}
+                </View>
 
                 <View style={styles.cardFooter}>
                     {badgeText ? (
@@ -259,6 +283,9 @@ export const UniversalCard: React.FC<UniversalCardProps> = ({
     )
 }
 
+/** Si ridisegna solo se cambia qualcosa di quello che mostra. */
+export const UniversalCard = React.memo(Card)
+
 const styles = StyleSheet.create({
     cardContainer: {
         borderRadius: 12,
@@ -288,6 +315,15 @@ const styles = StyleSheet.create({
         fontWeight: "bold",
         marginBottom: 4,
     },
+    body: { flexDirection: "row", alignItems: "center" },
+    bodyText: { flex: 1 },
+    grade: {
+        fontSize: 30,
+        fontWeight: "900",
+        marginLeft: 12,
+        maxWidth: "45%",
+    },
+    gradeLong: { fontSize: 17 },
     unreadTitle: { fontWeight: "900" },
     contentText: {
         fontSize: 14,

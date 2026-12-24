@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useState } from "react"
 import {
     Pressable,
@@ -56,7 +57,9 @@ export const AuthField: React.FC<AuthFieldProps> = ({
                         onPress={() => setVisible((v) => !v)}
                         accessibilityRole="button"
                         accessibilityLabel={
-                            visible ? "Nascondi password" : "Mostra password"
+                            visible
+                                ? testi.authField.nascondiPassword
+                                : testi.comuni.mostraPassword
                         }
                         hitSlop={6}
                         style={styles.eye}

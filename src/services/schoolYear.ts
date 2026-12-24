@@ -14,8 +14,8 @@ import {
 
 export const SCHOOL_YEAR_SWITCH_ENABLED = VERBOSE
 
-// L'ambiente potrebbe restare salvato lato Axios: una volta cambiato, a ogni
-// nuova sessione web si reimposta esplicitamente l'anno voluto.
+// L'ambiente potrebbe restare salvato lato Axios: una volta cambiato, alla
+// sessione web dopo si reimposta esplicitamente l'anno voluto.
 const TOUCHED_KEY = "axios_school_year_touched"
 
 type Listener = (year: string | null) => void
@@ -67,6 +67,12 @@ export const SchoolYear = {
     webEnvironment(): string | null {
         if (selected) return selected
         return touched ? this.current() : null
+    },
+
+    /** Portale di nuovo sull'anno corrente: non serve piu' reimpostarlo. */
+    backToCurrent() {
+        touched = false
+        AsyncStorage.removeItem(TOUCHED_KEY).catch(() => {})
     },
 
     select(year: string | null) {

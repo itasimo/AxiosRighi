@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useEffect, useRef, useState } from "react"
 import {
     View,
@@ -11,12 +12,14 @@ import { RefreshControl } from "../components/RefreshControl"
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg"
 import { ApiService } from "../services/apiService"
 import { ListState, type LoadStatus } from "../components/ListState"
+import { Gradual } from "../components/Gradual"
 import { UniversalCard } from "../components/UniversalCard"
 import { GradeSimulator } from "../components/GradeSimulator"
 import { getColors } from "../constants/colors"
 import {
     formatAverage,
     generalAverage,
+    gradeColor,
     gradePeriods,
     gradeScore,
     gradesOfPeriod,
@@ -29,6 +32,7 @@ import {
 export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
+    "use memo"
     const { width: windowWidth } = useWindowDimensions()
     const [anno, setVoti] = useState<any[]>(() => ApiService.peek("voti") ?? [])
     // Periodo scelto: undefined = quello in corso, null = tutto l'anno.
@@ -235,10 +239,10 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         monthLabels.push({ x, label: MONTHS[m] })
     })
     const LEGEND_ITEMS: { color: string; label: string }[] = [
-        { color: "#EF4444", label: "Insufficienza" },
-        { color: "#10B981", label: "Sufficienza" },
-        { color: "#3B82F6", label: "Non incluso in media" },
-        { color: colors.tint, label: "Media" },
+        { color: "#EF4444", label: testi.voti.insufficienza },
+        { color: "#10B981", label: testi.voti.sufficienza },
+        { color: "#3B82F6", label: testi.comuni.nonConta },
+        { color: colors.tint, label: testi.voti.media },
     ]
     return (
         <ScrollView
@@ -253,7 +257,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Registro Voti
+                    {testi.comuni.voti}
                 </Text>
             </View>
 
@@ -263,42 +267,42 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     showsHorizontalScrollIndicator={false}
                     style={styles.pillScroll}
                 >
-                    {[...periods, { key: null, nome: "Tutto l'anno" }].map(
-                        (p) => {
-                            const isSelected = p.key === periodo
-                            return (
-                                <TouchableOpacity
-                                    key={p.key ?? "anno"}
+                    {[
+                        ...periods,
+                        { key: null, nome: testi.voti.tuttoLAnno },
+                    ].map((p) => {
+                        const isSelected = p.key === periodo
+                        return (
+                            <TouchableOpacity
+                                key={p.key ?? "anno"}
+                                style={[
+                                    styles.pill,
+                                    {
+                                        backgroundColor: isSelected
+                                            ? colors.accent
+                                            : colors.card,
+                                        borderColor: isSelected
+                                            ? colors.accent
+                                            : colors.border,
+                                    },
+                                ]}
+                                onPress={() => {
+                                    setScelta(p.key)
+                                    setSelectedPoint(null)
+                                }}
+                            >
+                                <Text
                                     style={[
-                                        styles.pill,
-                                        {
-                                            backgroundColor: isSelected
-                                                ? colors.accent
-                                                : colors.card,
-                                            borderColor: isSelected
-                                                ? colors.accent
-                                                : colors.border,
-                                        },
+                                        styles.pillText,
+                                        { color: colors.textSecondary },
+                                        isSelected && styles.pillTextSelected,
                                     ]}
-                                    onPress={() => {
-                                        setScelta(p.key)
-                                        setSelectedPoint(null)
-                                    }}
                                 >
-                                    <Text
-                                        style={[
-                                            styles.pillText,
-                                            { color: colors.textSecondary },
-                                            isSelected &&
-                                                styles.pillTextSelected,
-                                        ]}
-                                    >
-                                        {p.nome}
-                                    </Text>
-                                </TouchableOpacity>
-                            )
-                        },
-                    )}
+                                    {p.nome}
+                                </Text>
+                            </TouchableOpacity>
+                        )
+                    })}
                 </ScrollView>
             )}
 
@@ -360,8 +364,14 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         ]}
                     >
                         {selectedSubject === "Tutti"
-                            ? "MEDIA GENERALE"
-                            : `MEDIA ${conPesi ? "PESATA" : "ARITMETICA"} (${selectedSubject.toUpperCase()})`}
+                            ? testi.voti.mediaGenerale
+                            : riempi(testi.voti.media2, {
+                                  valore: conPesi
+                                      ? testi.voti.pesata
+                                      : testi.voti.aritmetica,
+                                  selectedSubject:
+                                      selectedSubject.toUpperCase(),
+                              })}
                     </Text>
                     <Text
                         style={[
@@ -382,10 +392,12 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         ]}
                     >
                         {selectedSubject === "Tutti"
-                            ? "Media delle medie di ogni materia"
+                            ? testi.voti.mediaDiTutteLeMaterie
                             : subjectStats.count === 1
-                              ? "1 voto in media"
-                              : subjectStats.count + " voti in media"}
+                              ? testi.voti.n1VotoInMedia
+                              : riempi(testi.voti.votiInMedia, {
+                                    count: subjectStats.count,
+                                })}
                     </Text>
                     {!conPesi && (
                         <Text
@@ -397,8 +409,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 },
                             ]}
                         >
-                            Il portale non indica i pesi: la media comprende
-                            anche i voti che allora non contavano
+                            {testi.voti.ilPortaleNonIndicaI}
                         </Text>
                     )}
                 </View>
@@ -411,7 +422,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     }
                     subjectLabel={
                         selectedSubject === "Tutti"
-                            ? "Media generale · voti in una materia qualsiasi"
+                            ? testi.voti.mediaGeneraleVotiInUna
                             : selectedSubject
                     }
                     theme={theme}
@@ -431,7 +442,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 <Text
                     style={[styles.chartTitle, { color: colors.textPrimary }]}
                 >
-                    Andamento Voti ({selectedSubject})
+                    {riempi(testi.voti.andamentoVoti, { selectedSubject })}
                 </Text>
                 <View style={styles.legendRow}>
                     {LEGEND_ITEMS.map((item) => (
@@ -604,7 +615,7 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     <Text
                         style={[styles.noData, { color: colors.textSecondary }]}
                     >
-                        Nessun voto disponibile per il grafico.
+                        {testi.voti.nessunVotoDisponibilePerIl}
                     </Text>
                 )}
             </View>
@@ -612,45 +623,52 @@ export const VotiScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             {anno.length === 0 && (
                 <ListState
                     status={status}
-                    empty="Nessun voto registrato."
+                    empty={testi.comuni.nessunVotoRegistrato}
                     onRetry={loadData}
                     theme={theme}
                 />
             )}
             {/* Voti List */}
-            {displayedVoti.map((v, idx) => {
-                const isEligible = isGradeEligibleForMedia(v)
-                const parsed = gradeScore(v)
-                const badgeText = isEligible
-                    ? hasWeight(v)
-                        ? `Peso: ${gradeWeight(v)}%`
-                        : "Incluso in media"
-                    : "Non incluso in media"
-                const badgeColor = isEligible
-                    ? parsed.score < 6
-                        ? "#EF4444"
-                        : "#10B981"
-                    : "#3B82F6"
+            <Gradual>
+                {displayedVoti.map((v, idx) => {
+                    const isEligible = isGradeEligibleForMedia(v)
+                    const badgeText = isEligible
+                        ? hasWeight(v)
+                            ? riempi(testi.voti.peso, {
+                                  gradeWeight: gradeWeight(v),
+                              })
+                            : testi.comuni.conta
+                        : testi.comuni.nonConta
+                    const badgeColor = gradeColor(v)
 
-                const vistoDa =
-                    v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
+                    const vistoDa =
+                        v?.info?.vistoDa || v?.vistoDa || v?.lettoDa || null
 
-                return (
-                    <UniversalCard
-                        key={idx}
-                        subject={v.materia}
-                        date={v.data}
-                        title={(v.tipo || "Voto") + ": " + (v.voto ?? "")}
-                        content={
-                            v.commento || v.argomento || v.descrizione || ""
-                        }
-                        badgeText={badgeText}
-                        badgeColor={badgeColor}
-                        sideNote={vistoDa ? "Letto da " + vistoDa : undefined}
-                        theme={theme}
-                    />
-                )
-            })}
+                    return (
+                        <UniversalCard
+                            key={idx}
+                            subject={v.materia}
+                            date={v.data}
+                            title={v.tipo || testi.comuni.voto}
+                            grade={{
+                                text: String(v.voto ?? ""),
+                                color: badgeColor,
+                            }}
+                            content={
+                                v.commento || v.argomento || v.descrizione || ""
+                            }
+                            badgeText={badgeText}
+                            badgeColor={badgeColor}
+                            sideNote={
+                                vistoDa
+                                    ? riempi(testi.voti.lettoDa, { vistoDa })
+                                    : undefined
+                            }
+                            theme={theme}
+                        />
+                    )
+                })}
+            </Gradual>
         </ScrollView>
     )
 }

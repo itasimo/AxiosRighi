@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { AgendaEdits, effectiveAgenda } from "../services/agendaEdits"
 import { ALL_SECTIONS } from "../constants/sections"
 import { ApiService } from "../services/apiService"
@@ -110,9 +111,9 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
         case "Annotazioni":
             return ApiService.getAnnotazioni()
         case "Argomenti":
-            return ApiService.getInstance().get("argomenti")
+            return ApiService.getRaw("argomenti")
         case "Curriculum":
-            return ApiService.getInstance().get("curriculum")
+            return ApiService.getRaw("curriculum")
         case "Pagella":
             // Solo le pagelle pubblicate dalla scuola.
             return (await ApiService.getPagelle())
@@ -125,7 +126,7 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
                     })),
                 )
         case "Studente":
-            return ApiService.getInstance().get("studente")
+            return ApiService.getRaw("studente")
         case "Orario":
             return ApiService.getOrario()
         case "Permessi":
@@ -141,7 +142,7 @@ export async function loadSectionItems(sectionKey: string): Promise<unknown> {
         case "Home":
             return ApiService.getTimelineForDates([new Date()])
         default:
-            return ApiService.getInstance().get(sectionKey.toLowerCase())
+            return ApiService.getRaw(sectionKey.toLowerCase())
     }
 }
 
@@ -247,7 +248,7 @@ function mapSectionCard(
             const verifica = fieldText(record, "verifica")
             return {
                 ...common,
-                title: verifica ? "VERIFICA: " + verifica : undefined,
+                title: verifica ? verifica : undefined,
                 content:
                     fieldText(
                         record,
@@ -258,7 +259,7 @@ function mapSectionCard(
                     ) || common.content,
                 ...(verifica
                     ? {
-                          badgeText: "VERIFICA",
+                          badgeText: testi.comuni.verifica3,
                           badgeColor: "#EF4444",
                           badgeTextColor: "#FFFFFF",
                       }
@@ -278,7 +279,7 @@ function mapSectionCard(
             return {
                 ...common,
                 title: voto
-                    ? fieldText(record, "tipo") || "Voto"
+                    ? fieldText(record, "tipo") || testi.comuni.voto
                     : fieldText(record, "titolo", "title"),
                 content:
                     fieldText(record, "commento", "argomento", "descrizione") ||
@@ -298,7 +299,7 @@ function mapSectionCard(
                 ...common,
                 subject:
                     fieldText(record, "mittente", "destinatario", "tipo") ||
-                    "Comunicazione",
+                    testi.widgetData.comunicazione,
                 title:
                     fieldText(record, "oggetto", "titolo", "title") ||
                     common.subject,

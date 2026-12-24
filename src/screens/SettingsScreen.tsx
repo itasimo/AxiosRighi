@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { AppIcon } from "../components/AppIcon"
 import { ActionButton, PressableScale, toast } from "../components/ui"
 import { WebInstallIconPicker } from "../components/WebInstallIconPicker"
@@ -16,6 +17,7 @@ import {
     Platform,
     ActivityIndicator,
     PermissionsAndroid,
+    BackHandler,
 } from "react-native"
 import * as Calendar from "expo-calendar/legacy"
 import {
@@ -25,6 +27,8 @@ import {
     compitoKey,
 } from "../services/storage"
 import { PushService } from "../push/pushService"
+import { PushSettings } from "../components/PushSettings"
+import { SubjectColors } from "../components/SubjectColors"
 import { Feedback } from "../services/feedback"
 import { FeedbackBox } from "../components/FeedbackPrompt"
 import { friendlyError } from "../utils/errors"
@@ -75,6 +79,26 @@ interface SettingsScreenProps {
     onUpdateSettings: () => void
 }
 
+type Page =
+    | "aspetto"
+    | "materie"
+    | "home"
+    | "sezioni"
+    | "icona"
+    | "widget"
+    | "notifiche"
+    | "calendario"
+    | "problemi"
+    | "aggiornamenti"
+    | "account"
+
+interface MenuItem {
+    page: Page
+    icon: string
+    label: string
+    desc: string
+}
+
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     theme,
     onToggleTheme,
@@ -85,6 +109,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const [, setSyncConfig] = useState<CalendarSyncConfig | null>(null)
     const [userSettings, setUserSettings] = useState<UserSettings | null>(null)
     // Widget being added (shows a spinner on its button).
+    const [page, setPage] = useState<Page | null>(null)
+    // Indietro di Android: dalla sottopagina all'elenco.
+    useEffect(() => {
+        if (!page || Platform.OS === "web") return
+        const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+            setPage(null)
+            return true
+        })
+        return () => sub.remove()
+    }, [page])
     const [addingWidget, setAddingWidget] = useState<string | null>(null)
     const colors = getColors(theme)
     const isDark = theme === "dark"
@@ -121,11 +155,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 await syncAndroidWidgetContents()
                 const label =
                     pinnedWidget.kind === "qr"
-                        ? "QR"
+                        ? testi.settings.qr
                         : pinnedWidget.title ||
                           pinnedWidget.sectionKey ||
                           "contenuto"
-                toast.success(`Widget ${label} aggiunto alla schermata Home`)
+                toast.success(
+                    riempi(testi.settings.widgetAggiuntoAllaSchermataHome, {
+                        label,
+                    }),
+                )
                 return
             }
         } catch (error) {
@@ -159,15 +197,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         try {
             const requested = await WidgetSyncService.requestPin(kind, preset)
             if (requested) {
-                toast.info("Conferma la posizione del widget sulla Home")
+                toast.info(testi.settings.confermaLaPosizioneDelWidget)
             } else {
                 showDialog(
-                    "Consenti l'aggiunta alla schermata Home",
-                    "Il telefono non ha aggiunto il widget. Nelle impostazioni dell'app cerca il permesso «Scorciatoie schermata Home», attivalo e riprova.\n\nOppure tieni premuto su uno spazio vuoto della Home e scegli Widget.",
+                    testi.settings.consentiLAggiuntaAllaSchermata,
+                    testi.settings.ilTelefonoNonHaAggiunto,
                     [
-                        { text: "Non ora", style: "cancel" },
+                        { text: testi.comuni.nonOra, style: "cancel" },
                         {
-                            text: "Apri impostazioni",
+                            text: testi.settings.apriImpostazioni,
                             onPress: () => {
                                 void Linking.openSettings().catch((error) => {
                                     console.warn(
@@ -175,8 +213,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         error,
                                     )
                                     showDialog(
-                                        "Impostazioni non disponibili",
-                                        "Apri le impostazioni Android, cerca Axios Righi e abilita l'aggiunta di scorciatoie alla schermata Home.",
+                                        testi.settings
+                                            .impostazioniNonDisponibili,
+                                        testi.settings
+                                            .apriLeImpostazioniAndroidCerca,
                                     )
                                 })
                             },
@@ -186,7 +226,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }
         } catch (error: any) {
             console.warn("widget:", error)
-            toast.error("Widget non aggiunto. Riprova.")
+            toast.error(testi.settings.widgetNonAggiuntoRiprova)
         } finally {
             setAddingWidget(null)
         }
@@ -203,7 +243,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const iconChoices: { key: string | null; label: string; image: any }[] = [
         {
             key: null,
-            label: "Originale",
+            label: testi.comuni.originale,
             image: require("../../assets/icon.png"),
         },
         ...APP_ICONS,
@@ -247,15 +287,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     // Chi non ricorda la password resterebbe fuori: prima la puo' vedere.
     const confirmLogout = () =>
         showDialog(
-            "Uscire dall'account?",
-            "Per rientrare servono codice utente e password. Se non li ricordi, guardali prima di uscire.",
+            testi.settings.uscireDallAccount,
+            testi.settings.perRientrareServonoCodiceUtente,
             [
-                { text: "Annulla", style: "cancel" },
+                { text: testi.comuni.annulla, style: "cancel" },
                 ...(canConfirmDeviceOwner
-                    ? [{ text: "Mostra password", onPress: showPassword }]
+                    ? [
+                          {
+                              text: testi.comuni.mostraPassword,
+                              onPress: showPassword,
+                          },
+                      ]
                     : []),
                 {
-                    text: "Esci",
+                    text: testi.settings.esci,
                     style: "destructive" as const,
                     onPress: async () => {
                         setLeaving(true)
@@ -268,41 +313,46 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const showPassword = async () => {
         try {
             const confirmed = await confirmDeviceOwner(
-                "Mostra la password",
-                "Conferma che sei tu per vedere la password di Axios.",
+                testi.settings.mostraLaPassword,
+                testi.settings.confermaCheSeiTuPer,
             )
             if (!confirmed) return
         } catch {
             showDialog(
-                "Conferma non disponibile",
-                "Non è stato possibile aprire lo sblocco del telefono. Imposta un PIN o un'impronta e riprova.",
+                testi.settings.confermaNonDisponibile,
+                testi.settings.nonEStatoPossibileAprire,
             )
             return
         }
         const { username, password } = await SecureAuthService.getCredentials()
         if (!password) {
             showDialog(
-                "Password",
-                "Nessuna password salvata su questo telefono.",
+                testi.comuni.password,
+                testi.settings.nessunaPasswordSalvataSuQuesto,
             )
             return
         }
         showDialog(
-            "Le tue credenziali Axios",
+            testi.settings.leTueCredenzialiAxios,
             undefined,
-            [{ text: "Chiudi", style: "cancel" }],
+            [{ text: testi.comuni.chiudi, style: "cancel" }],
             [
-                { label: "Codice utente", value: username },
-                { label: "Password", value: password },
+                { label: testi.comuni.codiceUtente, value: username },
+                { label: testi.comuni.password, value: password },
             ],
         )
     }
 
     const [askFeedback, setAskFeedback] = useState(true)
-    // Notifiche: null = non disponibili qui (web, Android vecchi).
+    // Notifiche: null = non disponibili qui (web).
     const [pushAllowed, setPushAllowed] = useState<boolean | null>(null)
     useEffect(() => {
-        if (!PushService.isAvailable() || Number(Platform.Version) < 33) return
+        if (!PushService.isAvailable()) return
+        // Prima di Android 13 il permesso non esiste: sono sempre attive.
+        if (Number(Platform.Version) < 33) {
+            setPushAllowed(true)
+            return
+        }
         const read = () =>
             PermissionsAndroid.check(
                 PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
@@ -332,8 +382,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             const left = await ErrorReporter.list()
             setLogReports(left)
             if (left.length === 0)
-                toast.success("Segnalazioni inviate, grazie!")
-            else toast.info("Non inviate: riprovo da solo più tardi")
+                toast.success(testi.settings.segnalazioniInviateGrazie)
+            else toast.info(testi.settings.nonInviateRiprovoDaSolo)
         } finally {
             setSendingLogs(false)
         }
@@ -348,10 +398,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             if (message) toast.success(message)
         } catch (error: any) {
             toast.error(
-                friendlyError(
-                    error,
-                    "Non riesco a controllare gli aggiornamenti. Riprova.",
-                ),
+                friendlyError(error, testi.settings.nonRiescoAControllareGli),
             )
         } finally {
             setCheckingUpdates(false)
@@ -373,7 +420,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             setAppIconDraft(CUSTOM_ICON_KEY)
         } catch (error: any) {
             console.warn("immagine:", error)
-            toast.error("Non riesco a usare questa immagine.")
+            toast.error(testi.settings.nonRiescoAUsareQuesta)
         }
     }
 
@@ -391,7 +438,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     appIconDraft === CUSTOM_ICON_KEY ? customIconUri : null,
             })
             if (!AppShortcutService.isAvailable()) {
-                toast.success("Nome salvato")
+                toast.success(testi.settings.nomeSalvato)
                 return
             }
             const ok = await AppShortcutService.pin(
@@ -399,15 +446,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 cleanName,
                 customIconUri,
             )
-            if (!ok)
-                throw new Error(
-                    "Il telefono non ha aggiunto l'icona alla Home.",
-                )
-            toast.success("Salvato: conferma la scorciatoia sulla Home")
+            if (!ok) throw new Error(testi.settings.ilTelefonoNonHaAggiunto2)
+            toast.success(testi.settings.salvatoConfermaLaScorciatoiaSulla)
         } catch (error: any) {
             console.warn("scorciatoia:", error)
             toast.error(
-                friendlyError(error, "Icona non aggiunta alla Home. Riprova."),
+                friendlyError(error, testi.settings.iconaNonAggiuntaAllaHome),
             )
         } finally {
             setSavingIdentity(false)
@@ -471,18 +515,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
     const handleReset = () => {
         showDialog(
-            "Ripristina impostazioni",
-            "Tutte le personalizzazioni (home, sezioni, colori, navigazione) torneranno ai valori predefiniti.",
+            testi.settings.ripristinaImpostazioni,
+            testi.settings.tutteLePersonalizzazioniHomeSezioni,
             [
-                { text: "Annulla", style: "cancel" },
+                { text: testi.comuni.annulla, style: "cancel" },
                 {
-                    text: "Ripristina",
+                    text: testi.settings.ripristina,
                     style: "destructive",
                     onPress: async () => {
                         const clean = await StorageService.resetUserSettings()
                         setUserSettings(clean)
                         onUpdateSettings()
-                        toast.success("Impostazioni ripristinate")
+                        toast.success(testi.settings.impostazioniRipristinate)
                     },
                 },
             ],
@@ -491,11 +535,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
     const confirmSyncCalendar = () =>
         showDialog(
-            "Aggiungere i compiti al calendario?",
-            "Aggiungo al calendario del telefono i compiti dei prossimi giorni. Per toglierli dovrai cancellarli dal calendario.",
+            testi.settings.aggiungereICompitiAlCalendario,
+            testi.settings.aggiungoAlCalendarioDelTelefono,
             [
-                { text: "Annulla", style: "cancel" },
-                { text: "Aggiungi", onPress: handleSyncCalendar },
+                { text: testi.comuni.annulla, style: "cancel" },
+                { text: testi.comuni.aggiungi, onPress: handleSyncCalendar },
             ],
         )
 
@@ -505,7 +549,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         try {
             const { status } = await Calendar.requestCalendarPermissionsAsync()
             if (status !== "granted") {
-                toast.error("Serve il permesso per il calendario")
+                toast.error(testi.settings.serveIlPermessoPerIl)
                 return
             }
 
@@ -518,7 +562,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 calendars[0]
 
             if (!targetCalendar) {
-                toast.error("Nessun calendario modificabile sul dispositivo")
+                toast.error(
+                    testi.settings.nessunCalendarioModificabileSulDispositivo,
+                )
                 return
             }
 
@@ -537,7 +583,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 const key = compitoKey(c)
                 if (!(start.getTime() >= today) || added.includes(key)) continue
                 await Calendar.createEventAsync(targetCalendar.id, {
-                    title: `[Compito] ${c.materia}: ${c.compito}`,
+                    title: riempi(testi.settings.compito, {
+                        materia: c.materia,
+                        compito: c.compito,
+                    }),
                     startDate: start,
                     endDate: new Date(y, m - 1, d, 9),
                     timeZone: tz,
@@ -550,16 +599,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }
             toast.success(
                 count === 0
-                    ? "Nessun compito nuovo da aggiungere"
+                    ? testi.settings.nessunCompitoNuovoDaAggiungere
                     : count === 1
-                      ? "1 compito aggiunto al calendario"
-                      : `${count} compiti aggiunti al calendario`,
+                      ? testi.settings.n1CompitoAggiuntoAlCalendario
+                      : riempi(testi.settings.compitiAggiuntiAlCalendario, {
+                            count,
+                        }),
             )
         } catch (e: any) {
             console.warn("calendario:", e)
-            toast.error(
-                friendlyError(e, "Non riesco a scrivere nel calendario."),
-            )
+            toast.error(friendlyError(e, testi.settings.nonRiescoAScrivereNel))
         } finally {
             setSyncingCalendar(false)
         }
@@ -572,9 +621,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 { backgroundColor: colors.card, borderColor: colors.border },
             ]}
         >
-            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                {title}
-            </Text>
+            {/* La scheda principale ha gia' il titolo della pagina. */}
+            {title &&
+                (page === "sezioni" ||
+                    page === "icona" ||
+                    page === "account") && (
+                    <Text
+                        style={[
+                            styles.cardTitle,
+                            { color: colors.textPrimary },
+                        ]}
+                    >
+                        {title}
+                    </Text>
+                )}
             {children}
         </View>
     )
@@ -611,6 +671,237 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             />
         </View>
     )
+
+    const renderChoice = <T extends string | number>(
+        label: string,
+        desc: string,
+        options: readonly (readonly [T, string])[],
+        value: T | undefined,
+        onChange: (val: T) => void,
+    ) => (
+        <View style={styles.settingRow}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+                <Text
+                    style={[styles.settingLabel, { color: colors.textPrimary }]}
+                >
+                    {label}
+                </Text>
+                <Text
+                    style={[
+                        styles.settingDesc,
+                        { color: colors.textSecondary },
+                    ]}
+                >
+                    {desc}
+                </Text>
+            </View>
+            <View style={styles.segmentedMini}>
+                {options.map(([key, text]) => {
+                    const active = value === key
+                    return (
+                        <TouchableOpacity
+                            key={key}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            style={[
+                                styles.miniBtn,
+                                active && { backgroundColor: colors.accent },
+                            ]}
+                            onPress={() => onChange(key)}
+                        >
+                            <Text
+                                style={[
+                                    styles.miniBtnText,
+                                    active && { color: "#FFF" },
+                                ]}
+                            >
+                                {text}
+                            </Text>
+                        </TouchableOpacity>
+                    )
+                })}
+            </View>
+        </View>
+    )
+
+    // Pagina principale: voci raggruppate, ognuna apre la sua pagina.
+    const groups: { title: string; items: (MenuItem | false)[] }[] = [
+        {
+            title: testi.settings.personalizza,
+            items: [
+                {
+                    page: "aspetto",
+                    icon: "paint-brush",
+                    label: testi.settings.aspetto,
+                    desc: testi.settings.temaEColoreDellApp,
+                },
+                {
+                    page: "materie",
+                    icon: "book",
+                    label: testi.settings.materieEOrario,
+                    desc: testi.settings.coloriDelleMaterieOrarioA,
+                },
+                {
+                    page: "home",
+                    icon: "home",
+                    label: testi.settings.schermataHome,
+                    desc: testi.settings.cosaMostrareEInChe,
+                },
+                {
+                    page: "sezioni",
+                    icon: "compass",
+                    label: testi.settings.sezioniEBarraInBasso,
+                    desc: testi.settings.ordineSchermataInizialePulsanteQr,
+                },
+                {
+                    page: "icona",
+                    icon: "mobile",
+                    label: testi.settings.iconaENome,
+                    desc: testi.settings.comeAppareLAppSul,
+                },
+                WidgetSyncService.isAvailable() && {
+                    page: "widget",
+                    icon: "puzzle-piece",
+                    label: testi.settings.widget,
+                    desc: testi.settings.daAggiungereAllaHomeDel,
+                },
+            ],
+        },
+        {
+            title: testi.comuni.avvisi,
+            items: [
+                pushAllowed !== null && {
+                    page: "notifiche",
+                    icon: "bell",
+                    label: testi.settings.notifiche,
+                    desc: pushAllowed
+                        ? testi.settings.scegliDiCosaEssereAvvisato
+                        : testi.settings.disattivateToccaPerAttivarle,
+                },
+                Platform.OS !== "web" && {
+                    page: "calendario",
+                    icon: "calendar",
+                    label: testi.settings.calendarioDelTelefono,
+                    desc: testi.settings.copiaICompitiNelCalendario,
+                },
+            ],
+        },
+        {
+            title: testi.settings.aiuto,
+            items: [
+                {
+                    page: "problemi",
+                    icon: "bug",
+                    label: testi.settings.problemiEIdee,
+                    desc:
+                        logReports.length > 0
+                            ? riempi(testi.settings.segnalazioniDaInviare, {
+                                  length: logReports.length,
+                              })
+                            : testi.settings.scriviAlloSviluppatore,
+                },
+                Platform.OS === "android" &&
+                    !!onCheckForUpdates && {
+                        page: "aggiornamenti",
+                        icon: "download",
+                        label: testi.settings.aggiornamenti,
+                        desc: riempi(testi.settings.versione, {
+                            CURRENT_BUILD_VERSION,
+                        }),
+                    },
+            ],
+        },
+        {
+            title: testi.settings.account,
+            items: [
+                {
+                    page: "account",
+                    icon: "lock",
+                    label: testi.settings.account,
+                    desc: canConfirmDeviceOwner
+                        ? "Password, uscita, ripristino"
+                        : "Uscita, ripristino",
+                },
+            ],
+        },
+    ]
+    const current = groups
+        .flatMap((g) => g.items)
+        .find((i): i is MenuItem => !!i && i.page === page)
+
+    const renderMenu = () =>
+        groups.map((group) => {
+            const items = group.items.filter((i): i is MenuItem => !!i)
+            if (items.length === 0) return null
+            return (
+                <View key={group.title}>
+                    <Text
+                        style={[
+                            styles.groupTitle,
+                            { color: colors.textSecondary },
+                        ]}
+                    >
+                        {group.title}
+                    </Text>
+                    <View
+                        style={[
+                            styles.group,
+                            {
+                                backgroundColor: colors.card,
+                                borderColor: colors.border,
+                            },
+                        ]}
+                    >
+                        {items.map((item, i) => (
+                            <TouchableOpacity
+                                key={item.page}
+                                onPress={() => setPage(item.page)}
+                                accessibilityRole="button"
+                                accessibilityLabel={item.label}
+                                style={[
+                                    styles.menuRow,
+                                    i > 0 && {
+                                        borderTopWidth: 1,
+                                        borderTopColor: colors.border,
+                                    },
+                                ]}
+                            >
+                                <View style={styles.menuIcon}>
+                                    <AppIcon
+                                        name={item.icon}
+                                        size={18}
+                                        color={colors.accent}
+                                    />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text
+                                        style={[
+                                            styles.menuLabel,
+                                            { color: colors.textPrimary },
+                                        ]}
+                                    >
+                                        {item.label}
+                                    </Text>
+                                    <Text
+                                        style={[
+                                            styles.menuDesc,
+                                            { color: colors.textSecondary },
+                                        ]}
+                                    >
+                                        {item.desc}
+                                    </Text>
+                                </View>
+                                <AppIcon
+                                    name="caret-right"
+                                    size={14}
+                                    color={colors.textSecondary}
+                                />
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                </View>
+            )
+        })
 
     const renderMoveActions = (
         index: number,
@@ -665,450 +956,404 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     return (
         <>
             <ScrollView
+                // Ogni pagina si apre dall'inizio.
+                key={page ?? "menu"}
                 keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.content}
                 style={[
                     styles.container,
                     { backgroundColor: colors.background },
                 ]}
             >
                 <View style={styles.header}>
+                    {current && (
+                        <TouchableOpacity
+                            onPress={() => setPage(null)}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                                testi.settings.tornaAlleImpostazioni
+                            }
+                            style={styles.back}
+                        >
+                            <AppIcon
+                                name="arrow-left"
+                                size={18}
+                                color={colors.textPrimary}
+                            />
+                        </TouchableOpacity>
+                    )}
                     <Text style={[styles.title, { color: colors.textPrimary }]}>
-                        Impostazioni
-                    </Text>
-                    <Text
-                        style={[
-                            styles.subtitle,
-                            { color: colors.textSecondary },
-                        ]}
-                    >
-                        Aspetto, notifiche, account e aggiornamenti.
+                        {current?.label ?? testi.comuni.impostazioni}
                     </Text>
                 </View>
 
-                {/* In cima: chi ha un problema deve poterlo scrivere subito. */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="comment"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Qualcosa non va?
-                    </>,
-                    <FeedbackBox theme={theme} />,
-                )}
+                {!current && renderMenu()}
 
                 {/* ASPETTO & PREFERENZE */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="paint-brush"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Aspetto
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.label,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Tema
-                        </Text>
-                        <View style={styles.dropdownRow}>
-                            <TouchableOpacity
+                {page === "aspetto" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="paint-brush"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.aspetto}
+                        </>,
+                        <>
+                            <Text
                                 style={[
-                                    styles.themeOption,
-                                    {
-                                        backgroundColor: colors.cardAlt,
-                                        borderColor: colors.border,
-                                    },
-                                    isDark && {
-                                        backgroundColor: colors.accent,
-                                        borderColor: colors.accent,
-                                    },
+                                    styles.label,
+                                    { color: colors.textSecondary },
                                 ]}
-                                onPress={() => {
-                                    if (!isDark) onToggleTheme()
-                                }}
                             >
-                                <Text
-                                    style={[
-                                        styles.themeOptionText,
-                                        { color: colors.textSecondary },
-                                        isDark && styles.themeOptionTextActive,
-                                    ]}
-                                >
-                                    <AppIcon
-                                        name="moon-o"
-                                        size={13}
-                                        color={colors.textSecondary}
-                                    />{" "}
-                                    Scuro
-                                </Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[
-                                    styles.themeOption,
-                                    {
-                                        backgroundColor: colors.cardAlt,
-                                        borderColor: colors.border,
-                                    },
-                                    !isDark && {
-                                        backgroundColor: colors.accent,
-                                        borderColor: colors.accent,
-                                    },
-                                ]}
-                                onPress={() => {
-                                    if (isDark) onToggleTheme()
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        styles.themeOptionText,
-                                        { color: colors.textSecondary },
-                                        !isDark && styles.themeOptionTextActive,
-                                    ]}
-                                >
-                                    <AppIcon
-                                        name="sun-o"
-                                        size={13}
-                                        color={colors.textSecondary}
-                                    />{" "}
-                                    Chiaro
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-
-                        <Text
-                            style={[
-                                styles.label,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Colore dell'app
-                        </Text>
-                        <View style={styles.swatchRow}>
-                            {ACCENT_PALETTE.map((option) => {
-                                const active =
-                                    (userSettings?.accentColor ?? null) ===
-                                    option.color
-                                return (
-                                    <TouchableOpacity
-                                        key={option.key}
-                                        activeOpacity={0.8}
-                                        onPress={() =>
-                                            updateSettings({
-                                                accentColor: option.color,
-                                            })
-                                        }
-                                        style={[
-                                            styles.swatch,
-                                            {
-                                                backgroundColor:
-                                                    option.color ||
-                                                    colors.cardAlt,
-                                                borderColor: active
-                                                    ? colors.textPrimary
-                                                    : colors.border,
-                                            },
-                                            active && styles.swatchActive,
-                                        ]}
-                                    >
-                                        {option.color === null && (
-                                            <Text
-                                                style={{
-                                                    fontSize: 13,
-                                                    color: colors.textSecondary,
-                                                }}
-                                            >
-                                                <AppIcon
-                                                    name="star"
-                                                    size={13}
-                                                    color={colors.textSecondary}
-                                                />
-                                            </Text>
-                                        )}
-                                    </TouchableOpacity>
-                                )
-                            })}
-                        </View>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Selezione:{" "}
-                            {ACCENT_PALETTE.find(
-                                (a) =>
-                                    a.color ===
-                                    (userSettings?.accentColor ?? null),
-                            )?.name || "Predefinito"}
-                        </Text>
-
-                        {renderSwitchRow(
-                            "Mostra i nomi sotto le icone in basso",
-                            "Utile finché non riconosci le icone",
-                            userSettings?.showTabLabels ?? true,
-                            (val) => updateSettings({ showTabLabels: val }),
-                        )}
-
-                        <View style={styles.settingRow}>
-                            <View style={{ flex: 1, marginRight: 10 }}>
-                                <Text
-                                    style={[
-                                        styles.settingLabel,
-                                        { color: colors.textPrimary },
-                                    ]}
-                                >
-                                    Compiti: apri come
-                                </Text>
-                                <Text
-                                    style={[
-                                        styles.settingDesc,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    Calendario oppure elenco
-                                </Text>
-                            </View>
-                            <View style={styles.segmentedMini}>
+                                {testi.settings.tema}
+                            </Text>
+                            <View style={styles.dropdownRow}>
                                 <TouchableOpacity
                                     style={[
-                                        styles.miniBtn,
-                                        userSettings?.defaultCompitiView ===
-                                            "calendario" && {
+                                        styles.themeOption,
+                                        {
+                                            backgroundColor: colors.cardAlt,
+                                            borderColor: colors.border,
+                                        },
+                                        isDark && {
                                             backgroundColor: colors.accent,
+                                            borderColor: colors.accent,
                                         },
                                     ]}
-                                    onPress={() =>
-                                        updateSettings({
-                                            defaultCompitiView: "calendario",
-                                        })
-                                    }
+                                    onPress={() => {
+                                        if (!isDark) onToggleTheme()
+                                    }}
                                 >
                                     <Text
                                         style={[
-                                            styles.miniBtnText,
-                                            userSettings?.defaultCompitiView ===
-                                                "calendario" && {
-                                                color: "#FFF",
-                                            },
+                                            styles.themeOptionText,
+                                            { color: colors.textSecondary },
+                                            isDark &&
+                                                styles.themeOptionTextActive,
                                         ]}
                                     >
-                                        Calendario
+                                        <AppIcon
+                                            name="moon-o"
+                                            size={13}
+                                            color={colors.textSecondary}
+                                        />{" "}
+                                        {testi.settings.scuro}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     style={[
-                                        styles.miniBtn,
-                                        userSettings?.defaultCompitiView ===
-                                            "lista" && {
+                                        styles.themeOption,
+                                        {
+                                            backgroundColor: colors.cardAlt,
+                                            borderColor: colors.border,
+                                        },
+                                        !isDark && {
                                             backgroundColor: colors.accent,
+                                            borderColor: colors.accent,
                                         },
                                     ]}
-                                    onPress={() =>
-                                        updateSettings({
-                                            defaultCompitiView: "lista",
-                                        })
-                                    }
+                                    onPress={() => {
+                                        if (isDark) onToggleTheme()
+                                    }}
                                 >
                                     <Text
                                         style={[
-                                            styles.miniBtnText,
-                                            userSettings?.defaultCompitiView ===
-                                                "lista" && {
-                                                color: "#FFF",
-                                            },
+                                            styles.themeOptionText,
+                                            { color: colors.textSecondary },
+                                            !isDark &&
+                                                styles.themeOptionTextActive,
                                         ]}
                                     >
-                                        Lista
+                                        <AppIcon
+                                            name="sun-o"
+                                            size={13}
+                                            color={colors.textSecondary}
+                                        />{" "}
+                                        {testi.settings.chiaro}
                                     </Text>
                                 </TouchableOpacity>
                             </View>
-                        </View>
-                    </>,
-                )}
+
+                            <Text
+                                style={[
+                                    styles.label,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {testi.settings.coloreDellApp}
+                            </Text>
+                            <View style={styles.swatchRow}>
+                                {ACCENT_PALETTE.map((option) => {
+                                    const active =
+                                        (userSettings?.accentColor ?? null) ===
+                                        option.color
+                                    return (
+                                        <TouchableOpacity
+                                            key={option.key}
+                                            activeOpacity={0.8}
+                                            onPress={() =>
+                                                updateSettings({
+                                                    accentColor: option.color,
+                                                })
+                                            }
+                                            style={[
+                                                styles.swatch,
+                                                {
+                                                    backgroundColor:
+                                                        option.color ||
+                                                        colors.cardAlt,
+                                                    borderColor: active
+                                                        ? colors.textPrimary
+                                                        : colors.border,
+                                                },
+                                                active && styles.swatchActive,
+                                            ]}
+                                        >
+                                            {option.color === null && (
+                                                <Text
+                                                    style={{
+                                                        fontSize: 13,
+                                                        color: colors.textSecondary,
+                                                    }}
+                                                >
+                                                    <AppIcon
+                                                        name="star"
+                                                        size={13}
+                                                        color={
+                                                            colors.textSecondary
+                                                        }
+                                                    />
+                                                </Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    )
+                                })}
+                            </View>
+                        </>,
+                    )}
 
                 {/* ICONA E NOME (scorciatoia sulla Home) */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="mobile"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Icona e nome
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            {Platform.OS === "android"
-                                ? "Scegli un'icona (o caricane una tua) e un nome: con Salva compare sulla schermata Home una seconda icona che apre l'app. Quella originale resta tra le app e puoi toglierla dalla Home."
-                                : "Il nome personalizzato compare nella schermata di accesso e nel titolo della pagina."}
-                        </Text>
+                {page === "icona" &&
+                    renderCard(
+                        null,
+                        <>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {Platform.OS === "android"
+                                    ? testi.settings.scegliUnIconaOCaricane
+                                    : testi.settings
+                                          .ilNomePersonalizzatoCompareNella}
+                            </Text>
 
-                        {Platform.OS === "android" && (
-                            <>
-                                <Text
-                                    style={[
-                                        styles.label,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    Icona
-                                </Text>
-                                <View style={styles.iconGrid}>
-                                    {iconChoices.map((icon) => {
-                                        const active = appIconDraft === icon.key
-                                        return (
-                                            <TouchableOpacity
-                                                key={icon.key ?? "default"}
-                                                activeOpacity={0.8}
-                                                onPress={() =>
-                                                    setAppIconDraft(icon.key)
-                                                }
-                                                accessibilityRole="button"
-                                                accessibilityLabel={icon.label}
-                                                accessibilityState={{
-                                                    selected: active,
-                                                }}
-                                                style={[
-                                                    styles.iconTile,
-                                                    {
-                                                        backgroundColor:
-                                                            colors.cardAlt,
-                                                        borderColor: active
+                            {Platform.OS === "android" && (
+                                <>
+                                    <Text
+                                        style={[
+                                            styles.label,
+                                            { color: colors.textSecondary },
+                                        ]}
+                                    >
+                                        {testi.settings.icona}
+                                    </Text>
+                                    <View style={styles.iconGrid}>
+                                        {iconChoices.map((icon) => {
+                                            const active =
+                                                appIconDraft === icon.key
+                                            return (
+                                                <TouchableOpacity
+                                                    key={icon.key ?? "default"}
+                                                    activeOpacity={0.8}
+                                                    onPress={() =>
+                                                        setAppIconDraft(
+                                                            icon.key,
+                                                        )
+                                                    }
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel={
+                                                        icon.label
+                                                    }
+                                                    accessibilityState={{
+                                                        selected: active,
+                                                    }}
+                                                    style={[
+                                                        styles.iconTile,
+                                                        {
+                                                            backgroundColor:
+                                                                colors.cardAlt,
+                                                            borderColor: active
+                                                                ? colors.accent
+                                                                : colors.border,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <Image
+                                                        source={
+                                                            ICON_DATA_URIS[
+                                                                icon.key ??
+                                                                    "default"
+                                                            ]
+                                                                ? {
+                                                                      uri: ICON_DATA_URIS[
+                                                                          icon.key ??
+                                                                              "default"
+                                                                      ],
+                                                                  }
+                                                                : icon.image
+                                                        }
+                                                        style={
+                                                            styles.iconTileImage
+                                                        }
+                                                        resizeMode="cover"
+                                                    />
+                                                </TouchableOpacity>
+                                            )
+                                        })}
+
+                                        {/* Immagine caricata dall utente */}
+                                        <TouchableOpacity
+                                            activeOpacity={0.8}
+                                            onPress={pickCustomIcon}
+
+                                            accessibilityRole="button"
+                                            accessibilityLabel={
+                                                testi.comuni.caricaUnImmagine
+                                            }
+                                            style={[
+                                                styles.iconTile,
+                                                {
+                                                    backgroundColor:
+                                                        colors.cardAlt,
+                                                    borderColor:
+                                                        appIconDraft ===
+                                                        CUSTOM_ICON_KEY
                                                             ? colors.accent
                                                             : colors.border,
-                                                    },
-                                                ]}
-                                            >
+                                                },
+                                            ]}
+                                        >
+                                            {customIconUri ? (
                                                 <Image
-                                                    source={
-                                                        ICON_DATA_URIS[
-                                                            icon.key ??
-                                                                "default"
-                                                        ]
-                                                            ? {
-                                                                  uri: ICON_DATA_URIS[
-                                                                      icon.key ??
-                                                                          "default"
-                                                                  ],
-                                                              }
-                                                            : icon.image
-                                                    }
+                                                    source={{
+                                                        uri: customIconUri,
+                                                    }}
                                                     style={styles.iconTileImage}
                                                     resizeMode="cover"
                                                 />
-                                            </TouchableOpacity>
-                                        )
-                                    })}
-
-                                    {/* Immagine caricata dall utente */}
-                                    <TouchableOpacity
-                                        activeOpacity={0.8}
-                                        onPress={pickCustomIcon}
-
-                                        accessibilityRole="button"
-                                        accessibilityLabel="Carica un'immagine"
-                                        style={[
-                                            styles.iconTile,
-                                            {
-                                                backgroundColor: colors.cardAlt,
-                                                borderColor:
-                                                    appIconDraft ===
-                                                    CUSTOM_ICON_KEY
-                                                        ? colors.accent
-                                                        : colors.border,
-                                            },
-                                        ]}
-                                    >
-                                        {customIconUri ? (
-                                            <Image
-                                                source={{ uri: customIconUri }}
-                                                style={styles.iconTileImage}
-                                                resizeMode="cover"
-                                            />
-                                        ) : (
-                                            <AppIcon
-                                                name="plus"
-                                                size={18}
-                                                color={colors.textSecondary}
-                                            />
-                                        )}
-                                    </TouchableOpacity>
-                                </View>
-                                {customIconUri && (
-                                    <TouchableOpacity
-                                        onPress={pickCustomIcon}
-                                        accessibilityRole="button"
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.settingDesc,
-                                                { color: colors.accent },
-                                            ]}
+                                            ) : (
+                                                <AppIcon
+                                                    name="plus"
+                                                    size={18}
+                                                    color={colors.textSecondary}
+                                                />
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                    {customIconUri && (
+                                        <TouchableOpacity
+                                            onPress={pickCustomIcon}
+                                            accessibilityRole="button"
                                         >
-                                            Cambia immagine caricata
-                                        </Text>
-                                    </TouchableOpacity>
-                                )}
-                            </>
-                        )}
+                                            <Text
+                                                style={[
+                                                    styles.settingDesc,
+                                                    { color: colors.accent },
+                                                ]}
+                                            >
+                                                {
+                                                    testi.settings
+                                                        .cambiaImmagineCaricata
+                                                }
+                                            </Text>
+                                        </TouchableOpacity>
+                                    )}
+                                </>
+                            )}
 
-                        <Text
-                            style={[
-                                styles.label,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Nome
-                        </Text>
-                        <TextInput
-                            style={[
-                                styles.identityInput,
-                                {
-                                    backgroundColor: colors.cardAlt,
-                                    borderColor: colors.border,
-                                    color: colors.textPrimary,
-                                },
-                            ]}
-                            value={appNameDraft}
-                            onChangeText={setAppNameDraft}
-                            placeholder={DEFAULT_APP_NAME}
-                            placeholderTextColor={colors.textSecondary}
-                            maxLength={MAX_APP_NAME_LENGTH}
-                        />
+                            <Text
+                                style={[
+                                    styles.label,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {testi.comuni.nome}
+                            </Text>
+                            <TextInput
+                                style={[
+                                    styles.identityInput,
+                                    {
+                                        backgroundColor: colors.cardAlt,
+                                        borderColor: colors.border,
+                                        color: colors.textPrimary,
+                                    },
+                                ]}
+                                value={appNameDraft}
+                                onChangeText={setAppNameDraft}
+                                placeholder={DEFAULT_APP_NAME}
+                                placeholderTextColor={colors.textSecondary}
+                                maxLength={MAX_APP_NAME_LENGTH}
+                            />
 
-                        <ActionButton
-                            theme={theme}
-                            icon={
-                                Platform.OS === "android"
-                                    ? "plus-circle"
-                                    : "check"
-                            }
-                            label={
-                                Platform.OS === "android"
-                                    ? "Salva e aggiungi alla Home"
-                                    : "Salva"
-                            }
-                            loadingLabel="Salvataggio..."
-                            loading={savingIdentity}
-                            onPress={saveAppIdentity}
-                        />
-                    </>,
-                )}
+                            <ActionButton
+                                theme={theme}
+                                icon={
+                                    Platform.OS === "android"
+                                        ? "plus-circle"
+                                        : "check"
+                                }
+                                label={
+                                    Platform.OS === "android"
+                                        ? testi.settings.salvaEAggiungiAllaHome
+                                        : testi.comuni.salva
+                                }
+                                loadingLabel={testi.settings.salvo}
+                                loading={savingIdentity}
+                                onPress={saveAppIdentity}
+                            />
+                        </>,
+                    )}
+
+                {/* COLORI DELLE MATERIE */}
+                {page === "materie" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="book"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.coloriDelleMaterie}
+                        </>,
+                        <>
+                            {renderChoice(
+                                testi.comuni.orario,
+                                testi.settings.lineaColorataALatoO,
+                                [
+                                    ["linee", testi.settings.linee],
+                                    ["pieno", testi.settings.pieno],
+                                ],
+                                userSettings?.orarioStyle,
+                                (orarioStyle) =>
+                                    updateSettings({ orarioStyle }),
+                            )}
+                            <SubjectColors
+                                theme={theme}
+                                value={userSettings?.subjectColors ?? {}}
+                                onChange={(subjectColors) =>
+                                    updateSettings({ subjectColors })
+                                }
+                            />
+                        </>,
+                    )}
 
                 {/* ICONA E NOME PER L'INSTALLAZIONE (solo PWA) */}
-                {Platform.OS === "web" &&
+                {page === "icona" &&
+                    Platform.OS === "web" &&
                     renderCard(
                         <>
                             <AppIcon
@@ -1116,623 +1361,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Icona e nome dell'app installata
+                            {testi.settings.iconaENomeDellApp}
                         </>,
                         <WebInstallIconPicker theme={theme} />,
                     )}
 
                 {/* HOME PAGE */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="home"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Home Page
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                {
-                                    color: colors.textSecondary,
-                                    marginBottom: 12,
-                                },
-                            ]}
-                        >
-                            Scegli quali blocchi mostrare nella schermata Home e
-                            in che ordine. Usa le frecce per spostarli e l'icona
-                            occhio per attivarli o disattivarli.
-                        </Text>
-
-                        {(() => {
-                            const orderedKeys = [
-                                ...homeSections,
-                                ...HOME_WIDGETS.map((w) => w.key).filter(
-                                    (k) => !homeSections.includes(k),
-                                ),
-                            ]
-                            return orderedKeys.map((key) => {
-                                const widget = HOME_WIDGETS.find(
-                                    (w) => w.key === key,
-                                ) || {
-                                    key,
-                                    label: key,
-                                    icon: "thumb-tack",
-                                }
-                                const enabled = homeSections.includes(key)
-                                const position = homeSections.indexOf(key)
-                                return (
-                                    <View
-                                        key={widget.key}
-                                        style={[
-                                            styles.reorderRow,
-                                            {
-                                                backgroundColor: colors.cardAlt,
-                                                borderColor: colors.border,
-                                                opacity: enabled ? 1 : 0.5,
-                                            },
-                                        ]}
-                                    >
-                                        <View
-                                            style={{
-                                                flexDirection: "row",
-                                                alignItems: "center",
-                                                flex: 1,
-                                            }}
-                                        >
-                                            <AppIcon
-                                                name={widget.icon}
-                                                size={18}
-                                                color={colors.textPrimary}
-                                                style={{ marginRight: 10 }}
-                                            />
-                                            <View style={{ flex: 1 }}>
-                                                <Text
-                                                    style={[
-                                                        styles.reorderText,
-                                                        {
-                                                            color: colors.textPrimary,
-                                                        },
-                                                    ]}
-                                                >
-                                                    {widget.label}
-                                                </Text>
-                                                <Text
-                                                    style={{
-                                                        fontSize: 11,
-                                                        color: enabled
-                                                            ? colors.accent
-                                                            : colors.textSecondary,
-                                                    }}
-                                                >
-                                                    {enabled
-                                                        ? "Posizione " +
-                                                          (position + 1) +
-                                                          " in Home"
-                                                        : "Nascosto dalla Home"}
-                                                </Text>
-                                            </View>
-                                        </View>
-                                        {enabled
-                                            ? renderMoveActions(
-                                                  position,
-                                                  homeSections.length,
-                                                  (dir) =>
-                                                      moveWidget(position, dir),
-                                              )
-                                            : renderMoveActions(
-                                                  0,
-                                                  0,
-                                                  () => undefined,
-                                                  true,
-                                              )}
-                                        <TouchableOpacity
-                                            onPress={() => toggleWidget(key)}
-                                            style={[
-                                                styles.reorderBtn,
-                                                {
-                                                    backgroundColor:
-                                                        colors.card,
-                                                    borderColor: colors.border,
-                                                },
-                                                { marginLeft: 6 },
-                                            ]}
-                                        >
-                                            <Text style={{ fontSize: 14 }}>
-                                                {enabled ? (
-                                                    <AppIcon
-                                                        name="eye"
-                                                        size={14}
-                                                        color={
-                                                            colors.textPrimary
-                                                        }
-                                                    />
-                                                ) : (
-                                                    <AppIcon
-                                                        name="ban"
-                                                        size={14}
-                                                        color={
-                                                            colors.textSecondary
-                                                        }
-                                                    />
-                                                )}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    </View>
-                                )
-                            })
-                        })()}
-
-                        <View style={styles.settingRow}>
-                            <View style={{ flex: 1, marginRight: 10 }}>
-                                <Text
-                                    style={[
-                                        styles.settingLabel,
-                                        { color: colors.textPrimary },
-                                    ]}
-                                >
-                                    Elementi per blocco
-                                </Text>
-                                <Text
-                                    style={[
-                                        styles.settingDesc,
-                                        { color: colors.textSecondary },
-                                    ]}
-                                >
-                                    Quanti elementi mostrare in ogni blocco
-                                    della Home
-                                </Text>
-                            </View>
-                            <View style={styles.segmentedMini}>
-                                {HOME_WIDGET_COUNTS.map((count) => (
-                                    <TouchableOpacity
-                                        key={count}
-                                        style={[
-                                            styles.miniBtn,
-                                            userSettings?.homeWidgetCount ===
-                                                count && {
-                                                backgroundColor: colors.accent,
-                                            },
-                                        ]}
-                                        onPress={() =>
-                                            updateSettings({
-                                                homeWidgetCount: count,
-                                            })
-                                        }
-                                    >
-                                        <Text
-                                            style={[
-                                                styles.miniBtnText,
-                                                userSettings?.homeWidgetCount ===
-                                                    count && {
-                                                    color: "#FFF",
-                                                },
-                                            ]}
-                                        >
-                                            {count}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        </View>
-
-                        {renderSwitchRow(
-                            "Mostra saluto con nome",
-                            "Intestazione con nome, cognome e classe in Home",
-                            userSettings?.homeShowHeader !== false,
-                            (val) => updateSettings({ homeShowHeader: val }),
-                        )}
-
-                        {renderSwitchRow(
-                            "Orario in Home: mostra domani",
-                            "Mostra le lezioni di domani invece di quelle di oggi",
-                            userSettings?.homeOrarioNextDay === true,
-                            (val) => updateSettings({ homeOrarioNextDay: val }),
-                        )}
-                        {renderSwitchRow(
-                            "Assenze: solo da giustificare",
-                            "In Home solo quelle da giustificare, più i ritardi e le uscite di oggi",
-                            userSettings?.homeAssenzeOnlyPending === true,
-                            (val) =>
-                                updateSettings({
-                                    homeAssenzeOnlyPending: val,
-                                }),
-                        )}
-                    </>,
-                )}
-
-                {/* SEZIONI & BARRA */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="compass"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Sezioni e barra in basso
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                {
-                                    color: colors.textSecondary,
-                                    marginBottom: 12,
-                                },
-                            ]}
-                        >
-                            Le prime {barSlots} sezioni visibili sopra la riga
-                            compaiono nella barra in basso, le successive nel
-                            menu Altro. Usa le frecce per riordinare e l'icona
-                            occhio per nascondere sezioni che non usi.
-                        </Text>
-
-                        {(() => {
-                            let visibleCount = 0
-                            return sectionOrder.map(
-                                (secKey: string, idx: number) => {
-                                    const meta = SECTION_META[secKey] || {
-                                        label: secKey,
-                                        icon: "thumb-tack",
-                                    }
-                                    const locked =
-                                        ALWAYS_VISIBLE_SECTIONS.includes(secKey)
-                                    const shown = isVisible(secKey)
-                                    if (shown) visibleCount += 1
-                                    const inBar =
-                                        shown && visibleCount <= barSlots
-                                    const showDivider =
-                                        shown && visibleCount === barSlots
-
-                                    return (
-                                        <React.Fragment key={secKey}>
-                                            <View
-                                                style={[
-                                                    styles.reorderRow,
-                                                    {
-                                                        backgroundColor:
-                                                            colors.cardAlt,
-                                                        borderColor:
-                                                            colors.border,
-                                                        opacity: shown
-                                                            ? 1
-                                                            : 0.5,
-                                                    },
-                                                ]}
-                                            >
-                                                <View
-                                                    style={{
-                                                        flexDirection: "row",
-                                                        alignItems: "center",
-                                                        flex: 1,
-                                                    }}
-                                                >
-                                                    <AppIcon
-                                                        name={meta.icon}
-                                                        size={18}
-                                                        color={
-                                                            colors.textPrimary
-                                                        }
-                                                        style={{
-                                                            marginRight: 10,
-                                                        }}
-                                                    />
-                                                    <View style={{ flex: 1 }}>
-                                                        <Text
-                                                            style={[
-                                                                styles.reorderText,
-                                                                {
-                                                                    color: colors.textPrimary,
-                                                                },
-                                                            ]}
-                                                        >
-                                                            {meta.label}
-                                                        </Text>
-                                                        <Text
-                                                            style={{
-                                                                fontSize: 11,
-                                                                color: inBar
-                                                                    ? colors.accent
-                                                                    : colors.textSecondary,
-                                                            }}
-                                                        >
-                                                            {!shown
-                                                                ? "Sezione nascosta"
-                                                                : inBar
-                                                                  ? `Barra in basso, posto ${visibleCount}`
-                                                                  : "Menu Altro"}
-                                                        </Text>
-                                                    </View>
-                                                </View>
-                                                <View
-                                                    style={
-                                                        styles.reorderActions
-                                                    }
-                                                >
-                                                    <TouchableOpacity
-                                                        disabled={idx === 0}
-                                                        onPress={() =>
-                                                            moveSection(idx, -1)
-                                                        }
-                                                        style={[
-                                                            styles.reorderBtn,
-                                                            {
-                                                                backgroundColor:
-                                                                    colors.card,
-                                                                borderColor:
-                                                                    colors.border,
-                                                            },
-                                                            idx === 0 && {
-                                                                opacity: 0.3,
-                                                            },
-                                                        ]}
-                                                    >
-                                                        <Text
-                                                            style={{
-                                                                color: colors.textPrimary,
-                                                                fontWeight:
-                                                                    "bold",
-                                                            }}
-                                                        >
-                                                            <AppIcon
-                                                                name="caret-up"
-                                                                size={12}
-                                                                color={
-                                                                    colors.textPrimary
-                                                                }
-                                                            />
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                    <TouchableOpacity
-                                                        disabled={
-                                                            idx ===
-                                                            sectionOrder.length -
-                                                                1
-                                                        }
-                                                        onPress={() =>
-                                                            moveSection(idx, 1)
-                                                        }
-                                                        style={[
-                                                            styles.reorderBtn,
-                                                            {
-                                                                backgroundColor:
-                                                                    colors.card,
-                                                                borderColor:
-                                                                    colors.border,
-                                                            },
-                                                            idx ===
-                                                                sectionOrder.length -
-                                                                    1 && {
-                                                                opacity: 0.3,
-                                                            },
-                                                        ]}
-                                                    >
-                                                        <Text
-                                                            style={{
-                                                                color: colors.textPrimary,
-                                                                fontWeight:
-                                                                    "bold",
-                                                            }}
-                                                        >
-                                                            <AppIcon
-                                                                name="caret-down"
-                                                                size={12}
-                                                                color={
-                                                                    colors.textPrimary
-                                                                }
-                                                            />
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                    <TouchableOpacity
-                                                        disabled={locked}
-                                                        onPress={() =>
-                                                            toggleSectionVisible(
-                                                                secKey,
-                                                            )
-                                                        }
-                                                        style={[
-                                                            styles.reorderBtn,
-                                                            {
-                                                                backgroundColor:
-                                                                    colors.card,
-                                                                borderColor:
-                                                                    colors.border,
-                                                            },
-                                                            locked && {
-                                                                opacity: 0.35,
-                                                            },
-                                                        ]}
-                                                    >
-                                                        <Text
-                                                            style={{
-                                                                fontSize: 13,
-                                                            }}
-                                                        >
-                                                            {shown ? (
-                                                                <AppIcon
-                                                                    name="eye"
-                                                                    size={14}
-                                                                    color={
-                                                                        colors.textPrimary
-                                                                    }
-                                                                />
-                                                            ) : (
-                                                                <AppIcon
-                                                                    name="ban"
-                                                                    size={14}
-                                                                    color={
-                                                                        colors.textSecondary
-                                                                    }
-                                                                />
-                                                            )}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                </View>
-                                            </View>
-
-                                            {showDivider && (
-                                                <View
-                                                    style={
-                                                        styles.dividerContainer
-                                                    }
-                                                >
-                                                    <View
-                                                        style={[
-                                                            styles.dividerLine,
-                                                            {
-                                                                backgroundColor:
-                                                                    colors.accent,
-                                                            },
-                                                        ]}
-                                                    />
-                                                    <Text
-                                                        style={[
-                                                            styles.dividerText,
-                                                            {
-                                                                color: colors.accent,
-                                                            },
-                                                        ]}
-                                                    >
-                                                        BARRA INFERIORE ──
-                                                        DIVISORE ── MENÙ ALTRO
-                                                    </Text>
-                                                    <View
-                                                        style={[
-                                                            styles.dividerLine,
-                                                            {
-                                                                backgroundColor:
-                                                                    colors.accent,
-                                                            },
-                                                        ]}
-                                                    />
-                                                </View>
-                                            )}
-                                        </React.Fragment>
-                                    )
-                                },
-                            )
-                        })()}
-                    </>,
-                )}
-
-                {/* NAVIGAZIONE */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="rocket"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Navigazione
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.label,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Schermata iniziale
-                        </Text>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                {
-                                    color: colors.textSecondary,
-                                    marginBottom: 10,
-                                },
-                            ]}
-                        >
-                            Sezione aperta all'avvio dell'app (solo sezioni
-                            visibili).
-                        </Text>
-                        <View style={styles.chipWrap}>
-                            {sectionOrder
-                                .filter((key) => isVisible(key))
-                                .map((key: string) => {
-                                    const meta = SECTION_META[key] || {
-                                        label: key,
-                                        icon: "thumb-tack",
-                                    }
-                                    const active =
-                                        userSettings?.defaultLandingTab === key
-                                    return (
-                                        <TouchableOpacity
-                                            key={key}
-                                            onPress={() =>
-                                                updateSettings({
-                                                    defaultLandingTab: key,
-                                                })
-                                            }
-                                            style={[
-                                                styles.chip,
-                                                {
-                                                    backgroundColor: active
-                                                        ? colors.accent
-                                                        : colors.cardAlt,
-                                                    borderColor: active
-                                                        ? colors.accent
-                                                        : colors.border,
-                                                },
-                                            ]}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.chipText,
-                                                    {
-                                                        color: active
-                                                            ? "#FFFFFF"
-                                                            : colors.textPrimary,
-                                                    },
-                                                ]}
-                                            >
-                                                <AppIcon
-                                                    name={meta.icon}
-                                                    size={13}
-                                                    color={
-                                                        active
-                                                            ? "#FFFFFF"
-                                                            : colors.textPrimary
-                                                    }
-                                                />{" "}
-                                                {meta.label}
-                                            </Text>
-                                        </TouchableOpacity>
-                                    )
-                                })}
-                        </View>
-
-                        {renderSwitchRow(
-                            "Pulsante QR nella barra",
-                            "Mostra il badge QR al centro della barra in basso",
-                            userSettings?.showQrFab !== false,
-                            (val) => updateSettings({ showQrFab: val }),
-                        )}
-                    </>,
-                )}
-
-                {/* WIDGET ANDROID */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="puzzle-piece"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Widget sulla schermata Home
-                    </>,
-                    !WidgetSyncService.isAvailable() ? (
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            I widget sono disponibili solo nell’app Android.
-                        </Text>
-                    ) : (
+                {page === "home" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="home"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.homePage}
+                        </>,
                         <>
                             <Text
                                 style={[
@@ -1743,143 +1387,764 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     },
                                 ]}
                             >
-                                Tocca Aggiungi e conferma la posizione sulla
-                                Home. I contenuti si aggiornano da soli ogni 30
-                                minuti.
+                                {testi.settings.frecceEOcchio}
                             </Text>
 
-                            {[
-                                {
-                                    key: "qr",
-                                    icon: "qrcode",
-                                    title: "Codice QR",
-                                    subtitle:
-                                        "Il tuo pass d’ingresso, sempre a portata di mano",
-                                    onAdd: () => addAndroidWidget("qr"),
-                                },
-                                ...ANDROID_WIDGET_PRESETS.map((preset) => ({
-                                    key: preset.sectionKey,
-                                    icon:
-                                        ALL_SECTIONS.find(
-                                            (item) =>
-                                                item.key === preset.sectionKey,
-                                        )?.icon ?? "thumb-tack",
-                                    title: preset.title,
-                                    subtitle: "Ultimi contenuti della sezione",
-                                    onAdd: () =>
-                                        addAndroidWidget("content", preset),
-                                })),
-                            ].map((item, index) => {
-                                const busy = addingWidget === item.key
-                                return (
-                                    <View
-                                        key={item.key}
-                                        style={[
-                                            styles.widgetRow,
-                                            {
-                                                borderColor: colors.border,
-                                                borderTopWidth:
-                                                    index === 0 ? 0 : 1,
-                                            },
-                                        ]}
-                                    >
+                            {(() => {
+                                const orderedKeys = [
+                                    ...homeSections,
+                                    ...HOME_WIDGETS.map((w) => w.key).filter(
+                                        (k) => !homeSections.includes(k),
+                                    ),
+                                ]
+                                return orderedKeys.map((key) => {
+                                    const widget = HOME_WIDGETS.find(
+                                        (w) => w.key === key,
+                                    ) || {
+                                        key,
+                                        label: key,
+                                        icon: "thumb-tack",
+                                    }
+                                    const enabled = homeSections.includes(key)
+                                    const position = homeSections.indexOf(key)
+                                    return (
                                         <View
+                                            key={widget.key}
                                             style={[
-                                                styles.widgetRowIcon,
+                                                styles.reorderRow,
                                                 {
                                                     backgroundColor:
                                                         colors.cardAlt,
                                                     borderColor: colors.border,
+                                                    opacity: enabled ? 1 : 0.5,
                                                 },
                                             ]}
                                         >
-                                            <AppIcon
-                                                name={item.icon}
-                                                size={18}
-                                                color={colors.accent}
-                                            />
-                                        </View>
-                                        <View style={{ flex: 1 }}>
-                                            <Text
-                                                style={[
-                                                    styles.widgetRowTitle,
-                                                    {
-                                                        color: colors.textPrimary,
-                                                    },
-                                                ]}
-                                                numberOfLines={1}
+                                            <View
+                                                style={{
+                                                    flexDirection: "row",
+                                                    alignItems: "center",
+                                                    flex: 1,
+                                                }}
                                             >
-                                                {item.title}
-                                            </Text>
-                                            <Text
-                                                style={[
-                                                    styles.widgetRowSubtitle,
-                                                    {
-                                                        color: colors.textSecondary,
-                                                    },
-                                                ]}
-                                                numberOfLines={1}
-                                            >
-                                                {item.subtitle}
-                                            </Text>
-                                        </View>
-                                        <PressableScale
-                                            onPress={() => void item.onAdd()}
-                                            disabled={addingWidget !== null}
-                                            accessibilityRole="button"
-                                            accessibilityLabel={
-                                                "Aggiungi widget " + item.title
-                                            }
-                                            style={[
-                                                styles.widgetAddButton,
-                                                {
-                                                    backgroundColor:
-                                                        colors.accent,
-                                                },
-                                            ]}
-                                        >
-                                            {busy ? (
-                                                <ActivityIndicator
-                                                    size="small"
-                                                    color="#FFFFFF"
-                                                />
-                                            ) : (
                                                 <AppIcon
-                                                    name="plus"
-                                                    size={12}
-                                                    color="#FFFFFF"
+                                                    name={widget.icon}
+                                                    size={18}
+                                                    color={colors.textPrimary}
+                                                    style={{ marginRight: 10 }}
                                                 />
-                                            )}
-                                            <Text
-                                                style={
-                                                    styles.widgetAddButtonText
+                                                <View style={{ flex: 1 }}>
+                                                    <Text
+                                                        style={[
+                                                            styles.reorderText,
+                                                            {
+                                                                color: colors.textPrimary,
+                                                            },
+                                                        ]}
+                                                    >
+                                                        {widget.label}
+                                                    </Text>
+                                                    {!enabled && (
+                                                        <Text
+                                                            style={{
+                                                                fontSize: 11,
+                                                                color: colors.textSecondary,
+                                                            }}
+                                                        >
+                                                            {
+                                                                testi.settings
+                                                                    .nascostoDallaHome
+                                                            }
+                                                        </Text>
+                                                    )}
+                                                </View>
+                                            </View>
+                                            {enabled
+                                                ? renderMoveActions(
+                                                      position,
+                                                      homeSections.length,
+                                                      (dir) =>
+                                                          moveWidget(
+                                                              position,
+                                                              dir,
+                                                          ),
+                                                  )
+                                                : renderMoveActions(
+                                                      0,
+                                                      0,
+                                                      () => undefined,
+                                                      true,
+                                                  )}
+                                            <TouchableOpacity
+                                                onPress={() =>
+                                                    toggleWidget(key)
                                                 }
+                                                style={[
+                                                    styles.reorderBtn,
+                                                    {
+                                                        backgroundColor:
+                                                            colors.card,
+                                                        borderColor:
+                                                            colors.border,
+                                                    },
+                                                    { marginLeft: 6 },
+                                                ]}
                                             >
-                                                Aggiungi
-                                            </Text>
-                                        </PressableScale>
-                                    </View>
-                                )
-                            })}
+                                                <Text style={{ fontSize: 14 }}>
+                                                    {enabled ? (
+                                                        <AppIcon
+                                                            name="eye"
+                                                            size={14}
+                                                            color={
+                                                                colors.textPrimary
+                                                            }
+                                                        />
+                                                    ) : (
+                                                        <AppIcon
+                                                            name="ban"
+                                                            size={14}
+                                                            color={
+                                                                colors.textSecondary
+                                                            }
+                                                        />
+                                                    )}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )
+                                })
+                            })()}
 
+                            {renderChoice(
+                                testi.settings.elementiPerBlocco,
+                                testi.settings.quantiElementiMostrareInOgni,
+                                HOME_WIDGET_COUNTS.map((n) => [n, String(n)]),
+                                userSettings?.homeWidgetCount,
+                                (homeWidgetCount) =>
+                                    updateSettings({ homeWidgetCount }),
+                            )}
+
+                            {renderSwitchRow(
+                                testi.settings.mostraSalutoConNome,
+                                testi.settings.intestazioneConNomeCognomeE,
+                                userSettings?.homeShowHeader !== false,
+                                (val) =>
+                                    updateSettings({ homeShowHeader: val }),
+                            )}
+
+                            {renderSwitchRow(
+                                testi.settings.orarioInHomeMostraDomani,
+                                testi.settings.mostraLeLezioniDiDomani,
+                                userSettings?.homeOrarioNextDay === true,
+                                (val) =>
+                                    updateSettings({ homeOrarioNextDay: val }),
+                            )}
+                            {renderSwitchRow(
+                                testi.settings.assenzeSoloDaGiustificare,
+                                testi.settings.inHomeSoloQuelleDa,
+                                userSettings?.homeAssenzeOnlyPending === true,
+                                (val) =>
+                                    updateSettings({
+                                        homeAssenzeOnlyPending: val,
+                                    }),
+                            )}
+                        </>,
+                    )}
+
+                {/* SEZIONI & BARRA */}
+                {page === "sezioni" &&
+                    renderCard(
+                        null,
+                        <>
                             <Text
                                 style={[
                                     styles.settingDesc,
                                     {
                                         color: colors.textSecondary,
-                                        marginTop: 10,
+                                        marginBottom: 12,
                                     },
                                 ]}
                             >
-                                In alternativa: tieni premuto sulla Home →
-                                Widget → Axios Righi.
+                                {riempi(testi.settings.lePrimeNellaBarra, {
+                                    barSlots,
+                                })}
                             </Text>
-                        </>
-                    ),
-                )}
+
+                            {(() => {
+                                let visibleCount = 0
+                                return sectionOrder.map(
+                                    (secKey: string, idx: number) => {
+                                        const meta = SECTION_META[secKey] || {
+                                            label: secKey,
+                                            icon: "thumb-tack",
+                                        }
+                                        const locked =
+                                            ALWAYS_VISIBLE_SECTIONS.includes(
+                                                secKey,
+                                            )
+                                        const shown = isVisible(secKey)
+                                        if (shown) visibleCount += 1
+                                        const inBar =
+                                            shown && visibleCount <= barSlots
+                                        const showDivider =
+                                            shown && visibleCount === barSlots
+
+                                        return (
+                                            <React.Fragment key={secKey}>
+                                                <View
+                                                    style={[
+                                                        styles.reorderRow,
+                                                        {
+                                                            backgroundColor:
+                                                                colors.cardAlt,
+                                                            borderColor:
+                                                                colors.border,
+                                                            opacity: shown
+                                                                ? 1
+                                                                : 0.5,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <View
+                                                        style={{
+                                                            flexDirection:
+                                                                "row",
+                                                            alignItems:
+                                                                "center",
+                                                            flex: 1,
+                                                        }}
+                                                    >
+                                                        <AppIcon
+                                                            name={meta.icon}
+                                                            size={18}
+                                                            color={
+                                                                colors.textPrimary
+                                                            }
+                                                            style={{
+                                                                marginRight: 10,
+                                                            }}
+                                                        />
+                                                        <View
+                                                            style={{ flex: 1 }}
+                                                        >
+                                                            <Text
+                                                                style={[
+                                                                    styles.reorderText,
+                                                                    {
+                                                                        color: colors.textPrimary,
+                                                                    },
+                                                                ]}
+                                                            >
+                                                                {meta.label}
+                                                            </Text>
+                                                            <Text
+                                                                style={{
+                                                                    fontSize: 11,
+                                                                    color: inBar
+                                                                        ? colors.accent
+                                                                        : colors.textSecondary,
+                                                                }}
+                                                            >
+                                                                {!shown
+                                                                    ? testi
+                                                                          .settings
+                                                                          .sezioneNascosta
+                                                                    : inBar
+                                                                      ? riempi(
+                                                                            testi
+                                                                                .settings
+                                                                                .barraInBassoPosto,
+                                                                            {
+                                                                                visibleCount,
+                                                                            },
+                                                                        )
+                                                                      : testi
+                                                                            .settings
+                                                                            .menuAltro}
+                                                            </Text>
+                                                        </View>
+                                                    </View>
+                                                    <View
+                                                        style={
+                                                            styles.reorderActions
+                                                        }
+                                                    >
+                                                        <TouchableOpacity
+                                                            disabled={idx === 0}
+                                                            onPress={() =>
+                                                                moveSection(
+                                                                    idx,
+                                                                    -1,
+                                                                )
+                                                            }
+                                                            style={[
+                                                                styles.reorderBtn,
+                                                                {
+                                                                    backgroundColor:
+                                                                        colors.card,
+                                                                    borderColor:
+                                                                        colors.border,
+                                                                },
+                                                                idx === 0 && {
+                                                                    opacity: 0.3,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            <Text
+                                                                style={{
+                                                                    color: colors.textPrimary,
+                                                                    fontWeight:
+                                                                        "bold",
+                                                                }}
+                                                            >
+                                                                <AppIcon
+                                                                    name="caret-up"
+                                                                    size={12}
+                                                                    color={
+                                                                        colors.textPrimary
+                                                                    }
+                                                                />
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                        <TouchableOpacity
+                                                            disabled={
+                                                                idx ===
+                                                                sectionOrder.length -
+                                                                    1
+                                                            }
+                                                            onPress={() =>
+                                                                moveSection(
+                                                                    idx,
+                                                                    1,
+                                                                )
+                                                            }
+                                                            style={[
+                                                                styles.reorderBtn,
+                                                                {
+                                                                    backgroundColor:
+                                                                        colors.card,
+                                                                    borderColor:
+                                                                        colors.border,
+                                                                },
+                                                                idx ===
+                                                                    sectionOrder.length -
+                                                                        1 && {
+                                                                    opacity: 0.3,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            <Text
+                                                                style={{
+                                                                    color: colors.textPrimary,
+                                                                    fontWeight:
+                                                                        "bold",
+                                                                }}
+                                                            >
+                                                                <AppIcon
+                                                                    name="caret-down"
+                                                                    size={12}
+                                                                    color={
+                                                                        colors.textPrimary
+                                                                    }
+                                                                />
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                        <TouchableOpacity
+                                                            disabled={locked}
+                                                            onPress={() =>
+                                                                toggleSectionVisible(
+                                                                    secKey,
+                                                                )
+                                                            }
+                                                            style={[
+                                                                styles.reorderBtn,
+                                                                {
+                                                                    backgroundColor:
+                                                                        colors.card,
+                                                                    borderColor:
+                                                                        colors.border,
+                                                                },
+                                                                locked && {
+                                                                    opacity: 0.35,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            <Text
+                                                                style={{
+                                                                    fontSize: 13,
+                                                                }}
+                                                            >
+                                                                {shown ? (
+                                                                    <AppIcon
+                                                                        name="eye"
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                        color={
+                                                                            colors.textPrimary
+                                                                        }
+                                                                    />
+                                                                ) : (
+                                                                    <AppIcon
+                                                                        name="ban"
+                                                                        size={
+                                                                            14
+                                                                        }
+                                                                        color={
+                                                                            colors.textSecondary
+                                                                        }
+                                                                    />
+                                                                )}
+                                                            </Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                </View>
+
+                                                {showDivider && (
+                                                    <View
+                                                        style={
+                                                            styles.dividerContainer
+                                                        }
+                                                    >
+                                                        <View
+                                                            style={[
+                                                                styles.dividerLine,
+                                                                {
+                                                                    backgroundColor:
+                                                                        colors.accent,
+                                                                },
+                                                            ]}
+                                                        />
+                                                        <Text
+                                                            style={[
+                                                                styles.dividerText,
+                                                                {
+                                                                    color: colors.accent,
+                                                                },
+                                                            ]}
+                                                        >
+                                                            {
+                                                                testi.settings
+                                                                    .barraInferioreDivisoreMenuAltro
+                                                            }
+                                                        </Text>
+                                                        <View
+                                                            style={[
+                                                                styles.dividerLine,
+                                                                {
+                                                                    backgroundColor:
+                                                                        colors.accent,
+                                                                },
+                                                            ]}
+                                                        />
+                                                    </View>
+                                                )}
+                                            </React.Fragment>
+                                        )
+                                    },
+                                )
+                            })()}
+                        </>,
+                    )}
+
+                {/* NAVIGAZIONE */}
+                {page === "sezioni" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="rocket"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.navigazione}
+                        </>,
+                        <>
+                            <Text
+                                style={[
+                                    styles.label,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {testi.settings.schermataIniziale}
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginBottom: 10,
+                                    },
+                                ]}
+                            >
+                                {testi.settings.sezioneApertaAllAvvioDell}
+                            </Text>
+                            <View style={styles.chipWrap}>
+                                {sectionOrder
+                                    .filter((key) => isVisible(key))
+                                    .map((key: string) => {
+                                        const meta = SECTION_META[key] || {
+                                            label: key,
+                                            icon: "thumb-tack",
+                                        }
+                                        const active =
+                                            userSettings?.defaultLandingTab ===
+                                            key
+                                        return (
+                                            <TouchableOpacity
+                                                key={key}
+                                                onPress={() =>
+                                                    updateSettings({
+                                                        defaultLandingTab: key,
+                                                    })
+                                                }
+                                                style={[
+                                                    styles.chip,
+                                                    {
+                                                        backgroundColor: active
+                                                            ? colors.accent
+                                                            : colors.cardAlt,
+                                                        borderColor: active
+                                                            ? colors.accent
+                                                            : colors.border,
+                                                    },
+                                                ]}
+                                            >
+                                                <Text
+                                                    style={[
+                                                        styles.chipText,
+                                                        {
+                                                            color: active
+                                                                ? "#FFFFFF"
+                                                                : colors.textPrimary,
+                                                        },
+                                                    ]}
+                                                >
+                                                    <AppIcon
+                                                        name={meta.icon}
+                                                        size={13}
+                                                        color={
+                                                            active
+                                                                ? "#FFFFFF"
+                                                                : colors.textPrimary
+                                                        }
+                                                    />{" "}
+                                                    {meta.label}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        )
+                                    })}
+                            </View>
+
+                            {renderSwitchRow(
+                                testi.settings.pulsanteQrNellaBarra,
+                                testi.settings.mostraIlBadgeQrAl,
+                                userSettings?.showQrFab !== false,
+                                (val) => updateSettings({ showQrFab: val }),
+                            )}
+                            {renderSwitchRow(
+                                testi.settings.mostraINomiSottoLe,
+                                testi.settings.utileFincheNonRiconosciLe,
+                                userSettings?.showTabLabels ?? true,
+                                (val) => updateSettings({ showTabLabels: val }),
+                            )}
+                            {renderChoice(
+                                testi.settings.compitiApriCome,
+                                testi.settings.calendarioOppureElenco,
+                                [
+                                    ["calendario", testi.settings.calendario],
+                                    ["lista", testi.settings.lista],
+                                ],
+                                userSettings?.defaultCompitiView,
+                                (defaultCompitiView) =>
+                                    updateSettings({ defaultCompitiView }),
+                            )}
+                            {renderSwitchRow(
+                                testi.settings.circolariNonLetteInAlto,
+                                testi.settings.spentoInOrdineDiData,
+                                userSettings?.unreadFirst === true,
+                                (unreadFirst) =>
+                                    updateSettings({ unreadFirst }),
+                            )}
+                        </>,
+                    )}
+
+                {/* WIDGET ANDROID */}
+                {page === "widget" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="puzzle-piece"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.widgetSullaSchermataHome}
+                        </>,
+                        !WidgetSyncService.isAvailable() ? (
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    { color: colors.textSecondary },
+                                ]}
+                            >
+                                {testi.settings.iWidgetSonoDisponibiliSolo}
+                            </Text>
+                        ) : (
+                            <>
+                                <Text
+                                    style={[
+                                        styles.settingDesc,
+                                        {
+                                            color: colors.textSecondary,
+                                            marginBottom: 12,
+                                        },
+                                    ]}
+                                >
+                                    {testi.settings.toccaAggiungiEConfermaLa}
+                                </Text>
+
+                                {[
+                                    {
+                                        key: "qr",
+                                        icon: "qrcode",
+                                        title: testi.settings.codiceQr,
+                                        subtitle:
+                                            testi.settings.ilTuoPassDIngresso,
+                                        onAdd: () => addAndroidWidget("qr"),
+                                    },
+                                    ...ANDROID_WIDGET_PRESETS.map((preset) => ({
+                                        key: preset.sectionKey,
+                                        icon:
+                                            ALL_SECTIONS.find(
+                                                (item) =>
+                                                    item.key ===
+                                                    preset.sectionKey,
+                                            )?.icon ?? "thumb-tack",
+                                        title: preset.title,
+                                        subtitle: "",
+                                        onAdd: () =>
+                                            addAndroidWidget("content", preset),
+                                    })),
+                                ].map((item, index) => {
+                                    const busy = addingWidget === item.key
+                                    return (
+                                        <View
+                                            key={item.key}
+                                            style={[
+                                                styles.widgetRow,
+                                                {
+                                                    borderColor: colors.border,
+                                                    borderTopWidth:
+                                                        index === 0 ? 0 : 1,
+                                                },
+                                            ]}
+                                        >
+                                            <View
+                                                style={[
+                                                    styles.widgetRowIcon,
+                                                    {
+                                                        backgroundColor:
+                                                            colors.cardAlt,
+                                                        borderColor:
+                                                            colors.border,
+                                                    },
+                                                ]}
+                                            >
+                                                <AppIcon
+                                                    name={item.icon}
+                                                    size={18}
+                                                    color={colors.accent}
+                                                />
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                                <Text
+                                                    style={[
+                                                        styles.widgetRowTitle,
+                                                        {
+                                                            color: colors.textPrimary,
+                                                        },
+                                                    ]}
+                                                    numberOfLines={1}
+                                                >
+                                                    {item.title}
+                                                </Text>
+                                                {!!item.subtitle && (
+                                                    <Text
+                                                        style={[
+                                                            styles.widgetRowSubtitle,
+                                                            {
+                                                                color: colors.textSecondary,
+                                                            },
+                                                        ]}
+                                                        numberOfLines={1}
+                                                    >
+                                                        {item.subtitle}
+                                                    </Text>
+                                                )}
+                                            </View>
+                                            <PressableScale
+                                                onPress={() =>
+                                                    void item.onAdd()
+                                                }
+                                                disabled={addingWidget !== null}
+                                                accessibilityRole="button"
+                                                accessibilityLabel={riempi(
+                                                    testi.settings
+                                                        .aggiungiWidget,
+                                                    { title: item.title },
+                                                )}
+                                                style={[
+                                                    styles.widgetAddButton,
+                                                    {
+                                                        backgroundColor:
+                                                            colors.accent,
+                                                    },
+                                                ]}
+                                            >
+                                                {busy ? (
+                                                    <ActivityIndicator
+                                                        size="small"
+                                                        color="#FFFFFF"
+                                                    />
+                                                ) : (
+                                                    <AppIcon
+                                                        name="plus"
+                                                        size={12}
+                                                        color="#FFFFFF"
+                                                    />
+                                                )}
+                                                <Text
+                                                    style={
+                                                        styles.widgetAddButtonText
+                                                    }
+                                                >
+                                                    {testi.comuni.aggiungi}
+                                                </Text>
+                                            </PressableScale>
+                                        </View>
+                                    )
+                                })}
+
+                                <Text
+                                    style={[
+                                        styles.settingDesc,
+                                        {
+                                            color: colors.textSecondary,
+                                            marginTop: 10,
+                                        },
+                                    ]}
+                                >
+                                    {
+                                        testi.settings
+                                            .inAlternativaTieniPremutoSulla
+                                    }
+                                </Text>
+                            </>
+                        ),
+                    )}
 
                 {/* SINCRONIZZAZIONE CALENDARIO (un browser non puo' usarlo) */}
-                {Platform.OS !== "web" &&
+                {page === "calendario" &&
+                    Platform.OS !== "web" &&
                     renderCard(
                         <>
                             <AppIcon
@@ -1887,26 +2152,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Sincronizzazione Calendario
+                            {testi.settings.sincronizzazioneCalendario}
                         </>,
                         <>
-                            <Text
-                                style={[
-                                    styles.settingDesc,
-                                    {
-                                        color: colors.textSecondary,
-                                        marginBottom: 12,
-                                    },
-                                ]}
-                            >
-                                Copia i compiti dei prossimi giorni nel
-                                calendario del telefono.
-                            </Text>
                             <ActionButton
                                 theme={theme}
                                 icon="calendar"
-                                label="Aggiungi i compiti"
-                                loadingLabel="Aggiungo…"
+                                label={testi.settings.aggiungiICompiti}
+                                loadingLabel={testi.settings.aggiungo}
                                 loading={syncingCalendar}
                                 onPress={confirmSyncCalendar}
                             />
@@ -1914,7 +2167,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     )}
 
                 {/* STUDENTE (solo account con piu' figli) */}
-                {studenti.length > 1 &&
+                {page === "account" &&
+                    studenti.length > 1 &&
                     renderCard(
                         <>
                             <AppIcon
@@ -1922,7 +2176,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Studente
+                            {testi.comuni.studente}
                         </>,
                         <>
                             <Text
@@ -1934,9 +2188,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     },
                                 ]}
                             >
-                                Scegli di chi vedere il registro. Documenti,
-                                libri, PagoScuola, archivio circolari e giornata
-                                in Home sono disponibili solo per il primo.
+                                {testi.settings.scegliDiChiVedereIl}
                             </Text>
                             <View style={styles.chipWrap}>
                                 {studenti.map((st, i) => {
@@ -1953,7 +2205,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                     )
                                                 } catch {
                                                     toast.error(
-                                                        "Studente non cambiato. Controlla internet e riprova.",
+                                                        testi.settings
+                                                            .studenteNonCambiatoControllaInternet,
                                                     )
                                                     return
                                                 }
@@ -1989,7 +2242,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     )}
 
                 {/* ANNO SCOLASTICO (solo development) */}
-                {SchoolYear.enabled &&
+                {page === "account" &&
+                    SchoolYear.enabled &&
                     renderCard(
                         <>
                             <AppIcon
@@ -1997,7 +2251,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Anno scolastico
+                            {testi.comuni.annoScolastico}
                         </>,
                         <>
                             <Text
@@ -2009,11 +2263,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     },
                                 ]}
                             >
-                                Guarda i dati degli anni passati (dal portale
-                                web di Axios): voti, compiti, verifiche,
-                                argomenti, assenze, pagella, documenti e
-                                circolari d'archivio. Note, orario, permessi e
-                                la Home restano solo per l'anno corrente.
+                                {testi.settings.guardaIDatiDegliAnni}
                             </Text>
                             {schoolYears === null ? (
                                 <Text
@@ -2022,7 +2272,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    Caricamento anni...
+                                    {testi.comuni.carico}
                                 </Text>
                             ) : schoolYears.length === 0 ? (
                                 <Text
@@ -2031,7 +2281,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                         { color: colors.textSecondary },
                                     ]}
                                 >
-                                    Nessun anno trovato nel curriculum.
+                                    {
+                                        testi.settings
+                                            .nessunAnnoTrovatoNelCurriculum
+                                    }
                                 </Text>
                             ) : (
                                 <View style={styles.chipWrap}>
@@ -2049,8 +2302,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                     )
                                                     toast.info(
                                                         isCurrent
-                                                            ? "Anno corrente"
-                                                            : "Anno " + year,
+                                                            ? testi.settings
+                                                                  .annoCorrente
+                                                            : riempi(
+                                                                  testi.settings
+                                                                      .anno,
+                                                                  { year },
+                                                              ),
                                                     )
                                                 }}
                                                 style={[
@@ -2077,7 +2335,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                                 >
                                                     {year}
                                                     {isCurrent
-                                                        ? " (corrente)"
+                                                        ? testi.settings
+                                                              .corrente
                                                         : ""}
                                                 </Text>
                                             </TouchableOpacity>
@@ -2089,7 +2348,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     )}
 
                 {/* AGGIORNAMENTI */}
-                {Platform.OS === "android" &&
+                {page === "aggiornamenti" &&
+                    Platform.OS === "android" &&
                     onCheckForUpdates &&
                     renderCard(
                         <>
@@ -2098,7 +2358,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Aggiornamenti
+                            {testi.settings.aggiornamenti}
                         </>,
                         <>
                             <Text
@@ -2107,16 +2367,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Versione installata {CURRENT_BUILD_VERSION}
-                                {CURRENT_BUILD_CODE
-                                    ? " (" + CURRENT_BUILD_CODE + ")"
-                                    : ""}
+                                {riempi(testi.settings.versioneInstallata, {
+                                    CURRENT_BUILD_VERSION,
+                                    valore: CURRENT_BUILD_CODE
+                                        ? " (" + CURRENT_BUILD_CODE + ")"
+                                        : "",
+                                })}
                             </Text>
                             <ActionButton
                                 theme={theme}
                                 icon="refresh"
-                                label="Controlla aggiornamenti"
-                                loadingLabel="Controllo in corso..."
+                                label={testi.settings.controllaAggiornamenti}
+                                loadingLabel={testi.settings.controllo}
                                 loading={checkingUpdates}
                                 onPress={checkForUpdates}
                             />
@@ -2124,113 +2386,129 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     )}
 
                 {/* SEGNALAZIONE ERRORI */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="bug"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Problemi e messaggi
-                    </>,
-                    <>
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                { color: colors.textSecondary },
-                            ]}
-                        >
-                            Quando qualcosa va storto l'app prepara una
-                            segnalazione e chiede se inviarla allo sviluppatore.
-                            Quelle non inviate si eliminano dopo 7 giorni.
-                        </Text>
-                        {renderSwitchRow(
-                            "Invia le segnalazioni in automatico",
-                            "Senza chiedere ogni volta",
-                            logAutoSend,
-                            async (val) => {
-                                setLogAutoSend(val)
-                                await ErrorReporter.setAutoSend(val)
-                                setLogReports(await ErrorReporter.list())
-                            },
-                        )}
-                        <TouchableOpacity
-                            onPress={() => setShowLogInfo((v) => !v)}
-                            style={{ paddingVertical: 8 }}
-                        >
+                {page === "problemi" &&
+                    renderCard(
+                        <>
+                            <AppIcon
+                                name="bug"
+                                size={16}
+                                color={colors.textPrimary}
+                            />{" "}
+                            {testi.settings.problemiEMessaggi}
+                        </>,
+                        <>
+                            <FeedbackBox theme={theme} />
                             <Text
-                                style={{
-                                    color: colors.accent,
-                                    fontWeight: "700",
-                                    fontSize: 13,
-                                }}
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginTop: 20,
+                                    },
+                                ]}
                             >
-                                <AppIcon
-                                    name={
-                                        showLogInfo
-                                            ? "caret-down"
-                                            : "caret-right"
-                                    }
-                                    size={12}
-                                    color={colors.accent}
-                                />{" "}
-                                Cosa contiene una segnalazione
+                                {testi.settings.quandoQualcosaVaStortoL}
                             </Text>
-                        </TouchableOpacity>
-                        {showLogInfo && <LogContentsNotice theme={theme} />}
-                        {renderSwitchRow(
-                            "Chiedi quando qualcosa non torna",
-                            "Al massimo una volta a settimana, solo se l'app nota un comportamento strano",
-                            askFeedback,
-                            (val) => {
-                                setAskFeedback(val)
-                                Feedback.setEnabled(val)
-                            },
-                        )}
-                        <Text
-                            style={[
-                                styles.settingDesc,
-                                { color: colors.textSecondary, marginTop: 8 },
-                            ]}
-                        >
-                            {logReports.length === 0
-                                ? "Nessuna segnalazione da inviare."
-                                : logReports.length === 1
-                                  ? "1 segnalazione salvata"
-                                  : logReports.length + " segnalazioni salvate"}
-                            {logReports.some((r) => r.status === "queued")
-                                ? " · in attesa di invio"
-                                : ""}
-                        </Text>
-                        {logReports.length > 0 && (
-                            <>
-                                <ActionButton
-                                    theme={theme}
-                                    icon="paper-plane"
-                                    label="Invia ora"
-                                    loadingLabel="Invio in corso..."
-                                    loading={sendingLogs}
-                                    onPress={sendLogsNow}
-                                />
-                                <ActionButton
-                                    theme={theme}
-                                    icon="trash"
-                                    variant="secondary"
-                                    label="Elimina le segnalazioni"
-                                    onPress={async () => {
-                                        await ErrorReporter.deleteAll()
-                                        await refreshLogs()
-                                        toast.success("Segnalazioni eliminate")
+                            {renderSwitchRow(
+                                testi.settings.inviaLeSegnalazioniInAutomatico,
+                                testi.settings.senzaChiedereOgniVolta,
+                                logAutoSend,
+                                async (val) => {
+                                    setLogAutoSend(val)
+                                    await ErrorReporter.setAutoSend(val)
+                                    setLogReports(await ErrorReporter.list())
+                                },
+                            )}
+                            <TouchableOpacity
+                                onPress={() => setShowLogInfo((v) => !v)}
+                                style={{ paddingVertical: 8 }}
+                            >
+                                <Text
+                                    style={{
+                                        color: colors.accent,
+                                        fontWeight: "700",
+                                        fontSize: 13,
                                     }}
-                                    style={{ marginTop: 8 }}
-                                />
-                            </>
-                        )}
-                    </>,
-                )}
+                                >
+                                    <AppIcon
+                                        name={
+                                            showLogInfo
+                                                ? "caret-down"
+                                                : "caret-right"
+                                        }
+                                        size={12}
+                                        color={colors.accent}
+                                    />{" "}
+                                    {testi.settings.cosaContieneUnaSegnalazione}
+                                </Text>
+                            </TouchableOpacity>
+                            {showLogInfo && <LogContentsNotice theme={theme} />}
+                            {renderSwitchRow(
+                                testi.settings.chiediQuandoQualcosaNonTorna,
+                                testi.settings.alMassimoUnaVoltaA,
+                                askFeedback,
+                                (val) => {
+                                    setAskFeedback(val)
+                                    Feedback.setEnabled(val)
+                                },
+                            )}
+                            <Text
+                                style={[
+                                    styles.settingDesc,
+                                    {
+                                        color: colors.textSecondary,
+                                        marginTop: 8,
+                                    },
+                                ]}
+                            >
+                                {logReports.length === 0
+                                    ? testi.settings
+                                          .nessunaSegnalazioneDaInviare
+                                    : logReports.length === 1
+                                      ? testi.settings.n1SegnalazioneSalvata
+                                      : riempi(
+                                            testi.settings.segnalazioniSalvate,
+                                            { length: logReports.length },
+                                        )}
+                                {logReports.some((r) => r.status === "queued")
+                                    ? testi.settings.inAttesaDiInvio
+                                    : ""}
+                            </Text>
+                            {logReports.length > 0 && (
+                                <>
+                                    <ActionButton
+                                        theme={theme}
+                                        icon="paper-plane"
+                                        label={testi.settings.inviaOra}
+                                        loadingLabel={testi.comuni.invioInCorso}
+                                        loading={sendingLogs}
+                                        onPress={sendLogsNow}
+                                    />
+                                    <ActionButton
+                                        theme={theme}
+                                        icon="trash"
+                                        variant="secondary"
+                                        label={
+                                            testi.settings.eliminaLeSegnalazioni
+                                        }
+                                        onPress={async () => {
+                                            await ErrorReporter.deleteAll()
+                                            await refreshLogs()
+                                            toast.success(
+                                                testi.settings
+                                                    .segnalazioniEliminate,
+                                            )
+                                        }}
+                                        style={{ marginTop: 8 }}
+                                    />
+                                </>
+                            )}
+                        </>,
+                    )}
 
                 {/* NOTIFICHE */}
-                {pushAllowed !== null &&
+                {page === "notifiche" &&
+                    pushAllowed !== null &&
                     renderCard(
                         <>
                             <AppIcon
@@ -2238,7 +2516,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 size={16}
                                 color={colors.textPrimary}
                             />{" "}
-                            Notifiche
+                            {testi.settings.notifiche}
                         </>,
                         <>
                             <Text
@@ -2248,74 +2526,81 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                                 ]}
                             >
                                 {pushAllowed
-                                    ? "Attive: l'app ti avvisa di voti, compiti e circolari."
-                                    : "Disattivate: il telefono non ti avvisa. Tocca il pulsante, apri «Notifiche» e attivale."}
+                                    ? testi.settings.scegliDiCosaVuoiEssere
+                                    : testi.settings.disattivateIlTelefonoNonTi}
                             </Text>
                             {!pushAllowed && (
                                 <ActionButton
                                     theme={theme}
-                                    label="Attiva le notifiche"
+                                    label={testi.settings.attivaLeNotifiche}
                                     onPress={() =>
                                         Linking.openSettings().catch(() => {})
                                     }
                                     style={{ marginTop: 10 }}
                                 />
                             )}
+                            {pushAllowed && (
+                                <PushSettings
+                                    theme={theme}
+                                    renderRow={renderSwitchRow}
+                                />
+                            )}
                         </>,
                     )}
 
                 {/* ACCOUNT & LOGOUT */}
-                {renderCard(
-                    <>
-                        <AppIcon
-                            name="lock"
-                            size={16}
-                            color={colors.textPrimary}
-                        />{" "}
-                        Account
-                    </>,
-                    <>
-                        {canConfirmDeviceOwner && (
-                            <ActionButton
-                                label="Mostra la password di Axios"
-                                icon="eye"
-                                variant="secondary"
-                                theme={theme}
-                                onPress={showPassword}
-                                style={{ marginBottom: 10 }}
-                            />
-                        )}
-                        <TouchableOpacity
-                            style={styles.logoutButton}
-                            onPress={confirmLogout}
-                            disabled={leaving}
-                            accessibilityRole="button"
-                        >
-                            <Text style={styles.logoutButtonText}>
-                                {leaving ? "Esco…" : "Esci dall'account"}
-                            </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[
-                                styles.resetButton,
-                                {
-                                    borderColor: colors.border,
-                                    backgroundColor: colors.cardAlt,
-                                },
-                            ]}
-                            onPress={handleReset}
-                        >
-                            <Text
-                                style={[
-                                    styles.resetButtonText,
-                                    { color: colors.textPrimary },
-                                ]}
+                {page === "account" &&
+                    renderCard(
+                        null,
+                        <>
+                            {canConfirmDeviceOwner && (
+                                <ActionButton
+                                    label={
+                                        testi.settings.mostraLaPasswordDiAxios
+                                    }
+                                    icon="eye"
+                                    variant="secondary"
+                                    theme={theme}
+                                    onPress={showPassword}
+                                    style={{ marginBottom: 10 }}
+                                />
+                            )}
+                            <TouchableOpacity
+                                style={styles.logoutButton}
+                                onPress={confirmLogout}
+                                disabled={leaving}
+                                accessibilityRole="button"
                             >
-                                Ripristina impostazioni predefinite
-                            </Text>
-                        </TouchableOpacity>
-                    </>,
-                )}
+                                <Text style={styles.logoutButtonText}>
+                                    {leaving
+                                        ? testi.settings.esco
+                                        : testi.settings.esciDallAccount}
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[
+                                    styles.resetButton,
+                                    {
+                                        borderColor: colors.border,
+                                        backgroundColor: colors.cardAlt,
+                                    },
+                                ]}
+                                onPress={handleReset}
+                            >
+                                <Text
+                                    style={[
+                                        styles.resetButtonText,
+                                        { color: colors.textPrimary },
+                                    ]}
+                                >
+                                    {
+                                        testi.settings
+                                            .ripristinaImpostazioniPredefinite
+                                    }
+                                </Text>
+                            </TouchableOpacity>
+                        </>,
+                    )}
             </ScrollView>
         </>
     )
@@ -2350,9 +2635,44 @@ const styles = StyleSheet.create({
     },
     widgetAddButtonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 13 },
     container: { flex: 1 },
-    header: { padding: 20, paddingBottom: 8 },
+    content: { paddingBottom: 24 },
+    header: {
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 20,
+        paddingVertical: 14,
+        minHeight: 64,
+    },
+    back: {
+        width: 44,
+        height: 44,
+        marginLeft: -14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    groupTitle: {
+        fontSize: 13,
+        fontWeight: "700",
+        marginHorizontal: 20,
+        marginBottom: 6,
+    },
+    group: {
+        marginHorizontal: 16,
+        marginBottom: 18,
+        borderRadius: 16,
+        borderWidth: 1,
+    },
+    menuRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        minHeight: 58,
+        paddingVertical: 8,
+        paddingHorizontal: 14,
+    },
+    menuIcon: { width: 26, marginRight: 12, alignItems: "center" },
+    menuLabel: { fontSize: 15, fontWeight: "600" },
+    menuDesc: { fontSize: 12, marginTop: 2 },
     title: { fontSize: 22, fontWeight: "bold" },
-    subtitle: { fontSize: 12, marginTop: 6, lineHeight: 17 },
     card: {
         marginHorizontal: 16,
         marginBottom: 16,

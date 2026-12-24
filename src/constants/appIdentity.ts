@@ -11,6 +11,7 @@
 //      tagliati dalla forma dell icona del launcher)
 //   2. aggiungi una riga qui sotto
 
+import { testi } from "../testi"
 export interface AppIconOption {
     key: string
     label: string
@@ -20,27 +21,27 @@ export interface AppIconOption {
 export const APP_ICONS: AppIconOption[] = [
     {
         key: "righi_1",
-        label: "Righi chiaro",
+        label: testi.appIdentity.righiChiaro,
         image: require("../../assets/icons/righi_1.png"),
     },
     {
         key: "righi_2",
-        label: "Righi azzurro",
+        label: testi.appIdentity.righiAzzurro,
         image: require("../../assets/icons/righi_2.png"),
     },
     {
         key: "righi_3",
-        label: "Righi scuro",
+        label: testi.appIdentity.righiScuro,
         image: require("../../assets/icons/righi_3.png"),
     },
     {
         key: "righi_4",
-        label: "Righi blu",
+        label: testi.appIdentity.righiBlu,
         image: require("../../assets/icons/righi_4.png"),
     },
 ]
 
-export const DEFAULT_APP_NAME = "Registro Axios Righi"
+export const DEFAULT_APP_NAME = testi.appIdentity.registroAxiosRighi
 export const MAX_APP_NAME_LENGTH = 28
 
 // null = icona originale dell app (nessuna voce del catalogo).

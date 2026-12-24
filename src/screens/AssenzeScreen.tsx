@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     View,
@@ -20,7 +21,7 @@ import { showDialog } from "../components/Dialog"
 import { ListState, type LoadStatus } from "../components/ListState"
 import { UniversalCard } from "../components/UniversalCard"
 import { getColors, ThemeMode } from "../constants/colors"
-import { calcoloIndicator, calcoloLabel } from "../utils/flags"
+import { calcoloIndicator } from "../utils/flags"
 import type { SchoolRules } from "../utils/schoolRules"
 
 const NL = String.fromCharCode(10)
@@ -28,9 +29,9 @@ const NL = String.fromCharCode(10)
 type FilterKey = "tutte" | "daGiustificare" | "giustificate"
 
 const FILTERS: { key: FilterKey; label: string }[] = [
-    { key: "tutte", label: "Tutte" },
-    { key: "daGiustificare", label: "Da giustificare" },
-    { key: "giustificate", label: "Giustificate" },
+    { key: "tutte", label: testi.comuni.tutte },
+    { key: "daGiustificare", label: testi.assenze.daGiustificare },
+    { key: "giustificate", label: testi.assenze.giustificate },
 ]
 
 const parseDay = (value?: string): number => {
@@ -104,10 +105,11 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     // Stesse condizioni dell'app ufficiale.
     const bloccata = (item: any): string | null => {
-        if (SchoolYear.isPast()) return "Anno passato: sola lettura"
-        if (item?.giustificabile === false) return "Non giustificabile dall'app"
+        if (SchoolYear.isPast()) return testi.assenze.annoPassatoSolaLettura
+        if (item?.giustificabile === false)
+            return testi.assenze.nonGiustificabileDallApp
         if (regole?.giustifica === false)
-            return "Questo account non è autorizzato a giustificare"
+            return testi.assenze.questoAccountNonEAutorizzato
         return null
     }
 
@@ -131,7 +133,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const groups: { key: string; label: string; items: any[] }[] = []
     for (const item of filtered) {
-        const label = item?.quadrimestre || "Assenze"
+        const label = item?.quadrimestre || testi.comuni.assenze
         const existing = groups.find((g) => g.label === label)
         if (existing) existing.items.push(item)
         else
@@ -182,19 +184,19 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                         ? {
                               ...a,
                               giustificata: true,
-                              giustificataDa: "Tu",
+                              giustificataDa: testi.assenze.tu,
                           }
                         : a,
                 ),
             )
             Feedback.giustificata(String(selected.id))
             setSelected(null)
-            toast.success("Giustificazione inviata alla scuola")
+            toast.success(testi.assenze.giustificazioneInviataAllaScuola)
         } catch (e) {
             setSelected(null)
             showDialog(
-                "Giustificazione non confermata",
-                friendlyError(e, "La scuola non l'ha accettata. Riprova."),
+                testi.assenze.giustificazioneNonConfermata,
+                friendlyError(e, testi.assenze.laScuolaNonLHa),
             )
             // Se la richiesta era arrivata lo stesso, l'elenco lo mostra.
             loadData()
@@ -209,39 +211,49 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         const lines: string[] = []
         if (item?.orario) {
             lines.push(
-                "Ora: " +
-                    item.orario +
-                    (item?.ora ? " - " + item.ora + " ora" : ""),
+                riempi(testi.assenze.ora, {
+                    orario: item.orario,
+                    valore: item?.ora
+                        ? riempi(testi.assenze.oraNumero, { ora: item.ora })
+                        : "",
+                }),
             )
         }
-        lines.push(item?.motivo || "Nessun motivo indicato")
-        const calcolo = calcoloLabel(item?.calcolata)
-        if (calcolo) lines.push(calcolo)
+        lines.push(item?.motivo || testi.assenze.nessunMotivoIndicato)
         if (justified) {
             const da = item?.giustificataDa
             const automatica = da === "Permanente" || da === "Periodica"
             const who = da || "N/D"
             const when = item?.giustificataData
-                ? " il " + item.giustificataData
+                ? riempi(testi.assenze.quando, { data: item.giustificataData })
                 : ""
             lines.push(
                 automatica
-                    ? "Giustificazione " + da.toLowerCase() + when
-                    : "Giustificata da " + who + when,
+                    ? riempi(testi.assenze.giustificazione, {
+                          da: da.toLowerCase(),
+                          when,
+                      })
+                    : riempi(testi.assenze.giustificataDa, { who, when }),
             )
         }
 
         return (
             <UniversalCard
                 key={(item?.id || "assenza") + "-" + idx}
-                subject={item?.tipo || "Assenza"}
+                subject={item?.tipo || testi.comuni.assenza}
                 date={item?.data || ""}
                 title={
-                    justified ? undefined : (blocco ?? "Tocca per giustificare")
+                    justified
+                        ? undefined
+                        : (blocco ?? testi.assenze.toccaPerGiustificare)
                 }
                 content={lines.join(NL)}
-                type={item?.tipo || "Assenza"}
-                badgeText={justified ? "GIUSTIFICATA" : "DA GIUSTIFICARE"}
+                type={item?.tipo || testi.comuni.assenza}
+                badgeText={
+                    justified
+                        ? testi.comuni.giustificata
+                        : testi.comuni.daGiustificare
+                }
                 badgeColor={justified ? "#10B981" : "#EF4444"}
                 indicator={calcoloIndicator(item?.calcolata, theme)}
                 onPress={
@@ -265,14 +277,14 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Assenze e Giustificazioni
+                    {testi.assenze.assenzeEGiustificazioni}
                 </Text>
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
                     {SchoolYear.isPast()
-                        ? "Totale dell'anno scelto"
-                        : "Totale di quest'anno scolastico"}
+                        ? testi.assenze.totaleDellAnnoScelto
+                        : testi.assenze.totaleDiQuestAnnoScolastico}
                 </Text>
             </View>
 
@@ -283,15 +295,20 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                     status !== "ok" && { display: "none" },
                 ]}
             >
-                {renderStat("Totale", totale, colors.tint, colors.cardAlt)}
                 {renderStat(
-                    "Giustificate",
+                    testi.assenze.totale,
+                    totale,
+                    colors.tint,
+                    colors.cardAlt,
+                )}
+                {renderStat(
+                    testi.assenze.giustificate,
                     giustificate,
                     colors.success,
                     colors.cardAlt,
                 )}
                 {renderStat(
-                    "Da giustificare",
+                    testi.assenze.daGiustificare,
                     daGiustificare,
                     colors.danger,
                     colors.cardAlt,
@@ -340,10 +357,10 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                     status={status}
                     empty={
                         totale === 0
-                            ? "Nessuna assenza registrata."
+                            ? testi.comuni.nessunaAssenzaRegistrata
                             : filter === "daGiustificare"
-                              ? "Niente da giustificare."
-                              : "Nessuna assenza giustificata."
+                              ? testi.assenze.nienteDaGiustificare
+                              : testi.assenze.nessunaAssenzaGiustificata
                     }
                     onRetry={loadData}
                     theme={theme}
@@ -376,7 +393,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
 
             {data.some((a) => a?.giustificata !== true && !bloccata(a)) && (
                 <Text style={[styles.note, { color: colors.textSecondary }]}>
-                    Tocca un'assenza da giustificare per aprirla.
+                    {testi.assenze.toccaUnAssenzaDaGiustificare}
                 </Text>
             )}
 
@@ -402,7 +419,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            Giustifica
+                            {testi.assenze.giustifica}
                         </Text>
                         <Text
                             style={[
@@ -413,7 +430,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                             {selected?.data
                                 ? selected.data +
                                   " - " +
-                                  (selected?.tipo || "Assenza")
+                                  (selected?.tipo || testi.comuni.assenza)
                                 : ""}
                         </Text>
 
@@ -424,10 +441,10 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                             ]}
                         >
                             {motivi?.length === 0
-                                ? "La scuola non chiede il motivo"
+                                ? testi.assenze.laScuolaNonChiedeIl
                                 : motivi === null
-                                  ? "Carico i motivi… Se non arrivano, controlla internet."
-                                  : "Scegli il motivo"}
+                                  ? testi.assenze.caricoIMotiviSeNon
+                                  : testi.assenze.scegliIlMotivo}
                         </Text>
                         <ScrollView
                             style={[
@@ -490,7 +507,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    Annulla
+                                    {testi.comuni.annulla}
                                 </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -514,7 +531,7 @@ export const AssenzeScreen: React.FC<{ theme?: ThemeMode }> = ({
                                             { color: "#FFFFFF" },
                                         ]}
                                     >
-                                        Giustifica
+                                        {testi.assenze.giustifica}
                                     </Text>
                                 )}
                             </TouchableOpacity>

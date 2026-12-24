@@ -4,6 +4,7 @@
 // worker asks the page for the manifest and the icons when the browser
 // reads them (at install time). Reloading the page goes back to the
 // default. To change the icon later: remove the app and install it again.
+import { testi } from "../testi"
 import { Platform } from "react-native"
 
 const SIZES = [512, 192, 180] as const
@@ -25,7 +26,8 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
         const img = new window.Image()
         img.crossOrigin = "anonymous"
         img.onload = () => resolve(img)
-        img.onerror = () => reject(new Error("Immagine non leggibile"))
+        img.onerror = () =>
+            reject(new Error(testi.webInstallIcon.immagineNonLeggibile))
         img.src = src
     })
 }
@@ -109,7 +111,7 @@ function setHead(a: Appearance | null) {
     const title = document.querySelector(
         'meta[name="apple-mobile-web-app-title"]',
     )
-    title?.setAttribute("content", a?.name ?? "Axios Righi")
+    title?.setAttribute("content", a?.name ?? testi.comuni.axiosRighi)
 }
 
 export const WebInstallIcon = {
@@ -119,7 +121,8 @@ export const WebInstallIcon = {
 
     /** Uses `imageUrl` and `name` for the next install (memory only). */
     async apply(imageUrl: string, name: string): Promise<void> {
-        if (!this.isAvailable()) throw new Error("Solo nella versione web.")
+        if (!this.isAvailable())
+            throw new Error(testi.webInstallIcon.soloNellaVersioneWeb)
         listen()
         if (!baseManifest) {
             try {
@@ -136,7 +139,7 @@ export const WebInstallIcon = {
         for (const size of SIZES) icons[size] = await renderIcon(img, size)
         current = {
             version: Date.now(),
-            name: name.trim().slice(0, 30) || "Axios Righi",
+            name: name.trim().slice(0, 30) || testi.comuni.axiosRighi,
             icons,
         }
         setHead(current)

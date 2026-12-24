@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import {
     AgendaEdits,
     agendaDoneItem,
@@ -17,6 +18,7 @@ import {
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
 import { PressableScale, SkeletonList } from "../components/ui"
+import { DataCache } from "../services/cache"
 import { ApiService } from "../services/apiService"
 import {
     StorageService,
@@ -34,6 +36,7 @@ import {
     currentPeriodGrades,
     formatAverage,
     generalAverage,
+    gradeColor,
 } from "../utils/grades"
 import {
     HOME_WIDGET_META,
@@ -76,8 +79,11 @@ const capitalize = (value: string) =>
 const timelineContent = (event: any): string => {
     if (event?.descrizione) return event.descrizione
     const ora = Array.isArray(event?.ora) ? event.ora : []
-    if (ora[1]) return `${ora[1]}${ora[0] ? ` (ora ${ora[0]})` : ""}`
-    return "Nessun dettaglio disponibile."
+    if (ora[1])
+        return ora[0]
+            ? riempi(testi.home.oraDiLezione, { orario: ora[1], ora: ora[0] })
+            : String(ora[1])
+    return testi.home.nessunDettaglioDisponibile
 }
 
 const parseDateMs = (value?: string): number => {
@@ -94,10 +100,107 @@ const parseDateMs = (value?: string): number => {
     return isNaN(parsed) ? 0 : parsed
 }
 
+type Rows = (data: any[]) => void
+interface HomeSetters {
+    settings: UserSettings | null
+    theme: "dark" | "light"
+    setSettings: (settings: UserSettings) => void
+    setStates: React.Dispatch<
+        React.SetStateAction<Record<string, "ok" | "error">>
+    >
+    setDoneIds: (ids: string[]) => void
+    setCompiti: Rows
+    setVerifiche: Rows
+    setVoti: Rows
+    setComunicazioni: Rows
+    setAssenze: Rows
+    setOrario: Rows
+}
+
+let lastWidgets = ""
+/** Tornare alla Home senza dati nuovi non rifa' i widget. */
+async function syncWidgets(theme: "dark" | "light") {
+    const qr = ApiService.getQRCode()
+    const edits = JSON.stringify(await AgendaEdits.load())
+    const now = [DataCache.revision(), theme, qr, edits].join("|")
+    if (now === lastWidgets) return
+    await WidgetSyncService.syncWidgetData(qr, theme)
+    // Dopo: i widget possono aver scaricato altro.
+    lastWidgets = [DataCache.revision(), theme, qr, edits].join("|")
+}
+
+async function loadHome(home: HomeSetters) {
+    const { settings, theme, setSettings, setStates } = home
+    try {
+        const loaded = settings || (await StorageService.getUserSettings())
+        if (!settings) setSettings(loaded)
+        const active = new Set(loaded?.homeSections || [])
+
+        // Ognuno per conto suo: se uno non arriva gli altri si vedono.
+        const load = async (
+            key: string,
+            fetcher: () => Promise<any[]>,
+            apply: (data: any[]) => void,
+        ) => {
+            try {
+                apply(await fetcher())
+                setStates((s) => ({ ...s, [key]: "ok" }))
+            } catch (e) {
+                console.warn(key + ":", e)
+                setStates((s) => ({ ...s, [key]: s[key] ?? "error" }))
+            }
+        }
+        const tasks = [
+            StorageService.getCompitiDone().then(home.setDoneIds),
+            load("compiti", () => ApiService.getCompiti(), home.setCompiti),
+            load(
+                "verifiche",
+                () => ApiService.getVerifiche(),
+                home.setVerifiche,
+            ),
+            load("voti", () => ApiService.getVoti(), home.setVoti),
+        ]
+        if (active.has("comunicazioni"))
+            tasks.push(
+                load(
+                    "comunicazioni",
+                    () => ApiService.getComunicazioniMobile(),
+                    home.setComunicazioni,
+                ),
+            )
+        if (active.has("assenze") || active.has("oggi"))
+            tasks.push(
+                load("assenze", () => ApiService.getAssenze(), home.setAssenze),
+            )
+        if (active.has("orario") || active.has("oggi"))
+            tasks.push(
+                load(
+                    "orario",
+                    async () => {
+                        const rows =
+                            await ApiService.getOrarioFromSchool().catch(
+                                () => [],
+                            )
+                        return Array.isArray(rows) && rows.length > 0
+                            ? rows
+                            : ApiService.getOrario()
+                    },
+                    home.setOrario,
+                ),
+            )
+        await Promise.all(tasks)
+
+        await syncWidgets(theme)
+    } catch (e) {
+        console.warn("Error loading home data:", e)
+    }
+}
+
 export const HomeScreen: React.FC<{
     theme?: "dark" | "light"
     onNavigate?: (tab: string) => void
 }> = ({ theme = "dark", onNavigate }) => {
+    "use memo"
     // Un elenco vuoto e' davvero vuoto solo se e' arrivato dal registro.
     const [states, setStates] = useState<Record<string, "ok" | "error">>({})
     const [settings, setSettings] = useState<UserSettings | null>(null)
@@ -117,7 +220,7 @@ export const HomeScreen: React.FC<{
     const [doneIds, setDoneIds] = useState<string[]>([])
     const [voti, setVoti] = useState<any[]>(() => seed("voti"))
     const [comunicazioni, setComunicazioni] = useState<any[]>(() =>
-        seed("comunicazioni"),
+        ApiService.peekComunicazioni(),
     )
     const [assenze, setAssenze] = useState<any[]>(() => seed("assenze"))
     const [orario, setOrario] = useState<any[]>(() => {
@@ -148,74 +251,20 @@ export const HomeScreen: React.FC<{
         : 3
     const enabled = new Set(homeSections)
 
-    const loadData = async () => {
-        try {
-            const loaded = settings || (await StorageService.getUserSettings())
-            if (!settings) setSettings(loaded)
-            const active = new Set(loaded?.homeSections || [])
-
-            // Ognuno per conto suo: se uno non arriva gli altri si vedono.
-            const load = async (
-                key: string,
-                fetcher: () => Promise<any[]>,
-                apply: (data: any[]) => void,
-            ) => {
-                try {
-                    apply(await fetcher())
-                    setStates((s) => ({ ...s, [key]: "ok" }))
-                } catch (e) {
-                    console.warn(key + ":", e)
-                    setStates((s) => ({ ...s, [key]: s[key] ?? "error" }))
-                }
-            }
-            const tasks = [
-                StorageService.getCompitiDone().then(setDoneIds),
-                load("compiti", () => ApiService.getCompiti(), setCompiti),
-                load(
-                    "verifiche",
-                    () => ApiService.getVerifiche(),
-                    setVerifiche,
-                ),
-                load("voti", () => ApiService.getVoti(), setVoti),
-            ]
-            if (active.has("comunicazioni"))
-                tasks.push(
-                    load(
-                        "comunicazioni",
-                        () => ApiService.getComunicazioniMobile(),
-                        setComunicazioni,
-                    ),
-                )
-            if (active.has("assenze") || active.has("oggi"))
-                tasks.push(
-                    load("assenze", () => ApiService.getAssenze(), setAssenze),
-                )
-            if (active.has("orario") || active.has("oggi"))
-                tasks.push(
-                    load(
-                        "orario",
-                        async () => {
-                            const rows =
-                                await ApiService.getOrarioFromSchool().catch(
-                                    () => [],
-                                )
-                            return Array.isArray(rows) && rows.length > 0
-                                ? rows
-                                : ApiService.getOrario()
-                        },
-                        setOrario,
-                    ),
-                )
-            await Promise.all(tasks)
-
-            await WidgetSyncService.syncWidgetData(
-                ApiService.getQRCode(),
-                theme,
-            )
-        } catch (e) {
-            console.warn("Error loading home data:", e)
-        }
-    }
+    const loadData = () =>
+        loadHome({
+            settings,
+            theme,
+            setSettings,
+            setStates,
+            setDoneIds,
+            setCompiti,
+            setVerifiche,
+            setVoti,
+            setComunicazioni,
+            setAssenze,
+            setOrario,
+        })
 
     useEffect(() => {
         loadData()
@@ -290,8 +339,8 @@ export const HomeScreen: React.FC<{
         states[key] === "ok" || ApiService.peek(key)
             ? null
             : states[key] === "error"
-              ? "Non riesco a caricare. Scorri verso il basso per riprovare."
-              : "Carico…"
+              ? testi.comuni.nonRiescoACaricare
+              : testi.comuni.carico
     const emptyText = (message: string, key?: string) => (
         <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
             {(key && notReady(key)) || message}
@@ -415,7 +464,7 @@ export const HomeScreen: React.FC<{
                                 size={14}
                                 color="#FFFFFF"
                             />{" "}
-                            Vai a oggi
+                            {testi.home.vaiAOggi}
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -432,13 +481,13 @@ export const HomeScreen: React.FC<{
                         return (
                             <UniversalCard
                                 key={`${event?.data || "event"}-${idx}`}
-                                subject={event?.tipo || "Evento"}
+                                subject={event?.tipo || testi.home.evento}
                                 date={event?.data || ""}
                                 title={event?.titolo || undefined}
                                 content={timelineContent(event)}
-                                type={event?.tipo || "Evento"}
+                                type={event?.tipo || testi.home.evento}
                                 badgeText={(
-                                    event?.tipo || "Evento"
+                                    event?.tipo || testi.home.evento
                                 ).toUpperCase()}
                                 theme={theme}
                                 onPress={
@@ -452,8 +501,8 @@ export const HomeScreen: React.FC<{
                 ) : (
                     emptyText(
                         timelineFailed
-                            ? "Non riesco a caricare questa giornata. Scorri verso il basso per riprovare."
-                            : "Nessun evento in questo giorno.",
+                            ? testi.home.nonRiescoACaricareQuesta
+                            : testi.home.nessunEventoInQuestoGiorno,
                     )
                 )}
             </React.Fragment>
@@ -481,7 +530,7 @@ export const HomeScreen: React.FC<{
                         subject={v.materia}
                         date={v.perGiorno}
                         content={v.verifica || v.descrizione || ""}
-                        badgeText="VERIFICA"
+                        badgeText={testi.comuni.verifica3}
                         badgeColor="#EF4444"
                         indicator={
                             agendaLabel(v)
@@ -492,7 +541,10 @@ export const HomeScreen: React.FC<{
                     />
                 ))}
                 {prossime.length === 0 &&
-                    emptyText("Nessuna verifica in programma.", "verifiche")}
+                    emptyText(
+                        testi.home.nessunaVerificaInProgramma,
+                        "verifiche",
+                    )}
             </React.Fragment>
         )
     }
@@ -513,13 +565,19 @@ export const HomeScreen: React.FC<{
                         subject={c.materia}
                         date={c.perGiorno}
                         title={c.compito}
-                        content={c.materia ? `Materia: ${c.materia}` : ""}
-                        badgeText="COMPITO"
+                        content={
+                            c.materia
+                                ? riempi(testi.home.materia, {
+                                      materia: c.materia,
+                                  })
+                                : ""
+                        }
+                        badgeText={testi.comuni.compito}
                         theme={theme}
                     />
                 ))}
                 {todo.length === 0 &&
-                    emptyText("Nessun compito da fare.", "compiti")}
+                    emptyText(testi.home.nessunCompitoDaFare, "compiti")}
             </React.Fragment>
         )
     }
@@ -539,7 +597,9 @@ export const HomeScreen: React.FC<{
                         <Text
                             style={[styles.headerAside, { color: colors.tint }]}
                         >
-                            {"Media " + formatAverage(media)}
+                            {riempi(testi.home.media, {
+                                formatAverage: formatAverage(media),
+                            })}
                         </Text>
                     ) : undefined,
                 )}
@@ -550,7 +610,11 @@ export const HomeScreen: React.FC<{
                             key={idx}
                             subject={v.materia}
                             date={v.data}
-                            title={(v.tipo || "Voto") + ": " + v.voto}
+                            title={v.tipo || testi.comuni.voto}
+                            grade={{
+                                text: String(v.voto ?? ""),
+                                color: gradeColor(v),
+                            }}
                             content={
                                 v.commento || v.argomento || v.descrizione || ""
                             }
@@ -558,7 +622,7 @@ export const HomeScreen: React.FC<{
                         />
                     ))}
                 {voti.length === 0 &&
-                    emptyText("Nessun voto registrato.", "voti")}
+                    emptyText(testi.comuni.nessunVotoRegistrato, "voti")}
             </React.Fragment>
         )
     }
@@ -576,25 +640,32 @@ export const HomeScreen: React.FC<{
                                 { color: colors.warning },
                             ]}
                         >
-                            {unread.length} da leggere
+                            {riempi(testi.home.daLeggere, {
+                                length: unread.length,
+                            })}
                         </Text>
                     ) : undefined,
                 )}
                 {unread.slice(0, widgetCount).map((c: any, idx: number) => (
                     <UniversalCard
                         key={c.intId ?? c.id ?? idx}
-                        subject={c.autore || "Circolare"}
+                        subject={c.autore || testi.comuni.circolare}
                         date={c.data}
                         title={c.titolo}
-                        content={c.testo || "Tocca per aprire il dettaglio."}
-                        type={c.tipo || "Circolare"}
-                        badgeText={c.tipo || "Circolare"}
+                        content={
+                            c.testo || testi.comuni.toccaPerAprireIlDettaglio
+                        }
+                        type={c.tipo || testi.comuni.circolare}
+                        badgeText={c.tipo || testi.comuni.circolare}
                         unread
                         theme={theme}
                     />
                 ))}
                 {unread.length === 0 &&
-                    emptyText("Nessuna circolare da leggere.", "comunicazioni")}
+                    emptyText(
+                        testi.home.nessunaCircolareDaLeggere,
+                        "comunicazioni",
+                    )}
             </React.Fragment>
         )
     }
@@ -609,7 +680,7 @@ export const HomeScreen: React.FC<{
         ).getTime()
         const base = onlyPending
             ? assenze.filter((item: any) => {
-                  const tipo = item?.tipo || "Assenza"
+                  const tipo = item?.tipo || testi.comuni.assenza
                   const isRitardoOUscita =
                       tipo === "Ritardo" || tipo === "Uscita anticipata"
                   // Le assenze (e ritardi/uscite) da giustificare sono sempre visibili
@@ -634,17 +705,23 @@ export const HomeScreen: React.FC<{
                     const justified = item?.giustificata === true
                     const lines: string[] = []
                     if (item?.orario) {
-                        lines.push("Ora: " + item.orario)
+                        lines.push(
+                            riempi(testi.home.ora, { orario: item.orario }),
+                        )
                     }
-                    lines.push(item?.motivo || "Nessun motivo specificato")
+                    lines.push(
+                        item?.motivo || testi.home.nessunMotivoSpecificato,
+                    )
                     return (
                         <UniversalCard
                             key={item?.id || idx}
-                            subject={item?.tipo || "Assenza"}
+                            subject={item?.tipo || testi.comuni.assenza}
                             date={item?.data}
                             content={lines.join("\n")}
                             badgeText={
-                                justified ? "GIUSTIFICATA" : "DA GIUSTIFICARE"
+                                justified
+                                    ? testi.comuni.giustificata
+                                    : testi.comuni.daGiustificare
                             }
                             badgeColor={justified ? "#10B981" : "#EF4444"}
                             indicator={calcoloIndicator(item?.calcolata, theme)}
@@ -655,8 +732,8 @@ export const HomeScreen: React.FC<{
                 {sorted.length === 0 &&
                     emptyText(
                         onlyPending
-                            ? "Nessuna assenza da giustificare o ritardo/uscita di oggi."
-                            : "Nessuna assenza registrata.",
+                            ? testi.home.nessunaAssenzaDaGiustificareO
+                            : testi.comuni.nessunaAssenzaRegistrata,
                         "assenze",
                     )}
             </React.Fragment>
@@ -722,23 +799,35 @@ export const HomeScreen: React.FC<{
 
         // Lezione in corso o prossima.
         const lessons = lessonsFor(now)
-        let lesson = { value: "Nessuna lezione", sub: "oggi" }
+        let lesson = {
+            value: testi.home.nessunaLezioneOggi,
+            sub: testi.home.oggi,
+        }
         if (lessons.length > 0) {
-            lesson = { value: "Lezioni finite", sub: "per oggi" }
+            lesson = {
+                value: testi.home.lezioniFinite,
+                sub: testi.home.perOggi,
+            }
             for (let i = 0; i < lessons.length; i++) {
                 const start = toMin(lessons[i]?.ora)
                 const end = lessonEnd(lessons[i]?.ora, lessons[i + 1]?.ora)
                 if (end <= nowMin) continue
-                const materia = String(lessons[i]?.materia || "Lezione")
+                const materia = String(
+                    lessons[i]?.materia || testi.home.lezione,
+                )
                 lesson =
                     start <= nowMin
                         ? {
                               value: materia,
-                              sub: "adesso, fino alle " + fmtMin(end),
+                              sub: riempi(testi.home.adessoFinoAlle, {
+                                  fmtMin: fmtMin(end),
+                              }),
                           }
                         : {
                               value: materia,
-                              sub: "prossima, alle " + fmtMin(start),
+                              sub: riempi(testi.home.prossimaAlle, {
+                                  ora: fmtMin(start),
+                              }),
                           }
                 break
             }
@@ -762,17 +851,23 @@ export const HomeScreen: React.FC<{
         const parts: string[] = []
         if (verificheDomani > 0) {
             parts.push(
-                verificheDomani +
-                    (verificheDomani === 1 ? " verifica" : " verifiche"),
+                verificheDomani === 1
+                    ? testi.home.unaVerifica
+                    : riempi(testi.home.piuVerifiche, {
+                          numero: verificheDomani,
+                      }),
             )
         }
         if (compitiDomani > 0) {
             parts.push(
-                compitiDomani + (compitiDomani === 1 ? " compito" : " compiti"),
+                compitiDomani === 1
+                    ? testi.home.unCompito
+                    : riempi(testi.home.piuCompiti, { numero: compitiDomani }),
             )
         }
 
-        // Ultimo voto.
+        // Media generale del periodo in corso e ultimo voto.
+        const media = generalAverage(currentPeriodGrades(voti))
         const latest = [...voti].sort(
             (a: any, b: any) => parseDateMs(b?.data) - parseDateMs(a?.data),
         )[0]
@@ -782,17 +877,19 @@ export const HomeScreen: React.FC<{
             (a: any) => a?.giustificata !== true,
         ).length
         const totaleAssenze = assenze.filter(
-            (a: any) => (a?.tipo || "Assenza") === "Assenza",
+            (a: any) => (a?.tipo || testi.comuni.assenza) === "Assenza",
         ).length
 
         const tileNote = (key: string) =>
-            states[key] === "error" ? "non caricato" : "carico…"
+            states[key] === "error"
+                ? testi.home.nonCaricato
+                : testi.home.carico2
         const agendaWait = ["verifiche", "compiti"].find((k) => notReady(k))
         const tiles = [
             {
                 key: "lezione",
                 icon: "clock-o",
-                label: "Lezione",
+                label: testi.home.lezione,
                 value:
                     lessons.length === 0 && notReady("orario")
                         ? "—"
@@ -807,33 +904,41 @@ export const HomeScreen: React.FC<{
             {
                 key: "domani",
                 icon: "calendar-check-o",
-                label: "Domani",
+                label: testi.home.domani,
                 value:
                     parts.length > 0
                         ? parts.join(", ")
                         : agendaWait
                           ? "—"
-                          : "Niente in scadenza",
+                          : testi.home.nienteInScadenza,
                 sub:
                     parts.length > 0
-                        ? "da preparare"
+                        ? testi.home.daPreparare
                         : agendaWait
                           ? tileNote(agendaWait)
-                          : "goditi la serata",
+                          : testi.home.goditiLaSerata,
                 tab: "Compiti",
                 tint: verificheDomani > 0 ? colors.danger : colors.success,
             },
             {
                 key: "voto",
                 icon: "star",
-                label: "Ultimo voto",
-                value: latest
-                    ? String(latest.voto)
-                    : notReady("voti")
-                      ? "—"
-                      : "Nessun voto",
+                label:
+                    media !== null
+                        ? testi.home.mediaVoti
+                        : testi.home.ultimoVoto,
+                value:
+                    media !== null
+                        ? formatAverage(media)
+                        : latest
+                          ? String(latest.voto)
+                          : notReady("voti")
+                            ? "—"
+                            : testi.home.nessunVoto,
                 sub: latest
-                    ? String(latest.materia || "")
+                    ? (media !== null
+                          ? riempi(testi.home.ultimo, { voto: latest.voto })
+                          : "") + String(latest.materia || "")
                     : notReady("voti")
                       ? tileNote("voti")
                       : "ancora",
@@ -843,17 +948,19 @@ export const HomeScreen: React.FC<{
             {
                 key: "assenze",
                 icon: "user-times",
-                label: "Assenze",
+                label: testi.comuni.assenze,
                 value: notReady("assenze")
                     ? "—"
                     : totaleAssenze === 1
-                      ? "1 assenza"
-                      : totaleAssenze + " assenze",
+                      ? testi.home.unAssenza
+                      : riempi(testi.home.piuAssenze, {
+                            numero: totaleAssenze,
+                        }),
                 sub: notReady("assenze")
                     ? tileNote("assenze")
                     : daGiustificare > 0
-                      ? daGiustificare + " da giustificare"
-                      : "tutto giustificato",
+                      ? riempi(testi.home.daGiustificare, { daGiustificare })
+                      : testi.home.tuttoGiustificato,
                 tab: "Assenze",
                 tint: daGiustificare > 0 ? colors.danger : colors.success,
             },
@@ -923,7 +1030,7 @@ export const HomeScreen: React.FC<{
         const nextDay = settings?.homeOrarioNextDay === true
         const target = new Date()
         if (nextDay) target.setDate(target.getDate() + 1)
-        const label = nextDay ? "domani" : "oggi"
+        const label = nextDay ? testi.home.domani2 : testi.home.oggi
         const lessons = lessonsFor(target)
 
         return (
@@ -944,7 +1051,7 @@ export const HomeScreen: React.FC<{
                                     backgroundColor: colors.card,
                                     borderColor: colors.border,
                                     borderLeftColor: getSubjectColor(
-                                        item.materia || "Lezione",
+                                        item.materia || testi.home.lezione,
                                     ),
                                 },
                             ]}
@@ -957,7 +1064,9 @@ export const HomeScreen: React.FC<{
                                     ]}
                                     numberOfLines={2}
                                 >
-                                    {(item.materia || "Lezione").toUpperCase()}
+                                    {(
+                                        item.materia || testi.home.lezione
+                                    ).toUpperCase()}
                                 </Text>
                                 {item.docente ? (
                                     <Text
@@ -985,7 +1094,10 @@ export const HomeScreen: React.FC<{
                     )
                 })}
                 {lessons.length === 0 &&
-                    emptyText("Nessuna lezione " + label + ".", "orario")}
+                    emptyText(
+                        riempi(testi.home.nessunaLezione, { label }),
+                        "orario",
+                    )}
             </React.Fragment>
         )
     }
@@ -1012,16 +1124,17 @@ export const HomeScreen: React.FC<{
                 />
             }
         >
-            {settings?.homeShowHeader !== false && (
-                <View style={styles.header}>
-                    <View>
+            <View style={styles.header}>
+                {/* Il nome si puo' nascondere, l'ingranaggio no. */}
+                {settings?.homeShowHeader !== false ? (
+                    <View style={{ flex: 1 }}>
                         <Text
                             style={[
                                 styles.welcomeText,
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Ciao,
+                            {testi.home.ciao}
                         </Text>
                         <Text
                             style={[
@@ -1031,7 +1144,7 @@ export const HomeScreen: React.FC<{
                         >
                             {studentInfo.nome
                                 ? `${studentInfo.nome} ${studentInfo.cognome}`
-                                : "Studente"}
+                                : testi.comuni.studente}
                         </Text>
                         {studentInfo.classe ? (
                             <Text
@@ -1040,17 +1153,33 @@ export const HomeScreen: React.FC<{
                                     { color: colors.tint },
                                 ]}
                             >
-                                Classe {studentInfo.classe}
+                                {riempi(testi.home.classe, {
+                                    classe: studentInfo.classe,
+                                })}
                             </Text>
                         ) : null}
                     </View>
-                </View>
-            )}
+                ) : (
+                    <View style={{ flex: 1 }} />
+                )}
+                <TouchableOpacity
+                    onPress={() => onNavigate?.("Settings")}
+                    accessibilityRole="button"
+                    accessibilityLabel={testi.comuni.impostazioni}
+                    style={[
+                        styles.gear,
+                        {
+                            backgroundColor: colors.card,
+                            borderColor: colors.border,
+                        },
+                    ]}
+                >
+                    <AppIcon name="cog" size={22} color={colors.textPrimary} />
+                </TouchableOpacity>
+            </View>
 
             {settings && homeSections.length === 0
-                ? emptyText(
-                      "Hai nascosto tutti i blocchi della Home. Puoi rimetterli da Impostazioni.",
-                  )
+                ? emptyText(testi.home.haiNascostoTuttiIBlocchi)
                 : settings &&
                   homeSections.map((key: string) =>
                       renderers[key] ? renderers[key]() : null,
@@ -1067,6 +1196,15 @@ export const HomeScreen: React.FC<{
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
+    gear: {
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        borderWidth: 1,
+        marginLeft: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
     oggiGrid: {
         flexDirection: "row",
         flexWrap: "wrap",

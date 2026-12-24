@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { AppIcon } from "../components/AppIcon"
 import React, { useEffect, useState } from "react"
 import {
@@ -53,15 +54,15 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const handleCopy = async (label: string, text: any) => {
         const value = String(text ?? "").trim()
         if (!value) {
-            toast.error(`Nessun valore da copiare per ${label}.`)
+            toast.error(riempi(testi.libri.nessunValoreDaCopiarePer, { label }))
             return
         }
         try {
             await setStringAsync(value)
-            toast.success(`${label} copiato negli appunti`)
+            toast.success(riempi(testi.libri.copiatoNegliAppunti, { label }))
         } catch (e) {
             console.warn("Copy failed:", e)
-            toast.error(`Impossibile copiare ${label}.`)
+            toast.error(riempi(testi.libri.impossibileCopiare, { label }))
         }
     }
 
@@ -83,7 +84,7 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         isDark ? styles.textLight : styles.textDark,
                     ]}
                 >
-                    Libri di Testo
+                    {testi.comuni.libriDiTesto}
                 </Text>
             </View>
 
@@ -93,21 +94,36 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     return (
                         <View key={item?.isbn || idx}>
                             <UniversalCard
-                                subject={item?.materia || "Libro"}
-                                date={item?.isbn ? `ISBN: ${item.isbn}` : ""}
+                                subject={item?.materia || testi.libri.libro}
+                                date={
+                                    item?.isbn
+                                        ? riempi(testi.libri.isbn, {
+                                              isbn: item.isbn,
+                                          })
+                                        : ""
+                                }
                                 title={item?.titolo}
                                 content={[
-                                    item?.autore && `Autore: ${item.autore}`,
-                                    item?.editore && `Editore: ${item.editore}`,
-                                    item?.prezzo && `Prezzo: € ${item.prezzo}`,
+                                    item?.autore &&
+                                        riempi(testi.libri.autore, {
+                                            autore: item.autore,
+                                        }),
+                                    item?.editore &&
+                                        riempi(testi.libri.editore, {
+                                            editore: item.editore,
+                                        }),
+                                    item?.prezzo &&
+                                        riempi(testi.libri.prezzo, {
+                                            prezzo: item.prezzo,
+                                        }),
                                 ]
                                     .filter(Boolean)
                                     .join(" | ")}
                                 type="Libro"
                                 badgeText={
                                     daAcquistare
-                                        ? "DA ACQUISTARE"
-                                        : "NON DA ACQUISTARE"
+                                        ? testi.libri.daAcquistare
+                                        : testi.libri.nonDaAcquistare
                                 }
                                 badgeColor={
                                     daAcquistare ? "#D97706" : "#10B981"
@@ -123,7 +139,10 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             : styles.lightCard,
                                     ]}
                                     onPress={() =>
-                                        handleCopy("ISBN", item?.isbn)
+                                        handleCopy(
+                                            testi.libri.isbn2,
+                                            item?.isbn,
+                                        )
                                     }
                                 >
                                     <Text
@@ -141,7 +160,7 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 isDark ? "#FFFFFF" : "#111827"
                                             }
                                         />{" "}
-                                        Copia ISBN
+                                        {testi.libri.copiaIsbn}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -152,7 +171,10 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             : styles.lightCard,
                                     ]}
                                     onPress={() =>
-                                        handleCopy("Titolo", item?.titolo)
+                                        handleCopy(
+                                            testi.libri.titolo,
+                                            item?.titolo,
+                                        )
                                     }
                                 >
                                     <Text
@@ -170,7 +192,7 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 isDark ? "#FFFFFF" : "#111827"
                                             }
                                         />{" "}
-                                        Copia Titolo
+                                        {testi.libri.copiaTitolo}
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
@@ -196,7 +218,7 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             size={14}
                                             color="#FFFFFF"
                                         />{" "}
-                                        Cerca
+                                        {testi.libri.cerca}
                                     </Text>
                                 </TouchableOpacity>
                             </View>
@@ -206,7 +228,7 @@ export const LibriScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ) : (
                 <ListState
                     status={status}
-                    empty="Nessun libro di testo trovato."
+                    empty={testi.libri.nessunLibroDiTestoTrovato}
                     onRetry={loadData}
                     theme={theme}
                 />

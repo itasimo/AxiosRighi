@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { Linking, NativeModules, Platform } from "react-native"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import Constants from "expo-constants"
@@ -96,7 +97,10 @@ async function loadLatest(): Promise<any> {
             },
         },
     )
-    if (!response.ok) throw new Error("HTTP " + response.status)
+    if (!response.ok)
+        throw new Error(
+            riempi(testi.buildUpdate.http, { status: response.status }),
+        )
     return response.json()
 }
 
@@ -162,9 +166,7 @@ export const BuildUpdateService = {
         } catch (error) {
             console.warn("Build update check failed:", error)
             if (options.throwOnError)
-                throw new Error(
-                    "Non riesco a controllare gli aggiornamenti. Riprova tra poco.",
-                )
+                throw new Error(testi.buildUpdate.nonRiescoAControllareGli)
             return null
         }
         if (!info) return null
@@ -256,7 +258,7 @@ export const BuildUpdateService = {
             if (!result || result.status < 200 || result.status >= 300) {
                 await FileSystem.deleteAsync(partial, { idempotent: true })
                 console.warn("download APK: HTTP " + result?.status)
-                throw new Error("Il download si è interrotto. Riprova.")
+                throw new Error(testi.buildUpdate.ilDownloadSiEInterrotto)
             }
             await FileSystem.moveAsync({ from: partial, to: target })
         }

@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { AppIcon } from "../components/AppIcon"
 import React, { useEffect, useState } from "react"
 import {
@@ -12,6 +13,7 @@ import {
     ActivityIndicator,
 } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
+import { DataCache } from "../services/cache"
 import { ApiService } from "../services/apiService"
 import { openLinkAfterWait } from "../services/openLink"
 import { useHoldApp } from "../services/appBusy"
@@ -45,14 +47,12 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         const item = selectedPayment?.item
         if (selectedPayment?.kind !== "pagamento") {
             Linking.openURL(item.pagaUrl).catch(() =>
-                setPayError("Non riesco ad aprire la pagina di pagamento."),
+                setPayError(testi.pagoscuola.nonRiescoAdAprireLa),
             )
             return
         }
         if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-            setPayError(
-                "Inserisci un'email valida: ScuolaPay la usa per la ricevuta.",
-            )
+            setPayError(testi.pagoscuola.inserisciUnEmailValidaScuolapay)
             return
         }
         setPayError(null)
@@ -60,11 +60,11 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         try {
             await openLinkAfterWait(
                 await ApiService.getLinkPagamento(item.pagamento, email.trim()),
-                "Pagamento pronto",
+                testi.pagoscuola.pagamentoPronto,
             )
         } catch (e) {
             console.warn("pagamento:", e)
-            setPayError("Il pagamento non si è aperto. Riprova più tardi.")
+            setPayError(testi.pagoscuola.ilPagamentoNonSiE)
         } finally {
             setPaying(false)
         }
@@ -90,17 +90,28 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             if (String(value).trim() === "") return
             rows.push({ label, value: String(value) })
         }
-        push("Importo", item.importo)
-        push("Scadenza", item.scadenza)
+        push(testi.pagoscuola.importo, item.importo)
+        push(testi.pagoscuola.scadenza, item.scadenza)
         if (selection.kind === "pagamento") {
-            push("Stato", item.stato)
-            push("Pagato", item.pagato ? "Sì" : "No")
+            push(testi.pagoscuola.stato, item.stato)
+            push(
+                testi.pagoscuola.pagato,
+                item.pagato ? testi.pagoscuola.si : testi.pagoscuola.no,
+            )
             push("Pagatore / Versante", item.pagatoreVersante)
-            push("Riferimento", item.id)
-            push("Ricevuta", item.downloadLink ? "Disponibile" : null)
+            push(testi.pagoscuola.riferimento, item.id)
+            push(
+                testi.pagoscuola.ricevuta,
+                item.downloadLink ? testi.pagoscuola.disponibile : null,
+            )
         } else {
-            push("Nota", item.nota)
-            push("Importo flessibile", item.importoFlessibile ? "Sì" : "No")
+            push(testi.comuni.nota, item.nota)
+            push(
+                testi.pagoscuola.importoFlessibile,
+                item.importoFlessibile
+                    ? testi.pagoscuola.si
+                    : testi.pagoscuola.no,
+            )
         }
         return rows
     }
@@ -159,6 +170,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             // e l API risponde vuota: in quel caso riproviamo una volta sola.
             if (retryIfEmpty && countOf(res) === 0) {
                 await new Promise((r) => setTimeout(r, 700))
+                DataCache.expire(["pagoscuola"])
                 res = await ApiService.getPagoscuola()
             }
 
@@ -166,7 +178,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setError(null)
         } catch (e) {
             console.warn("Error loading Pagoscuola:", e)
-            setError("Impossibile caricare i pagamenti.")
+            setError(testi.pagoscuola.nonRiescoACaricareI)
         } finally {
             setLoading(false)
         }
@@ -206,30 +218,35 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             isDark ? styles.textLight : styles.textDark,
                         ]}
                     >
-                        PagoScuola
+                        {testi.comuni.pagoscuola}
                     </Text>
                 </View>
 
                 {pagamenti.map((item, idx) => (
                     <UniversalCard
                         key={`pag-${item?.id ?? idx}`}
-                        subject={item?.pagatoreVersante || "Pagamento"}
+                        subject={
+                            item?.pagatoreVersante || testi.pagoscuola.pagamento
+                        }
                         date={
                             item?.scadenza
-                                ? `Scadenza ${item.scadenza}`
-                                : "Nessuna scadenza"
+                                ? riempi(testi.pagoscuola.scadenza2, {
+                                      scadenza: item.scadenza,
+                                  })
+                                : testi.pagoscuola.nessunaScadenza
                         }
-                        title={item?.descrizione || "Pagamento PagoScuola"}
-                        content={`Importo: ${item?.importo || "N/D"} · ${
-                            item?.stato ||
-                            (item?.pagato ? "Pagato" : "Da pagare")
-                        }`}
+                        title={item?.descrizione || testi.pagoscuola.pagamento}
+                        content={riempi(testi.pagoscuola.importo2, {
+                            importo: item?.importo || "N/D",
+                        })}
                         type="PagoScuola"
                         badgeText={
                             isExpired(item)
-                                ? "SCADUTO"
+                                ? testi.pagoscuola.scaduto
                                 : item?.stato ||
-                                  (item?.pagato ? "PAGATO" : "DA PAGARE")
+                                  (item?.pagato
+                                      ? testi.pagoscuola.pagato2
+                                      : testi.pagoscuola.daPagare2)
                         }
                         badgeColor={
                             isExpired(item)
@@ -248,20 +265,31 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 {eventiLiberali.map((item, idx) => (
                     <UniversalCard
                         key={`evt-${idx}`}
-                        subject="Contributo volontario"
+                        subject={testi.pagoscuola.contributoVolontario}
                         date={
                             item?.scadenza
-                                ? `Scadenza ${item.scadenza}`
-                                : "Nessuna scadenza"
+                                ? riempi(testi.pagoscuola.scadenza2, {
+                                      scadenza: item.scadenza,
+                                  })
+                                : testi.pagoscuola.nessunaScadenza
                         }
-                        title={item?.descrizione || "Contributo volontario"}
-                        content={`Importo: ${item?.importo || "N/D"}${
-                            item?.importoFlessibile
-                                ? " (importo flessibile)"
-                                : ""
-                        }${item?.nota ? `\n${item.nota}` : ""}`}
+                        title={
+                            item?.descrizione ||
+                            testi.pagoscuola.contributoVolontario
+                        }
+                        content={riempi(testi.pagoscuola.importo3, {
+                            importo: item?.importo || "N/D",
+                            valore: item?.importoFlessibile
+                                ? testi.pagoscuola.importoFlessibile2
+                                : "",
+                            valore2: item?.nota ? `\n${item.nota}` : "",
+                        })}
                         type="PagoScuola"
-                        badgeText={isExpired(item) ? "SCADUTO" : "VOLONTARIO"}
+                        badgeText={
+                            isExpired(item)
+                                ? testi.pagoscuola.scaduto
+                                : testi.pagoscuola.volontario
+                        }
                         badgeColor={isExpired(item) ? "#6B7280" : "#0284C7"}
                         badgeTextColor="#FFFFFF"
                         muted={isExpired(item)}
@@ -273,7 +301,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 {isEmpty && (
                     <ListState
                         status={loading ? "loading" : error ? "error" : "ok"}
-                        empty="Nessun pagamento."
+                        empty={testi.pagoscuola.nessunPagamento}
                         onRetry={loadData}
                         theme={theme}
                     />
@@ -301,12 +329,12 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 ]}
                             >
                                 {selectedPayment.item.descrizione ||
-                                    "Pagamento"}
+                                    testi.pagoscuola.pagamento}
                             </Text>
                             <Text style={styles.modalKind}>
                                 {selectedPayment.kind === "pagamento"
-                                    ? "Pagamento PagoScuola"
-                                    : "Contributo volontario"}
+                                    ? testi.pagoscuola.pagamento
+                                    : testi.pagoscuola.contributoVolontario}
                             </Text>
                             <ScrollView style={styles.modalBody}>
                                 {detailRows(selectedPayment).map((row) => (
@@ -340,7 +368,9 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     ]}
                                     value={email}
                                     onChangeText={setEmail}
-                                    placeholder="Email per la ricevuta"
+                                    placeholder={
+                                        testi.pagoscuola.emailPerLaRicevuta
+                                    }
                                     placeholderTextColor="#888"
                                     keyboardType="email-address"
                                     autoCapitalize="none"
@@ -368,12 +398,12 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             size={14}
                                             color="#FFFFFF"
                                         />{" "}
-                                        Paga ora
+                                        {testi.pagoscuola.pagaOra}
                                     </Text>
                                 </TouchableOpacity>
                             ) : (
                                 <Text style={styles.noPayText}>
-                                    Non c'è nulla da pagare da qui.
+                                    {testi.pagoscuola.nonCENullaDa}
                                 </Text>
                             )}
                             <TouchableOpacity
@@ -381,7 +411,7 @@ export const PagoscuolaScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                 onPress={() => setSelectedPayment(null)}
                             >
                                 <Text style={styles.closeButtonText}>
-                                    Chiudi
+                                    {testi.comuni.chiudi}
                                 </Text>
                             </TouchableOpacity>
                         </View>

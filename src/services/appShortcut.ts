@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import { NativeModules, Platform } from "react-native"
 import { DEFAULT_APP_NAME, findAppIcon } from "../constants/appIdentity"
 
@@ -33,7 +34,7 @@ async function bundledImagePath(module: number): Promise<string> {
     const asset = Asset.fromModule(module)
     await asset.downloadAsync()
     const uri = asset.localUri || asset.uri
-    if (!uri) throw new Error("Immagine non disponibile")
+    if (!uri) throw new Error(testi.appShortcut.immagineNonDisponibile)
     return uri
 }
 
@@ -81,17 +82,17 @@ export const AppShortcutService = {
         name: string,
         customUri?: string | null,
     ): Promise<boolean> {
-        if (!native) throw new Error("Disponibile solo nell'app Android.")
+        if (!native)
+            throw new Error(testi.appShortcut.disponibileSoloNellAppAndroid)
         if (!(await native.canPinShortcut()))
-            throw new Error(
-                "Questo telefono non permette di aggiungere icone alla Home.",
-            )
+            throw new Error(testi.appShortcut.questoTelefonoNonPermetteDi)
 
         const label = this.displayName(name)
         let path: string
         let fullBleed = true
         if (iconKey === CUSTOM_ICON_KEY) {
-            if (!customUri) throw new Error("Carica prima un'immagine.")
+            if (!customUri)
+                throw new Error(testi.appShortcut.caricaPrimaUnImmagine)
             path = customUri
             fullBleed = false // foto: rimpicciolita per non essere tagliata
         } else {

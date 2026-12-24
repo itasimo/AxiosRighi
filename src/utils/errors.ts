@@ -1,6 +1,7 @@
 // Un solo punto per capire che errore e' e come dirlo a uno studente. Il
 // testo originale va soltanto nei log.
 
+import { testi } from "../testi"
 const text = (error: unknown) => String((error as any)?.message ?? error ?? "")
 
 // "Load failed" e' Safari, "NetworkError" Firefox. Le pagine HTML al posto dei
@@ -40,13 +41,12 @@ export const isCredentialError = (error: unknown): boolean => {
     )
 }
 
-const OFFLINE =
-    "Non riesco a collegarmi al registro. Controlla internet e riprova."
+const OFFLINE = testi.errors.nonRiescoACollegarmiAl
 
 /** Frase da mostrare. `fallback`: cosa non e' riuscito, in parole semplici. */
 export function friendlyError(
     error: unknown,
-    fallback = "Qualcosa non ha funzionato. Riprova tra poco.",
+    fallback = testi.errors.qualcosaNonHaFunzionatoRiprova,
 ): string {
     const raw = text(error)
     // Gia' scritto per l'utente (vedi callOnce in apiService.ts).

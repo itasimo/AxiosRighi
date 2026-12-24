@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useEffect, useState, useCallback } from "react"
 import {
     View,
@@ -23,22 +24,22 @@ const TIPOLOGIA_META: {
     [key: string]: { label: string; icon: string; color: string }
 } = {
     uscita_anticipata: {
-        label: "Uscita anticipata",
+        label: testi.tabellone.uscitaAnticipata,
         icon: "sign-out",
         color: "#F59E0B",
     },
     entrata_posticipata: {
-        label: "Entrata posticipata",
+        label: testi.tabellone.entrataPosticipata,
         icon: "clock-o",
         color: "#38BDF8",
     },
     orario_modificato: {
-        label: "Orario modificato",
+        label: testi.tabellone.orarioModificato,
         icon: "random",
         color: "#8B5CF6",
     },
     docente_sostituto: {
-        label: "Docente sostituto",
+        label: testi.tabellone.docenteSostituto,
         icon: "user-md",
         color: "#10B981",
     },
@@ -89,12 +90,17 @@ const describeEntry = (entry: any): string => {
             )
         }
         const where: string[] = []
-        if (entry.postazione) where.push("Postazione " + entry.postazione)
+        if (entry.postazione)
+            where.push(
+                riempi(testi.tabellone.postazione, {
+                    postazione: entry.postazione,
+                }),
+            )
         if (entry.piano != null && entry.piano !== "") {
             where.push(
                 Number(entry.piano) === 0
-                    ? "piano terra"
-                    : "piano " + entry.piano,
+                    ? testi.tabellone.pianoTerra
+                    : riempi(testi.tabellone.piano, { piano: entry.piano }),
             )
         }
         if (where.length) parts.push(where.join(", "))
@@ -171,7 +177,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
             setResult(data)
         } catch (e: any) {
             console.warn("Errore caricamento tabellone:", e)
-            setError(e?.message || "Errore durante il recupero dei dati")
+            setError(e?.message || testi.tabellone.erroreDuranteIlRecuperoDei)
         }
     }, [])
 
@@ -209,7 +215,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
             >
                 <View style={styles.cardHeader}>
                     <Text style={[styles.classe, { color: meta.color }]}>
-                        {item.classe || "CLASSE N/D"}
+                        {item.classe || testi.tabellone.classeND}
                     </Text>
                     <View style={styles.badgeRow}>
                         {mine ? (
@@ -220,7 +226,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                 ]}
                             >
                                 <Text style={styles.mineBadgeText}>
-                                    LA TUA CLASSE
+                                    {testi.tabellone.laTuaClasse}
                                 </Text>
                             </View>
                         ) : null}
@@ -237,7 +243,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                         { color: colors.warning },
                                     ]}
                                 >
-                                    IN CORSO
+                                    {testi.tabellone.inCorso}
                                 </Text>
                             </View>
                         ) : null}
@@ -250,7 +256,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                         size={14}
                         color={colors.textPrimary}
                     />{" "}
-                    {item.orario || "Orario N/D"}
+                    {item.orario || testi.tabellone.orarioND}
                 </Text>
 
                 <View style={styles.footer}>
@@ -268,7 +274,9 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Sostituto: {item.docenteSostituto}
+                        {riempi(testi.tabellone.sostituto, {
+                            docenteSostituto: item.docenteSostituto,
+                        })}
                     </Text>
                 ) : null}
 
@@ -336,7 +344,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                         ]}
                                     >
                                         <Text style={styles.mineBadgeText}>
-                                            LA TUA CLASSE
+                                            {testi.tabellone.laTuaClasse}
                                         </Text>
                                     </View>
                                 ) : null}
@@ -389,12 +397,12 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                         isDark ? styles.textLight : styles.textDark,
                     ]}
                 >
-                    Tabellone
+                    {testi.comuni.tabellone}
                 </Text>
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
-                    Sostituzioni, avvisi e agenda della scuola
+                    {testi.tabellone.sostituzioniAvvisiEAgendaDella}
                 </Text>
             </View>
 
@@ -410,7 +418,9 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                         ]}
                         onPress={onRefresh}
                     >
-                        <Text style={styles.retryText}>Riprova</Text>
+                        <Text style={styles.retryText}>
+                            {testi.comuni.riprova}
+                        </Text>
                     </TouchableOpacity>
                 </View>
             ) : null}
@@ -441,7 +451,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Sostituzioni
+                                {testi.tabellone.sostituzioni}
                             </Text>
                         </View>
                         <View
@@ -467,7 +477,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Avvisi
+                                {testi.comuni.avvisi}
                             </Text>
                         </View>
                         <View
@@ -493,7 +503,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Agenda
+                                {testi.tabellone.agenda}
                             </Text>
                         </View>
                     </View>
@@ -506,7 +516,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                     { color: colors.textPrimary },
                                 ]}
                             >
-                                Sostituzioni
+                                {testi.tabellone.sostituzioni}
                             </Text>
                             {[...(dati.sostituzioni || [])]
                                 // Prima le sostituzioni della propria classe.
@@ -520,25 +530,25 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                     ) : null}
 
                     {renderTextList(
-                        "Avvisi",
+                        testi.comuni.avvisi,
                         "bullhorn",
                         dati.avvisi || [],
                         colors.info,
                     )}
                     {renderTextList(
-                        "Agenda",
+                        testi.tabellone.agenda,
                         "calendar",
                         dati.agenda || [],
                         colors.success,
                     )}
                     {renderTextList(
-                        "Colloqui",
+                        testi.tabellone.colloqui,
                         "comments",
                         dati.colloqui || [],
                         "#8B5CF6",
                     )}
                     {renderTextList(
-                        "Impegni pomeridiani",
+                        testi.tabellone.impegniPomeridiani,
                         "sun-o",
                         dati.impegniPomeridiani || [],
                         "#F59E0B",
@@ -555,7 +565,7 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Nessuna informazione disponibile.
+                            {testi.tabellone.nessunaInformazioneDisponibile}
                         </Text>
                     ) : null}
 
@@ -565,7 +575,9 @@ export const TabelloneScreen: React.FC<TabelloneScreenProps> = ({
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Aggiornato: {formatTimestamp(result.timestamp)}
+                        {riempi(testi.tabellone.aggiornato, {
+                            formatTimestamp: formatTimestamp(result.timestamp),
+                        })}
                     </Text>
                 </View>
             ) : null}

@@ -1,6 +1,7 @@
 // Global search across compiti, verifiche, voti, circolari, argomenti,
 // note and annotazioni. Searches the cached data first (instant, works
 // offline) and refreshes it in the background.
+import { riempi, testi } from "../testi"
 import React, { useEffect, useMemo, useState } from "react"
 import {
     ActivityIndicator,
@@ -98,7 +99,7 @@ function toResults(sources: Sources): Result[] {
         icon: "star",
         tab: "Voti",
         subject: plain(v?.materia),
-        title: plain((v?.tipo || "Voto") + ": " + (v?.voto ?? "")),
+        title: plain((v?.tipo || testi.comuni.voto) + ": " + (v?.voto ?? "")),
         text: plain(v?.commento || v?.argomento || v?.descrizione),
         date: plain(v?.data),
     }))
@@ -106,7 +107,7 @@ function toResults(sources: Sources): Result[] {
         kind: "Circolare",
         icon: "bullhorn",
         tab: "Comunicazioni",
-        subject: plain(c?.autore || "Circolare"),
+        subject: plain(c?.autore || testi.comuni.circolare),
         title: plain(c?.titolo),
         text: plain(c?.testo),
         date: plain(c?.data),
@@ -124,7 +125,7 @@ function toResults(sources: Sources): Result[] {
         kind: "Nota",
         icon: "exclamation-triangle",
         tab: "Note",
-        subject: plain(n?.materia || "Nota"),
+        subject: plain(n?.materia || testi.comuni.nota),
         title: plain(n?.autore),
         text: plain(n?.nota),
         date: plain(n?.data),
@@ -133,7 +134,7 @@ function toResults(sources: Sources): Result[] {
         kind: "Annotazione",
         icon: "sticky-note",
         tab: "Annotazioni",
-        subject: plain(n?.materia || "Annotazione"),
+        subject: plain(n?.materia || testi.comuni.annotazione),
         title: plain(n?.autore || n?.docente),
         text: plain(
             n?.annotazione || n?.descrizione || n?.testo || n?.commento,
@@ -230,19 +231,19 @@ export const SearchScreen: React.FC<{
                     value={query}
                     onChangeText={setQuery}
                     autoFocus
-                    placeholder="Cerca compiti, circolari, voti…"
+                    placeholder={testi.search.cercaCompitiCircolariVoti}
                     placeholderTextColor={colors.textSecondary}
                     returnKeyType="search"
                     autoCorrect={false}
                     style={[styles.input, { color: colors.textPrimary }]}
-                    accessibilityLabel="Cerca nel registro"
+                    accessibilityLabel={testi.search.cercaNelRegistro}
                 />
                 {pending > 0 ? (
                     <ActivityIndicator size="small" color={colors.accent} />
                 ) : query ? (
                     <PressableScale
                         onPress={() => setQuery("")}
-                        accessibilityLabel="Cancella ricerca"
+                        accessibilityLabel={testi.search.cancellaRicerca}
                         hitSlop={10}
                     >
                         <AppIcon
@@ -257,12 +258,14 @@ export const SearchScreen: React.FC<{
             {searching && (
                 <Text style={[styles.count, { color: colors.textSecondary }]}>
                     {results.length === 0
-                        ? "Nessun risultato"
+                        ? testi.search.nessunRisultato
                         : results.length === 1
-                          ? "1 risultato"
-                          : results.length + " risultati"}
+                          ? testi.search.unRisultato
+                          : riempi(testi.search.piuRisultati, {
+                                numero: results.length,
+                            })}
                     {results.length > MAX_RESULTS
-                        ? " · mostrati i primi " + MAX_RESULTS
+                        ? riempi(testi.search.mostratiIPrimi, { MAX_RESULTS })
                         : ""}
                 </Text>
             )}
@@ -276,8 +279,7 @@ export const SearchScreen: React.FC<{
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Scrivi almeno due lettere. Funziona anche offline sui
-                        dati già scaricati.
+                        {testi.search.scriviAlmenoDueLettereFunziona}
                     </Text>
                 </FadeInView>
             ) : (

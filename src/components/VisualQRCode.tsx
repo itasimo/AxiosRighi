@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native"
 import { SvgXml } from "react-native-svg"
@@ -51,8 +52,7 @@ export const VisualQRCode: React.FC<VisualQRCodeProps> = ({
         return (
             <View style={[styles.container, { width: size }]}>
                 <Text style={styles.missing}>
-                    Codice non disponibile. Controlla internet, chiudi e riapri
-                    questa finestra.
+                    {testi.visualQRCode.codiceNonDisponibileControllaInternet}
                 </Text>
             </View>
         )

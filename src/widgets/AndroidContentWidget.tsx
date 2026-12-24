@@ -1,5 +1,6 @@
 "use no memo"
 
+import { riempi, testi } from "../testi"
 import { FlexWidget, ListWidget, TextWidget } from "react-native-android-widget"
 import type { UniversalCardData } from "../components/UniversalCard"
 
@@ -75,7 +76,7 @@ function renderWidgetCard(
                 }}
             >
                 <TextWidget
-                    text={card.subject || "GENERALE"}
+                    text={card.subject || testi.comuni.generale}
                     maxLines={1}
                     truncate="END"
                     style={{
@@ -203,18 +204,17 @@ function updatedLabel(updatedAt: number): string {
         a.getFullYear() === b.getFullYear() &&
         a.getMonth() === b.getMonth() &&
         a.getDate() === b.getDate()
-    if (sameDay(d, now)) return "Aggiornato alle " + hm
+    if (sameDay(d, now))
+        return riempi(testi.androidContentWidget.aggiornatoAlle, { hm })
     const yesterday = new Date(now)
     yesterday.setDate(now.getDate() - 1)
-    if (sameDay(d, yesterday)) return "Aggiornato ieri alle " + hm
-    return (
-        "Aggiornato il " +
-        String(d.getDate()).padStart(2, "0") +
-        "/" +
-        String(d.getMonth() + 1).padStart(2, "0") +
-        " alle " +
-        hm
-    )
+    if (sameDay(d, yesterday))
+        return riempi(testi.androidContentWidget.aggiornatoIeriAlle, { hm })
+    return riempi(testi.androidContentWidget.aggiornatoIlAlle, {
+        valore: String(d.getDate()).padStart(2, "0"),
+        valore2: String(d.getMonth() + 1).padStart(2, "0"),
+        hm,
+    })
 }
 
 export function AndroidContentWidget({
@@ -228,7 +228,7 @@ export function AndroidContentWidget({
                   {
                       subject: model.title,
                       date: "",
-                      content: "Nessun dato disponibile",
+                      content: testi.androidContentWidget.nessunDatoDisponibile,
                       accentColor: model.accentColor,
                       backgroundColor: model.backgroundColor,
                       textColor: model.secondaryTextColor,
@@ -252,7 +252,10 @@ export function AndroidContentWidget({
                 paddingVertical: 8,
             }}
             clickAction="OPEN_APP"
-            accessibilityLabel={`${model.title}, widget Axios Righi`}
+            accessibilityLabel={riempi(
+                testi.androidContentWidget.widgetAxiosRighi,
+                { title: model.title },
+            )}
         >
             <FlexWidget
                 style={{
@@ -276,7 +279,9 @@ export function AndroidContentWidget({
                 </FlexWidget>
                 <FlexWidget
                     clickAction="REFRESH"
-                    accessibilityLabel="Aggiorna widget"
+                    accessibilityLabel={
+                        testi.androidContentWidget.aggiornaWidget
+                    }
                     style={{
                         backgroundColor: model.accentColor,
                         borderRadius: 10,
@@ -285,7 +290,11 @@ export function AndroidContentWidget({
                     }}
                 >
                     <TextWidget
-                        text={refreshing ? "Aggiorno…" : "Aggiorna"}
+                        text={
+                            refreshing
+                                ? testi.androidContentWidget.aggiorno
+                                : testi.comuni.aggiorna
+                        }
                         maxLines={1}
                         style={{
                             color: "#FFFFFF",
@@ -321,7 +330,9 @@ export function AndroidContentWidget({
                 }}
             >
                 <TextWidget
-                    text={updatedLabel(model.updatedAt) || "Axios Righi"}
+                    text={
+                        updatedLabel(model.updatedAt) || testi.comuni.axiosRighi
+                    }
                     style={{ color: model.secondaryTextColor, fontSize: 9 }}
                 />
             </FlexWidget>

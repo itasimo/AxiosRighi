@@ -1,6 +1,7 @@
 // Finestra di messaggio e conferma dell'app, al posto di quella di sistema
 // (che su web non esiste). Si usa come Alert.alert:
 //   showDialog("Titolo", "Testo", [{ text: "Annulla", style: "cancel" }, ...])
+import { riempi, testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import {
     Keyboard,
@@ -46,7 +47,7 @@ const notify = () => listeners.forEach((l) => l(queue[0] ?? null))
 export function showDialog(
     title: string,
     message?: string,
-    buttons: DialogButton[] = [{ text: "OK" }],
+    buttons: DialogButton[] = [{ text: testi.dialog.ok }],
     fields: DialogField[] = [],
 ) {
     Keyboard.dismiss()
@@ -102,7 +103,9 @@ const CopyField: React.FC<DialogField & { theme: ThemeMode }> = ({
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={
-                        copied ? `${label}: copiato` : `Copia ${label}`
+                        copied
+                            ? `${label}: copiato`
+                            : riempi(testi.dialog.copia, { label })
                     }
                     style={styles.fieldCopy}
                 >

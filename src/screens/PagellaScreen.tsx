@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     ScrollView,
@@ -86,9 +87,9 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                     p.id === pagella.id ? { ...p, letta: true } : p,
                 ),
             )
-            toast.success("Pagella segnata come letta")
+            toast.success(testi.pagella.pagellaSegnataComeLetta)
         } catch {
-            toast.error("Non è stato possibile segnarla come letta")
+            toast.error(testi.pagella.nonEStatoPossibileSegnarla)
         } finally {
             setMarking(false)
         }
@@ -171,8 +172,10 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                             {m.assenze !== null && (
                                 <Text style={[styles.meta, secondary]}>
                                     {m.assenze === 1
-                                        ? "1 ora di assenza"
-                                        : m.assenze + " ore di assenza"}
+                                        ? testi.pagella.n1OraDiAssenza
+                                        : riempi(testi.pagella.oreDiAssenza, {
+                                              assenze: m.assenze,
+                                          })}
                                 </Text>
                             )}
                             {debito && (
@@ -180,8 +183,10 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     {/* Axios non dice sul web se e' gia'
                                         stata recuperata: solo la modalita'. */}
                                     {m.recupero
-                                        ? "Recupero: " + m.recupero
-                                        : "Carenza"}
+                                        ? riempi(testi.pagella.recupero, {
+                                              recupero: m.recupero,
+                                          })
+                                        : testi.pagella.carenza}
                                 </Text>
                             )}
                         </View>
@@ -212,12 +217,18 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 {isOpen && hasDetails && (
                     <View style={styles.details}>
                         {m.dettagli.map((d, i) =>
-                            renderField(d.label || "Voto " + (i + 1), d.voto),
+                            renderField(
+                                d.label ||
+                                    riempi(testi.pagella.voto, {
+                                        valore: i + 1,
+                                    }),
+                                d.voto,
+                            ),
                         )}
                         {obiettivi.length > 0 && (
                             <View style={styles.field}>
                                 <Text style={[styles.fieldLabel, secondary]}>
-                                    Obiettivi
+                                    {testi.pagella.obiettivi}
                                 </Text>
                                 {obiettivi.map((o, i) => (
                                     <View key={i} style={styles.goal}>
@@ -245,8 +256,10 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 ))}
                             </View>
                         )}
-                        {!!m.giudizio && renderField("Giudizio", m.giudizio)}
-                        {!!m.recupero && renderField("Recupero", m.recupero)}
+                        {!!m.giudizio &&
+                            renderField(testi.pagella.giudizio, m.giudizio)}
+                        {!!m.recupero &&
+                            renderField(testi.pagella.recupero2, m.recupero)}
                         {m.carenza.map((c) => renderField(c.label, c.testo))}
                     </View>
                 )}
@@ -261,13 +274,21 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
         ).length
         const stats: { label: string; value: string }[] = []
         if (assenze !== null)
-            stats.push({ label: "Ore di assenza", value: String(assenze) })
-        stats.push({ label: "Carenze", value: String(debiti) })
+            stats.push({
+                label: testi.pagella.oreDiAssenza2,
+                value: String(assenze),
+            })
+        stats.push({ label: testi.pagella.carenze, value: String(debiti) })
         if (p.crediti !== null)
-            stats.push({ label: "Crediti", value: String(p.crediti) })
+            stats.push({
+                label: testi.pagella.crediti,
+                value: String(p.crediti),
+            })
         return (
             <View style={card}>
-                <Text style={[styles.avgLabel, secondary]}>MEDIA</Text>
+                <Text style={[styles.avgLabel, secondary]}>
+                    {testi.pagella.media}
+                </Text>
                 <Text
                     style={[
                         styles.avgValue,
@@ -301,17 +322,19 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
         if (p.stato === "nonPubblicata") {
             return renderMessage(
                 "lock",
-                "Non ancora pubblicata",
+                testi.pagella.nonAncoraPubblicata,
                 p.visibileDal
-                    ? "La scuola la renderà visibile dal " + p.visibileDal + "."
-                    : "La scuola non ha ancora indicato quando sarà visibile.",
+                    ? riempi(testi.pagella.laScuolaLaRenderaVisibile, {
+                          visibileDal: p.visibileDal,
+                      })
+                    : testi.pagella.laScuolaNonHaAncora,
             )
         }
         if (p.stato === "vuota") {
             return renderMessage(
                 "file-text-o",
-                "Nessun voto",
-                "Per questo periodo non ci sono ancora voti in pagella.",
+                testi.pagella.nessunVoto,
+                testi.pagella.perQuestoPeriodoNonCi,
             )
         }
         return (
@@ -319,7 +342,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 {renderSummary(p)}
                 {!!p.giudizio && (
                     <View style={card}>
-                        {renderField("Giudizio", p.giudizio)}
+                        {renderField(testi.pagella.giudizio, p.giudizio)}
                     </View>
                 )}
                 <View style={[card, styles.listCard]}>
@@ -328,7 +351,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 {!!p.livelli?.length && (
                     <View style={[card, styles.legend]}>
                         <Text style={[styles.subject, primary]}>
-                            Legenda dei livelli
+                            {testi.pagella.legendaDeiLivelli}
                         </Text>
                         {p.livelli.map((l) =>
                             renderField(l.nome, l.definizione),
@@ -338,8 +361,8 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 <ActionButton
                     theme={theme}
                     icon="download"
-                    label="Apri il PDF"
-                    loadingLabel="Scarico..."
+                    label={testi.pagella.apriIlPdf}
+                    loadingLabel={testi.pagella.scarico}
                     loading={downloading}
                     style={styles.action}
                     onPress={() => download(p)}
@@ -349,8 +372,8 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                         theme={theme}
                         variant="secondary"
                         icon="check"
-                        label="Segna come letta"
-                        loadingLabel="Invio..."
+                        label={testi.pagella.segnaComeLetta}
+                        loadingLabel={testi.comuni.invioInCorso}
                         loading={marking}
                         style={styles.action}
                         onPress={() => markRead(p)}
@@ -372,7 +395,7 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
                 />
             }
         >
-            <Text style={[styles.title, primary]}>Pagella</Text>
+            <Text style={[styles.title, primary]}>{testi.comuni.pagella}</Text>
 
             {data.length > 1 && (
                 <View style={styles.periods}>
@@ -425,14 +448,14 @@ export const PagellaScreen: React.FC<{ theme?: ThemeMode }> = ({
             ) : error ? (
                 renderMessage(
                     "exclamation-circle",
-                    "Pagella non caricata",
-                    "Il registro non ha risposto. Trascina in basso per riprovare.",
+                    testi.pagella.pagellaNonCaricata,
+                    testi.pagella.ilRegistroNonHaRisposto,
                 )
             ) : (
                 renderMessage(
                     "file-text-o",
-                    "Nessuna pagella",
-                    "Non ci sono pagelle per questo anno scolastico.",
+                    testi.pagella.nessunaPagella,
+                    testi.pagella.nonCiSonoPagellePer,
                 )
             )}
         </ScrollView>

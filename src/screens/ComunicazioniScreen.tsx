@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react"
+import { riempi, testi } from "../testi"
+import React, { useEffect, useState, useMemo } from "react"
 import {
     View,
     Text,
@@ -16,6 +17,7 @@ import { StorageService } from "../services/storage"
 import { useHoldApp } from "../services/appBusy"
 import { friendlyError } from "../utils/errors"
 import { ListState, type LoadStatus } from "../components/ListState"
+import { Gradual } from "../components/Gradual"
 import { UniversalCard } from "../components/UniversalCard"
 import { ModalOverlay } from "../components/ModalOverlay"
 import { LinkifiedText } from "../components/LinkifiedText"
@@ -56,6 +58,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     const [attachmentError, setAttachmentError] = useState<string | null>(null)
     const [readKeys, setReadKeys] = useState<Set<string>>(new Set())
     const [unreadKeys, setUnreadKeys] = useState<Set<string>>(new Set())
+    const [unreadFirst, setUnreadFirst] = useState(false)
 
     // Risposta alla circolare aperta.
     // Indice in risposta.opzioniRisposta.
@@ -94,24 +97,36 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                 scelta: conScelta ? (scelta ?? undefined) : undefined,
                 testo: conTesto ? testoRisposta : undefined,
             })
-            toast.success("Risposta inviata alla scuola")
+            toast.success(testi.comunicazioni.rispostaInviataAllaScuola)
         } catch (e) {
-            showDialog("Risposta non confermata", friendlyError(e))
+            showDialog(
+                testi.comunicazioni.rispostaNonConfermata,
+                friendlyError(e),
+            )
         } finally {
             setSending(false)
             setSelectedItem(null)
-            // L'elenco aggiornato mostra se la scuola l'ha ricevuta.
+            // Subito quello che si sa, poi l'elenco dal registro.
+            const known = new Map(
+                ApiService.peekComunicazioni().map((c) => [readKey(c), c]),
+            )
+            setComunicazioni((prev) =>
+                prev.map((c) => known.get(readKey(c)) ?? c),
+            )
             loadInitial()
         }
     }
 
     const confermaRisposta = () => {
         if (selectedItem?.pin == "1" && !ApiService.pinCorretto(pin)) {
-            showDialog("PIN errato", "Inserisci il PIN del registro.")
+            showDialog(
+                testi.comunicazioni.pinErrato,
+                testi.comunicazioni.inserisciIlPinDelRegistro,
+            )
             return
         }
         showDialog(
-            "Inviare la risposta?",
+            testi.comunicazioni.inviareLaRisposta,
             [
                 [
                     conScelta && scelta !== null
@@ -122,12 +137,12 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     .filter(Boolean)
                     .join("\n"),
                 selectedItem?.modificabile
-                    ? "Potrai modificarla."
-                    : "Dopo l'invio non potrai modificarla.",
+                    ? testi.comunicazioni.potraiModificarla
+                    : testi.comunicazioni.dopoLInvioNonPotrai,
             ].join("\n\n"),
             [
-                { text: "Annulla", style: "cancel" },
-                { text: "Invia", onPress: inviaRisposta },
+                { text: testi.comuni.annulla, style: "cancel" },
+                { text: testi.comuni.invia, onPress: inviaRisposta },
             ],
         )
     }
@@ -136,7 +151,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         if (openingIdx !== null) return
         const url = att?.downloadLink || att?.link
         if (!url) {
-            setAttachmentError("Il file non è più disponibile sul registro")
+            setAttachmentError(testi.comunicazioni.ilFileNonEPiu)
             return
         }
         setAttachmentError(null)
@@ -210,16 +225,18 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
         )
     }
 
-    // Non lette: dalla più recente alla più vecchia, poi lette: dalla più recente alla più vecchia
-    const sortByReadState = (items: any[]) =>
+    // Dalla piu' recente; con l'impostazione accesa, prima quelle a cui la
+    // scuola aspetta una risposta e poi le altre non lette.
+    const sorted = (items: any[]) =>
         [...items].sort((a, b) => {
-            // Prima quelle a cui la scuola aspetta una risposta.
-            const replyA = daRispondere(a)
-            const replyB = daRispondere(b)
-            if (replyA !== replyB) return replyA ? -1 : 1
-            const readA = isRead(a)
-            const readB = isRead(b)
-            if (readA !== readB) return readA ? 1 : -1
+            if (unreadFirst) {
+                const replyA = daRispondere(a)
+                const replyB = daRispondere(b)
+                if (replyA !== replyB) return replyA ? -1 : 1
+                const readA = isRead(a)
+                const readB = isRead(b)
+                if (readA !== readB) return readA ? 1 : -1
+            }
             const dayA = parseDay(a?.data)
             const dayB = parseDay(b?.data)
             if (dayA === null && dayB === null) return 0
@@ -243,10 +260,12 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     useEffect(() => {
         ;(async () => {
             try {
-                const [read, unread] = await Promise.all([
+                const [read, unread, settings] = await Promise.all([
                     StorageService.getComunicazioniLette(),
                     StorageService.getComunicazioniNonLette(),
+                    StorageService.getUserSettings(),
                 ])
+                setUnreadFirst(settings.unreadFirst)
                 setReadKeys(new Set(read))
                 setUnreadKeys(new Set(unread))
             } catch (e) {
@@ -300,11 +319,11 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
 
     const confirmArchive = () =>
         showDialog(
-            "Mostrare tutte le circolari?",
-            "Il registro segnerà come lette anche quelle che non hai ancora aperto. In quest'app restano segnate da leggere.",
+            testi.comunicazioni.mostrareTutteLeCircolari,
+            testi.comunicazioni.ilRegistroSegneraComeLette,
             [
-                { text: "Annulla", style: "cancel" },
-                { text: "Mostra", onPress: loadMoreArchive },
+                { text: testi.comuni.annulla, style: "cancel" },
+                { text: testi.comunicazioni.mostra, onPress: loadMoreArchive },
             ],
         )
 
@@ -340,11 +359,47 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             setArchiveLoaded(true)
         } catch (e) {
             console.warn("Error loading archive:", e)
-            showDialog("Circolari non caricate", friendlyError(e))
+            showDialog(
+                testi.comunicazioni.circolariNonCaricate,
+                friendlyError(e),
+            )
         } finally {
             setLoadingMore(false)
         }
     }
+
+    // Aprire una circolare o scrivere la risposta non ridisegna l'elenco.
+    const cards = useMemo(
+        () =>
+            sorted(comunicazioni).map((item, idx) => (
+                <UniversalCard
+                    key={`${item.intId ?? item.id ?? ""}-${idx}`}
+                    subject={item.autore || testi.comuni.circolare}
+                    date={item.data}
+                    title={item.titolo}
+                    content={
+                        previewText(item.testo) ||
+                        testi.comuni.toccaPerAprireIlDettaglio
+                    }
+                    type={item.tipo || testi.comuni.circolare}
+                    badgeText={item.tipo || testi.comuni.circolare}
+                    badgeRightText={
+                        daRispondere(item)
+                            ? testi.comunicazioni.rispostaRichiesta
+                            : item.obbligatoria
+                              ? testi.comunicazioni.obbligatoria
+                              : undefined
+                    }
+                    badgeRightColor={daRispondere(item) ? "#EF4444" : "#D97706"}
+                    unread={!isRead(item) || daRispondere(item)}
+                    theme={theme}
+                    onPress={() => openItem(item)}
+                />
+            )),
+        // openItem e isRead dipendono solo da questi.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [comunicazioni, readKeys, unreadKeys, unreadFirst, theme],
+    )
 
     return (
         <View
@@ -367,17 +422,22 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             isDark ? styles.textLight : styles.textDark,
                         ]}
                     >
-                        Comunicazioni
+                        {testi.comuni.comunicazioni}
                     </Text>
                     <Text style={styles.headerSubtitle}>
                         {unreadCount > 0
-                            ? `${unreadCount} da leggere`
+                            ? riempi(testi.comunicazioni.daLeggere, {
+                                  unreadCount,
+                              })
                             : status === "ok"
                               ? comunicazioni.length > 0
-                                  ? "Tutte lette"
-                                  : "Nessuna circolare recente"
+                                  ? testi.comunicazioni.tutteLette
+                                  : testi.comunicazioni.nessunaCircolareRecente
                               : " "}
-                        {replyCount > 0 && ` · ${replyCount} da rispondere`}
+                        {replyCount > 0 &&
+                            riempi(testi.comunicazioni.daRispondere, {
+                                replyCount,
+                            })}
                     </Text>
                 </View>
 
@@ -389,33 +449,7 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         theme={theme}
                     />
                 )}
-                {sortByReadState(comunicazioni).map((item, idx) => (
-                    <UniversalCard
-                        key={`${item.intId ?? item.id ?? ""}-${idx}`}
-                        subject={item.autore || "Circolare"}
-                        date={item.data}
-                        title={item.titolo}
-                        content={
-                            previewText(item.testo) ||
-                            "Tocca per aprire il dettaglio."
-                        }
-                        type={item.tipo || "Circolare"}
-                        badgeText={item.tipo || "Circolare"}
-                        badgeRightText={
-                            daRispondere(item)
-                                ? "RISPOSTA RICHIESTA"
-                                : item.obbligatoria
-                                  ? "OBBLIGATORIA"
-                                  : undefined
-                        }
-                        badgeRightColor={
-                            daRispondere(item) ? "#EF4444" : "#D97706"
-                        }
-                        unread={!isRead(item) || daRispondere(item)}
-                        theme={theme}
-                        onPress={() => openItem(item)}
-                    />
-                ))}
+                <Gradual>{cards}</Gradual>
 
                 {!archiveLoaded && status === "ok" && (
                     <TouchableOpacity
@@ -430,7 +464,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             <ActivityIndicator color="#38BDF8" />
                         ) : (
                             <Text style={styles.loadMoreText}>
-                                Mostra le circolari più vecchie
+                                {
+                                    testi.comunicazioni
+                                        .mostraLeCircolariPiuVecchie
+                                }
                             </Text>
                         )}
                     </TouchableOpacity>
@@ -496,11 +533,19 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                             numberOfLines={2}
                                         >
                                             {openingIdx === aIdx
-                                                ? "Apro l'allegato…"
-                                                : "Apri " +
-                                                  (String(
-                                                      att?.nome ?? "",
-                                                  ).trim() || "l'allegato")}
+                                                ? testi.comunicazioni
+                                                      .aproLAllegato
+                                                : riempi(
+                                                      testi.comunicazioni.apri,
+                                                      {
+                                                          valore:
+                                                              String(
+                                                                  att?.nome ??
+                                                                      "",
+                                                              ).trim() ||
+                                                              "l'allegato",
+                                                      },
+                                                  )}
                                         </Text>
                                     </TouchableOpacity>
                                 ),
@@ -527,8 +572,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                     ]}
                                 >
                                     {daRispondere(selectedItem)
-                                        ? "La scuola chiede una risposta"
-                                        : "Hai già risposto"}
+                                        ? testi.comunicazioni
+                                              .laScuolaChiedeUnaRisposta
+                                        : testi.comunicazioni.haiGiaRisposto}
                                 </Text>
                                 {conScelta && (
                                     <View
@@ -617,7 +663,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         value={testoRisposta}
                                         onChangeText={setTestoRisposta}
                                         editable={puoRispondere}
-                                        placeholder="Scrivi la risposta"
+                                        placeholder={
+                                            testi.comunicazioni.scriviLaRisposta
+                                        }
                                         placeholderTextColor="#888"
                                         multiline
                                     />
@@ -634,7 +682,10 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                                 ]}
                                                 value={pin}
                                                 onChangeText={setPin}
-                                                placeholder="PIN del registro"
+                                                placeholder={
+                                                    testi.comunicazioni
+                                                        .pinDelRegistro
+                                                }
                                                 placeholderTextColor="#888"
                                                 keyboardType="number-pad"
                                                 secureTextEntry
@@ -654,8 +705,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                                         >
                                             <Text style={styles.attachmentText}>
                                                 {sending
-                                                    ? "Invio..."
-                                                    : "Invia risposta"}
+                                                    ? testi.comuni.invioInCorso
+                                                    : testi.comunicazioni
+                                                          .inviaRisposta}
                                             </Text>
                                         </TouchableOpacity>
                                     </>
@@ -667,7 +719,9 @@ export const ComunicazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             style={styles.closeButton}
                             onPress={() => setSelectedItem(null)}
                         >
-                            <Text style={styles.closeButtonText}>Chiudi</Text>
+                            <Text style={styles.closeButtonText}>
+                                {testi.comuni.chiudi}
+                            </Text>
                         </TouchableOpacity>
                     </View>
                 </ModalOverlay>

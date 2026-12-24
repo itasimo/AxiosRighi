@@ -137,6 +137,14 @@ export function isGradeEligibleForMedia(v: any): boolean {
     return gradeScore(v).isValid
 }
 
+/** Rosso sotto il 6, verde dal 6 in su, blu se non conta nella media. */
+export const gradeColor = (v: any): string =>
+    !isGradeEligibleForMedia(v)
+        ? "#3B82F6"
+        : gradeScore(v).score < 6
+          ? "#EF4444"
+          : "#10B981"
+
 export interface Average {
     /** Weighted average, or null when no grade counts. */
     value: number | null

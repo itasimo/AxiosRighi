@@ -1,5 +1,6 @@
 // Web (PWA) only: pick the icon and name used when installing the app on
 // the home screen. Nothing is saved (see services/webInstallIcon.ts).
+import { riempi, testi } from "../testi"
 import React, { useState } from "react"
 import {
     ActivityIndicator,
@@ -21,7 +22,7 @@ import { PressableScale, toast } from "./ui"
 const CHOICES = [
     {
         key: "original",
-        label: "Originale",
+        label: testi.comuni.originale,
         image: require("../../assets/icon.png"),
     },
     ...APP_ICONS,
@@ -30,16 +31,16 @@ const CHOICES = [
 /** L'icona si decide quando si aggiunge: dopo, il telefono non la cambia. */
 const REPLACE_STEPS = WebInstall.isIOS()
     ? [
-          "Apri in Safari " +
-              INSTALL_PAGE_URL.replace("https://", "") +
-              " e scegli l'icona.",
-          "Aggiungi di nuovo l'app alla Home, aprila da lì e rifai l'accesso.",
-          "Solo quando sei dentro, togli il collegamento vecchio.",
+          riempi(testi.webInstallIconPicker.apriInSafariEScegli, {
+              INSTALL_PAGE_URL: INSTALL_PAGE_URL.replace("https://", ""),
+          }),
+          testi.webInstallIconPicker.aggiungiDiNuovoLApp,
+          testi.webInstallIconPicker.soloQuandoSeiDentroTogli,
       ]
     : [
-          "Rimuovi l'app e apri il sito nel browser.",
-          "Torna in questa pagina, scegli icona e nome e tocca «Usa per l'installazione».",
-          "Installa di nuovo l'app.",
+          testi.webInstallIconPicker.rimuoviLAppEApri,
+          testi.webInstallIconPicker.tornaInQuestaPaginaScegli,
+          testi.webInstallIconPicker.installaDiNuovoLApp,
       ]
 
 const uriOf = (mod: any) => Asset.fromModule(mod).uri
@@ -50,7 +51,7 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
     const colors = getColors(theme)
     const [selected, setSelected] = useState<string>("original")
     const [customUri, setCustomUri] = useState<string | null>(null)
-    const [name, setName] = useState("Axios Righi")
+    const [name, setName] = useState(testi.comuni.axiosRighi)
     const [busy, setBusy] = useState(false)
     const [applied, setApplied] = useState(WebInstallIcon.isApplied())
 
@@ -60,8 +61,7 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
         return (
             <>
                 <Text style={[styles.desc, { color: colors.textPrimary }]}>
-                    Per cambiare icona o nome bisogna rimettere il collegamento
-                    sulla Home:
+                    {testi.webInstallIconPicker.perCambiareIconaONome}
                 </Text>
                 {REPLACE_STEPS.map((step, i) => (
                     <Text
@@ -107,7 +107,7 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
         try {
             await WebInstallIcon.apply(source, name)
             setApplied(true)
-            toast.success("Pronta: ora installa l'app sulla Home")
+            toast.success(testi.webInstallIconPicker.prontaOraInstallaLApp)
         } catch (e: any) {
             toast.error(String(e?.message ?? e))
         } finally {
@@ -139,20 +139,20 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
     return (
         <>
             <Text style={[styles.desc, { color: colors.textSecondary }]}>
-                Scegli icona e nome, premi «Usa per l'installazione» e poi
-                installa l'app sulla Home. Non viene salvato niente: se
-                ricarichi la pagina torna quella originale. Se l'app è già sulla
-                Home, la sua icona non cambia: aggiungila di nuovo e poi togli
-                il collegamento vecchio.
+                {testi.webInstallIconPicker.scegliIconaENomePremi}
             </Text>
             <View style={styles.grid}>
                 {CHOICES.map((c) => tile(c.key, c.image, c.label))}
                 {customUri
-                    ? tile("custom", { uri: customUri }, "Immagine caricata")
+                    ? tile(
+                          "custom",
+                          { uri: customUri },
+                          testi.webInstallIconPicker.immagineCaricata,
+                      )
                     : null}
                 <PressableScale
                     onPress={pickImage}
-                    accessibilityLabel="Carica un'immagine"
+                    accessibilityLabel={testi.comuni.caricaUnImmagine}
                     style={[
                         styles.tile,
                         styles.upload,
@@ -167,7 +167,7 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
                 </PressableScale>
             </View>
             <Text style={[styles.label, { color: colors.textSecondary }]}>
-                NOME SULLA HOME
+                {testi.webInstallIconPicker.nomeSullaHome}
             </Text>
             <TextInput
                 value={name}
@@ -176,7 +176,7 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
                     setApplied(false)
                 }}
                 maxLength={30}
-                placeholder="Axios Righi"
+                placeholder={testi.comuni.axiosRighi}
                 placeholderTextColor={colors.textSecondary}
                 style={[
                     styles.input,
@@ -204,19 +204,24 @@ export const WebInstallIconPicker: React.FC<{ theme?: ThemeMode }> = ({
                 )}
                 <Text style={styles.buttonText}>
                     {applied
-                        ? "Pronta per l'installazione"
-                        : "Usa per l'installazione"}
+                        ? testi.webInstallIconPicker.prontaPerLInstallazione
+                        : testi.webInstallIconPicker.usaPerLInstallazione}
                 </Text>
             </PressableScale>
             {applied && (
                 <Text style={[styles.desc, { color: colors.textSecondary }]}>
-                    {WebInstall.isIOS()
-                        ? "Ora tocca Condividi → «Aggiungi alla schermata Home»."
-                        : WebInstall.canPrompt()
-                          ? "Ora usa il pulsante «Installa» del banner o il menu del browser → «Installa app»."
-                          : "Ora usa il menu del browser → «Installa app» / «Aggiungi a schermata Home»."}{" "}
-                    Su iPhone puoi ripetere con icone diverse: ogni aggiunta è
-                    un'icona separata.
+                    {riempi(
+                        testi.webInstallIconPicker.suIphonePuoiRipetereCon,
+                        {
+                            valore: WebInstall.isIOS()
+                                ? testi.webInstallIconPicker
+                                      .oraToccaCondividiAggiungiAlla
+                                : WebInstall.canPrompt()
+                                  ? testi.webInstallIconPicker
+                                        .oraUsaIlPulsanteInstalla
+                                  : testi.webInstallIconPicker.oraUsaIlMenuDel,
+                        },
+                    )}
                 </Text>
             )}
         </>

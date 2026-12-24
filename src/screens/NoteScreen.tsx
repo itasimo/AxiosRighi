@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -9,6 +10,7 @@ import { UniversalCard } from "../components/UniversalCard"
 export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
     theme = "dark",
 }) => {
+    "use memo"
     const [notes, setNotes] = useState<any[]>([])
     const [refreshing, setRefreshing] = useState(false)
     const [status, setStatus] = useState<LoadStatus>("loading")
@@ -53,7 +55,7 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         isDark ? styles.textLight : styles.textDark,
                     ]}
                 >
-                    Note Disciplinari
+                    {testi.comuni.noteDisciplinari}
                 </Text>
             </View>
 
@@ -64,12 +66,21 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         key={idx}
                         subject={
                             item.tipoNota ||
-                            (item.tipo === "Classe" ? "Nota di classe" : "Nota")
+                            (item.tipo === "Classe"
+                                ? testi.note.notaDiClasse
+                                : testi.comuni.nota)
                         }
                         date={item.data}
-                        title={item.docente || "Docente"}
-                        content={item.nota || "Nessun dettaglio."}
-                        badgeText={item.tipo === "Classe" ? "CLASSE" : "NOTA"}
+                        title={item.docente || testi.comuni.docente}
+                        content={item.nota || testi.note.nessunDettaglio}
+                        // Senza un tipo suo, classe o personale e' gia' nel titolo.
+                        badgeText={
+                            !item.tipoNota
+                                ? undefined
+                                : item.tipo === "Classe"
+                                  ? testi.note.classe
+                                  : testi.note.nota
+                        }
                         badgeColor="#DC2626"
                     />
                 ))
@@ -78,8 +89,8 @@ export const NoteScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                     status={status}
                     empty={
                         SchoolYear.isPast()
-                            ? "Nessuna nota disciplinare in questo anno."
-                            : "Nessuna nota disciplinare. Ottimo lavoro!"
+                            ? testi.note.nessunaNotaDisciplinareInQuesto
+                            : testi.note.nessunaNotaDisciplinareOttimoLavoro
                     }
                     onRetry={loadData}
                     theme={theme}

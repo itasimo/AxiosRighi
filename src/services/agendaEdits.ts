@@ -4,6 +4,7 @@
 //            a faded card that says where it went)
 //  - cancel: a registro item kept as a faded "annullata" card
 //  - add:    an item that is not on the registro
+import { riempi, testi } from "../testi"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { Logger } from "./diagnostics"
 
@@ -251,22 +252,25 @@ export const effectiveAgenda = (
 export function agendaLabel(item: any): string | null {
     const meta: AgendaMeta | undefined = item?._agenda
     if (!meta || meta.status === "registro") return null
-    // "verifica" is feminine, "compito" masculine.
-    const end = meta.edit?.kind === "compito" ? "O" : "A"
+    const t = testi.agendaEdits
+    const compito = meta.edit?.kind === "compito"
     switch (meta.status) {
         case "moved":
-            return (
-                "SPOSTAT" +
-                end +
-                " DA TE · era il " +
-                (meta.edit?.originalDate ?? "?")
+            return riempi(
+                compito ? t.compitoSpostatoDaTe : t.verificaSpostataDaTe,
+                { data: meta.edit?.originalDate ?? "?" },
             )
         case "moved-away":
-            return "SPOSTAT" + end + " AL " + (meta.edit?.date ?? "?")
+            return riempi(
+                compito ? t.compitoSpostatoAl : t.verificaSpostataAl,
+                {
+                    data: meta.edit?.date ?? "?",
+                },
+            )
         case "cancelled":
-            return "ANNULLAT" + end + " DA TE"
+            return compito ? t.compitoAnnullato : t.verificaAnnullata
         case "added":
-            return "AGGIUNT" + end + " DA TE · non sul registro"
+            return compito ? t.compitoAggiunto : t.verificaAggiunta
         default:
             return null
     }

@@ -2,6 +2,7 @@
 // (un carattere per permesso, posizioni da 0) come fa l'app ufficiale.
 // Valori diversi da quelli elencati non bloccano nulla.
 
+import { testi } from "../testi"
 export interface SchoolRules {
     /** Puo' giustificare le assenze. */
     giustifica: boolean
@@ -29,9 +30,9 @@ export function schoolRules(studente: any, today = new Date()): SchoolRules {
         giustifica: studente?.flagGiustifica !== false,
         permessiBloccati:
             flag(14) === "1"
-                ? "La scuola ha disattivato i permessi per questo account."
+                ? testi.schoolRules.laScuolaHaDisattivatoI
                 : age !== null && age < 18
-                  ? "Solo gli studenti maggiorenni possono inviare o autorizzare permessi."
+                  ? testi.schoolRules.soloGliStudentiMaggiorenniPossono
                   : null,
         nuovePermessi: flag(29) !== "0",
     }

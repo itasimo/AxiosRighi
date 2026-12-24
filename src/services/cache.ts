@@ -1,8 +1,8 @@
 // Offline cache for registro data.
 //
-// Every ApiService getter goes through `withCache`: it tries the network
-// first and saves the result; if the network fails it returns the last
-// saved copy instead of an error. `peek` reads the in-memory copy
+// Every ApiService getter goes through `withCache`: it downloads the data
+// once and reuses it while it is recent (see `Freshness`); if the network
+// fails it returns the last saved copy instead of an error. `peek` reads the in-memory copy
 // synchronously so screens can render the old data instantly while the
 // fresh request runs. The cache belongs to the logged-in account and is
 // cleared on logout.
@@ -32,9 +32,21 @@ let warmed: Promise<void> | null = null
 let generation = 0
 // While the user is pulling to refresh, `maxAgeMs` is lowered to this, so
 // an explicit refresh always goes to the network (but not in a burst).
-const USER_REFRESH_MIN_AGE_MS = 30 * 1000
+const USER_REFRESH_MIN_AGE_MS = 10 * 1000
 const USER_REFRESH_WINDOW_MS = 15 * 1000
 let userRefreshUntil = 0
+// I dati "live" scaricati prima di questo momento (avvio, ritorno in app,
+// notifica) non valgono piu' come recenti.
+let liveSince = Date.now()
+const expiredAt = new Map<string, number>()
+let revision = 0
+
+/** Quanto a lungo un dato si riusa senza richiederlo. */
+export interface Freshness {
+    maxAgeMs: number
+    /** Riusato solo finche' l'app resta aperta: poi si riscarica. */
+    live?: boolean
+}
 let status: ConnectionStatus = { offline: false, savedAt: null }
 const listeners = new Set<(s: ConnectionStatus) => void>()
 
@@ -86,6 +98,25 @@ export const DataCache = {
         )
     },
 
+    /** Cambia ogni volta che arrivano dati dal registro. */
+    revision(): number {
+        return revision
+    },
+
+    /** Dopo una modifica: la prossima lettura arriva dal registro. */
+    expire(keys: string[]) {
+        for (const key of keys) {
+            expiredAt.set(key, Date.now())
+            inflight.delete(key)
+        }
+    },
+
+    /** App riaperta o notifica arrivata: tutti i dati "live" da rileggere. */
+    expireLive() {
+        liveSince = Date.now()
+        inflight.clear()
+    },
+
     /** Keeps only the `keep` most recent entries whose key starts with prefix. */
     prune(prefix: string, keep: number) {
         const old = [...memory.entries()]
@@ -107,7 +138,9 @@ export const DataCache = {
 
     async clear() {
         generation++
+        revision++
         inflight.clear()
+        expiredAt.clear()
         memory.clear()
         setStatus({ offline: false, savedAt: null })
         try {
@@ -141,14 +174,13 @@ export const DataCache = {
     /**
      * Network first; on failure falls back to the saved copy (and flags the
      * app as offline). Throws only when there is nothing saved.
-     * maxAgeMs: if the saved copy is younger than this, it is returned
-     * without any network request (used on the web, where some requests go
-     * through the worker and must be kept to a minimum).
+     * options: while the saved copy is recent it is returned without any
+     * network request.
      */
     async withCache<T>(
         key: string,
         fetcher: () => Promise<T>,
-        options?: { maxAgeMs?: number },
+        options?: Freshness,
     ): Promise<T> {
         await this.warm()
         let maxAge = options?.maxAgeMs ?? 0
@@ -157,18 +189,31 @@ export const DataCache = {
         }
         if (maxAge > 0) {
             const entry = memory.get(key)
-            if (entry && Date.now() - entry.savedAt < maxAge) {
+            const after = Math.max(
+                expiredAt.get(key) ?? 0,
+                options?.live ? liveSince : 0,
+            )
+            if (
+                entry &&
+                entry.savedAt > after &&
+                Date.now() - entry.savedAt < maxAge
+            ) {
                 return entry.data as T
             }
         }
         const running = inflight.get(key)
         if (running) return running as Promise<T>
         const started = generation
+        const startedAt = Date.now()
         const request = (async () => {
             try {
                 const data = await fetcher()
                 if (started !== generation) return data
                 this.set(key, data)
+                revision++
+                // Chiesto prima di una modifica: potrebbe essere vecchio.
+                const after = Math.max(expiredAt.get(key) ?? 0, liveSince)
+                if (startedAt < after) expiredAt.set(key, Date.now())
                 this.markOnline()
                 return data
             } catch (e) {

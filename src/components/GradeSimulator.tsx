@@ -5,6 +5,7 @@
 // averages). A hypothetical grade there is "a grade in any subject": its
 // effect is the mean of the effects it would have in each subject.
 // Nothing here is saved.
+import { riempi, testi } from "../testi"
 import React, { useState } from "react"
 import { StyleSheet, Text, View } from "react-native"
 import { getColors, type ThemeMode } from "../constants/colors"
@@ -174,7 +175,7 @@ export const GradeSimulator: React.FC<{
     // ---------------------------------------------------------------- Simula
     const renderSimula = () => (
         <FadeInView key="simula" distance={4} duration={160}>
-            {sectionLabel("VOTO")}
+            {sectionLabel(testi.gradeSimulator.voto)}
             <Slider
                 value={score}
                 min={MIN_GRADE}
@@ -185,10 +186,10 @@ export const GradeSimulator: React.FC<{
                 tint={gradeTint(score)}
                 minLabel="1"
                 maxLabel="10"
-                accessibilityLabel="Voto ipotetico"
+                accessibilityLabel={testi.gradeSimulator.votoIpotetico}
                 theme={theme}
             />
-            {sectionLabel("PESO")}
+            {sectionLabel(testi.gradeSimulator.peso)}
             <Slider
                 value={weight}
                 min={10}
@@ -198,7 +199,7 @@ export const GradeSimulator: React.FC<{
                 format={(v) => v + "%"}
                 minLabel="10%"
                 maxLabel="200%"
-                accessibilityLabel="Peso del voto ipotetico"
+                accessibilityLabel={testi.gradeSimulator.pesoDelVotoIpotetico}
                 theme={theme}
             />
 
@@ -219,8 +220,15 @@ export const GradeSimulator: React.FC<{
             >
                 <AppIcon name="plus" size={12} color="#FFFFFF" />
                 <Text style={styles.addText} numberOfLines={1}>
-                    Aggiungi {fmtGrade(score)}
-                    {weight !== 100 ? " (peso " + weight + "%)" : ""}
+                    {riempi(testi.gradeSimulator.aggiungi, {
+                        fmtGrade: fmtGrade(score),
+                        valore:
+                            weight !== 100
+                                ? riempi(testi.gradeSimulator.conPeso, {
+                                      weight,
+                                  })
+                                : "",
+                    })}
                 </Text>
             </PressableScale>
 
@@ -234,9 +242,10 @@ export const GradeSimulator: React.FC<{
                                         list.filter((i) => i.id !== item.id),
                                     )
                                 }
-                                accessibilityLabel={
-                                    "Rimuovi voto " + fmtGrade(item.score)
-                                }
+                                accessibilityLabel={riempi(
+                                    testi.gradeSimulator.rimuoviVoto,
+                                    { fmtGrade: fmtGrade(item.score) },
+                                )}
                                 style={[
                                     styles.chip,
                                     {
@@ -274,7 +283,9 @@ export const GradeSimulator: React.FC<{
                     ))}
                     <PressableScale
                         onPress={() => setItems([])}
-                        accessibilityLabel="Rimuovi tutti i voti ipotetici"
+                        accessibilityLabel={
+                            testi.gradeSimulator.rimuoviTuttiIVotiIpotetici
+                        }
                         style={[styles.chip, { borderColor: colors.border }]}
                     >
                         <Text
@@ -283,7 +294,7 @@ export const GradeSimulator: React.FC<{
                                 { color: colors.textSecondary },
                             ]}
                         >
-                            Svuota
+                            {testi.gradeSimulator.svuota}
                         </Text>
                     </PressableScale>
                 </View>
@@ -299,7 +310,7 @@ export const GradeSimulator: React.FC<{
                 ]}
             >
                 <View style={styles.compareCol}>
-                    {sectionLabel("ATTUALE")}
+                    {sectionLabel(testi.gradeSimulator.attuale)}
                     <Text
                         style={[
                             styles.compareValue,
@@ -320,7 +331,7 @@ export const GradeSimulator: React.FC<{
                     color={colors.textSecondary}
                 />
                 <View style={styles.compareCol}>
-                    {sectionLabel("SIMULATA")}
+                    {sectionLabel(testi.gradeSimulator.simulata)}
                     <Text
                         style={[
                             styles.compareValue,
@@ -362,14 +373,12 @@ export const GradeSimulator: React.FC<{
             </View>
             {items.length === 0 && (
                 <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                    Aggiungi uno o più voti per vedere come cambia la media.
+                    {testi.gradeSimulator.aggiungiUnoOPiuVoti}
                 </Text>
             )}
             {general && (
                 <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                    Ogni voto conta come preso in una materia qualsiasi: la
-                    media generale cambia di quanto cambierebbe in media tra
-                    tutte le materie.
+                    {testi.gradeSimulator.ogniVotoContaComePreso}
                 </Text>
             )}
         </FadeInView>
@@ -380,9 +389,13 @@ export const GradeSimulator: React.FC<{
         // General mode: the grade "in any subject" whose expected effect
         // brings the general average (with the simulated grades) to target.
         const goal = general
-            ? "portare la media generale a " + fmtGrade(target)
-            : "arrivare a " + fmtGrade(target)
-        const where = general ? " in una materia qualsiasi" : ""
+            ? riempi(testi.gradeSimulator.portareLaMediaGeneraleA, {
+                  fmtGrade: fmtGrade(target),
+              })
+            : riempi(testi.gradeSimulator.arrivareA, {
+                  fmtGrade: fmtGrade(target),
+              })
+        const where = general ? testi.gradeSimulator.inUnaMateriaQualsiasi : ""
         const base = simulated ?? current
         let exact: number
         let tens: number
@@ -412,25 +425,21 @@ export const GradeSimulator: React.FC<{
             big = ""
             bigIcon = "check-circle"
             caption = general
-                ? "Obiettivo al sicuro: la media generale resta ad almeno " +
-                  fmtGrade(target) +
-                  " qualunque voto prendi" +
-                  where +
-                  "."
-                : "Obiettivo al sicuro: resti ad almeno " +
-                  fmtGrade(target) +
-                  " qualunque voto prendi."
+                ? riempi(testi.gradeSimulator.obiettivoAlSicuroLaMedia, {
+                      fmtGrade: fmtGrade(target),
+                      where,
+                  })
+                : riempi(testi.gradeSimulator.obiettivoAlSicuroRestiAd, {
+                      fmtGrade: fmtGrade(target),
+                  })
             tone = colors.success
         } else if (needed <= MAX_GRADE) {
             big = fmtGrade(needed)
-            caption =
-                "è il voto minimo che ti serve alla prossima prova" +
-                where +
-                " (peso " +
-                nextWeight +
-                "%) per " +
-                goal +
-                "."
+            caption = riempi(testi.gradeSimulator.eIlVotoMinimoChe, {
+                where,
+                nextWeight,
+                goal,
+            })
             tone =
                 needed < 6
                     ? colors.success
@@ -441,16 +450,13 @@ export const GradeSimulator: React.FC<{
             big = Number.isFinite(tens) ? tens + "×10" : ""
             if (!Number.isFinite(tens)) bigIcon = "times-circle"
             caption = Number.isFinite(tens)
-                ? "Con un solo voto non basta: servono almeno " +
-                  tens +
-                  " voti da 10" +
-                  where +
-                  " (peso " +
-                  nextWeight +
-                  "%) per " +
-                  goal +
-                  "."
-                : "Una media di 10 si raggiunge solo con tutti 10."
+                ? riempi(testi.gradeSimulator.conUnSoloVotoNon, {
+                      tens,
+                      where,
+                      nextWeight,
+                      goal,
+                  })
+                : testi.gradeSimulator.unaMediaDi10Si
             tone = colors.danger
         }
 
@@ -463,8 +469,8 @@ export const GradeSimulator: React.FC<{
             <FadeInView key="obiettivo" distance={4} duration={160}>
                 {sectionLabel(
                     general
-                        ? "MEDIA GENERALE DA RAGGIUNGERE"
-                        : "MEDIA DA RAGGIUNGERE",
+                        ? testi.gradeSimulator.mediaGeneraleDaRaggiungere
+                        : testi.gradeSimulator.mediaDaRaggiungere,
                 )}
                 <Slider
                     value={target}
@@ -476,10 +482,10 @@ export const GradeSimulator: React.FC<{
                     tint={gradeTint(target)}
                     minLabel="4"
                     maxLabel="10"
-                    accessibilityLabel="Media obiettivo"
+                    accessibilityLabel={testi.gradeSimulator.mediaObiettivo}
                     theme={theme}
                 />
-                {sectionLabel("PESO DELLA PROSSIMA PROVA")}
+                {sectionLabel(testi.gradeSimulator.pesoDellaProssimaProva)}
                 <Slider
                     value={nextWeight}
                     min={10}
@@ -489,7 +495,9 @@ export const GradeSimulator: React.FC<{
                     format={(v) => v + "%"}
                     minLabel="10%"
                     maxLabel="200%"
-                    accessibilityLabel="Peso della prossima prova"
+                    accessibilityLabel={
+                        testi.gradeSimulator.pesoDellaProssimaProva2
+                    }
                     theme={theme}
                 />
 
@@ -532,7 +540,10 @@ export const GradeSimulator: React.FC<{
                                     size={10}
                                     color={colors.textSecondary}
                                 />{" "}
-                                {items.length > 0 ? "simulata" : "attuale"}{" "}
+                                {items.length > 0
+                                    ? testi.gradeSimulator.simulataMinuscolo
+                                    : testi.gradeSimulator
+                                          .attualeMinuscolo}{" "}
                                 {fmt(base)}
                             </Text>
                             <Text
@@ -546,7 +557,8 @@ export const GradeSimulator: React.FC<{
                                     size={10}
                                     color={gradeTint(target)}
                                 />{" "}
-                                obiettivo {fmtGrade(target)}
+                                {testi.gradeSimulator.obiettivo}
+                                {fmtGrade(target)}
                             </Text>
                         </View>
                     </View>
@@ -578,8 +590,9 @@ export const GradeSimulator: React.FC<{
                     <Text
                         style={[styles.hint, { color: colors.textSecondary }]}
                     >
-                        Il calcolo include i {items.length} voti ipotetici
-                        aggiunti in “Simula”.
+                        {riempi(testi.gradeSimulator.ilCalcoloIncludeIVoti, {
+                            length: items.length,
+                        })}
                     </Text>
                 )}
             </FadeInView>
@@ -619,7 +632,7 @@ export const GradeSimulator: React.FC<{
                             { color: colors.textPrimary },
                         ]}
                     >
-                        Simulatore e obiettivo
+                        {testi.gradeSimulator.simulatoreEObiettivo}
                     </Text>
                     <Text
                         style={[
@@ -646,8 +659,16 @@ export const GradeSimulator: React.FC<{
                             { backgroundColor: colors.cardAlt },
                         ]}
                     >
-                        {segment("simula", "Simula voti", "flask")}
-                        {segment("obiettivo", "Obiettivo media", "bullseye")}
+                        {segment(
+                            "simula",
+                            testi.gradeSimulator.simulaVoti,
+                            "flask",
+                        )}
+                        {segment(
+                            "obiettivo",
+                            testi.gradeSimulator.obiettivoMedia,
+                            "bullseye",
+                        )}
                     </View>
                     {mode === "simula" ? renderSimula() : renderObiettivo()}
                     <View style={{ height: 14 }} />

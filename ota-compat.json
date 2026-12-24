@@ -49,7 +49,8 @@
             "AxiosPush.drainLog/1",
             "AxiosPush.dumpLogcat/1",
             "AxiosPush.setLogEndpoint/3",
-            "AxiosPush.setRecipient/3"
+            "AxiosPush.setRecipient/3",
+            "AxiosPush.setRules/2"
         ]
     }
 }

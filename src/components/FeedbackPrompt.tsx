@@ -1,5 +1,6 @@
 // Riquadro "qualcosa non e' andato come doveva" (vedi services/feedback) e
 // casella per scrivere allo sviluppatore, usata anche nelle Impostazioni.
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import {
     Modal,
@@ -19,10 +20,10 @@ import { ActionButton, toast } from "./ui"
 async function send(anomaly: Shown | null, message: string): Promise<boolean> {
     try {
         await Feedback.send(anomaly, message)
-        toast.success("Grazie! La segnalazione arriva allo sviluppatore")
+        toast.success(testi.feedbackPrompt.grazieLaSegnalazioneArrivaAllo)
         return true
     } catch {
-        toast.error("Segnalazione non inviata. Riprova.")
+        toast.error(testi.feedbackPrompt.segnalazioneNonInviataRiprova)
         return false
     }
 }
@@ -47,8 +48,8 @@ export const FeedbackBox: React.FC<{
                 autoFocus={autoFocus}
                 multiline
                 maxLength={2000}
-                accessibilityLabel="Descrivi il problema"
-                placeholder="Cosa stavi facendo e cosa non ha funzionato?"
+                accessibilityLabel={testi.feedbackPrompt.descriviIlProblema}
+                placeholder={testi.feedbackPrompt.cosaStaviFacendoECosa}
                 placeholderTextColor={colors.textSecondary}
                 style={[
                     styles.input,
@@ -60,11 +61,10 @@ export const FeedbackBox: React.FC<{
                 ]}
             />
             <Text style={[styles.note, { color: colors.textSecondary }]}>
-                Parte anche il log dell'app, senza password né dati personali.
-                Se vuoi una risposta, lascia un contatto.
+                {testi.feedbackPrompt.parteAncheIlLogDell}
             </Text>
             <ActionButton
-                label="Invia"
+                label={testi.comuni.invia}
                 icon="send"
                 theme={theme}
                 loading={sending}
@@ -103,7 +103,7 @@ export const FeedbackPrompt: React.FC<{
         if (!never) return
         setNever(false)
         Feedback.setEnabled(false)
-        toast.info("Va bene. Puoi riattivarli da Impostazioni")
+        toast.info(testi.feedbackPrompt.vaBenePuoiRiattivarliDa)
     }
 
     const link = (label: string, onPress: () => void) => (
@@ -159,11 +159,11 @@ export const FeedbackPrompt: React.FC<{
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            Qualcosa non è andato
+                            {testi.feedbackPrompt.qualcosaNonEAndato}
                         </Text>
                         {story(anomaly)}
                         <ActionButton
-                            label="Segnala il problema"
+                            label={testi.feedbackPrompt.segnalaIlProblema}
                             icon="send"
                             theme={theme}
                             loading={sending}
@@ -175,7 +175,7 @@ export const FeedbackPrompt: React.FC<{
                             style={styles.action}
                         />
                         <ActionButton
-                            label="Aggiungi un messaggio"
+                            label={testi.feedbackPrompt.aggiungiUnMessaggio}
                             variant="secondary"
                             theme={theme}
                             disabled={sending}
@@ -218,11 +218,14 @@ export const FeedbackPrompt: React.FC<{
                                     { color: colors.textPrimary },
                                 ]}
                             >
-                                Non mostrare più questi avvisi
+                                {
+                                    testi.feedbackPrompt
+                                        .nonMostrarePiuQuestiAvvisi
+                                }
                             </Text>
                         </Pressable>
                         <View style={styles.links}>
-                            {link("Chiudi", close)}
+                            {link(testi.comuni.chiudi, close)}
                         </View>
                     </View>
                 </View>
@@ -244,7 +247,9 @@ export const FeedbackPrompt: React.FC<{
                                 onSent={() => setWriting(null)}
                             />
                             <View style={styles.links}>
-                                {link("Annulla", () => setWriting(null))}
+                                {link(testi.comuni.annulla, () =>
+                                    setWriting(null),
+                                )}
                             </View>
                         </View>
                     </ModalOverlay>

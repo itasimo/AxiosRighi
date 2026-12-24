@@ -1,10 +1,17 @@
 // Import the compiled API wrapper directly as specified in the directive
 const { AxiosAPI, AxiosClient } = require("../../api/index.js")
+import { riempi, testi } from "../testi"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { Platform } from "react-native"
 import { AgendaEdits } from "./agendaEdits"
 import { StorageService } from "./storage"
-import { DataCache } from "./cache"
+import { timelineEvent } from "../utils/timeline"
+import {
+    rememberRead,
+    rememberReply,
+    withRecentReplies,
+} from "../utils/recentReplies"
+import { DataCache, type Freshness } from "./cache"
 import { ErrorReporter, Logger, instrumentAxiosClient } from "./diagnostics"
 import { holdApp } from "./appBusy"
 import { Feedback } from "./feedback"
@@ -58,7 +65,10 @@ const TIMEOUT_MS = 20000
 function withTimeout<T>(promise: Promise<T>, ms = TIMEOUT_MS): Promise<T> {
     return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(
-            () => reject(new Error("Timeout: il registro non risponde")),
+            () =>
+                reject(
+                    new Error(testi.apiService.timeoutIlRegistroNonRisponde),
+                ),
             ms,
         )
         promise.then(
@@ -78,18 +88,16 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Accesso automatico con le credenziali in memoria. */
 async function relogin() {
-    if (!credentials) throw new Error("Sessione non disponibile")
+    if (!credentials) throw new Error(testi.apiService.sessioneNonDisponibile)
     if (!loginInFlight) {
         const { codiceFiscale, username, password } = credentials
         loginInFlight = (async () => {
             const allowed = await LoginGuard.automatic()
             if (allowed === "dopo")
-                throw new Error("Il registro non risponde. Riprova tra poco.")
+                throw new Error(testi.comuni.ilRegistroNonRispondeRiprova)
             try {
                 if (allowed === "no")
-                    throw new Error(
-                        'Axios ha risposto con un errore: "Password non accettata"',
-                    )
+                    throw new Error(testi.apiService.axiosHaRispostoConUn)
                 const result = await ApiService.login(
                     codiceFiscale,
                     username,
@@ -189,14 +197,19 @@ async function impostaAlunno(api: any, idAlunno: string | null) {
  * se Axios ha rifiutato la sessione (quindi non ha eseguito nulla). Dopo un
  * timeout o un errore di rete il comando potrebbe essere gia' arrivato, e
  * ripeterlo lo invierebbe due volte.
+ * changed: dati da rileggere dopo, anche se la risposta non e' arrivata.
  */
-async function callOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
+async function callOnce<T>(
+    fn: (api: any) => Promise<T>,
+    changed: string[] = [],
+): Promise<T> {
     // Niente riavvii per aggiornamento finche' non c'e' la risposta.
     const release = holdApp()
     try {
         return await sendOnce(fn)
     } finally {
         release()
+        DataCache.expire(changed)
     }
 }
 
@@ -209,9 +222,7 @@ async function sendOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
         // Richiesta fermata dalla libreria: non e' partito nulla.
         if (NOT_SENT.test(text)) throw e
         if (!isAxiosError(e)) {
-            throw new Error(
-                "Il registro non ha confermato: aggiorna la pagina e controlla prima di riprovare",
-            )
+            throw new Error(testi.apiService.ilRegistroNonHaConfermato)
         }
         if (!SESSION_ERROR.test(text) || !credentials) throw e
         await relogin()
@@ -238,39 +249,42 @@ async function tracked<T>(label: string, run: () => Promise<T>): Promise<T> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Web (PWA) only. The Axios mobile services are called directly, but the web
-// portal, the school timetable and the tabellone go through the worker,
-// whose free plan has a daily request limit shared by every student. Data
-// that comes through the worker is therefore reused for a while instead of
-// being downloaded again at every screen (pull-to-refresh still reloads it,
-// see DataCache.userRefresh). The native app is not affected.
+// Quanto si riusa un dato gia' scaricato. Trascinare per aggiornare, una
+// notifica o una modifica lo rileggono sempre (vedi DataCache). Sul web il
+// portale passa dal worker, con un limite di richieste per tutti gli
+// studenti: li' vale anche dopo aver riaperto la pagina.
 const IS_WEB = Platform.OS === "web"
 const MINUTE = 60 * 1000
-const WEB_MAX_AGE_MS: Record<string, number> = {
-    orarioScuola: 6 * 60 * MINUTE, // published by the school, rarely changes
+const HOUR = 60 * MINUTE
+/** Cambiano di rado: valgono anche tra un avvio e l'altro. */
+const RARE: Record<string, number> = {
+    orarioScuola: 6 * HOUR,
+    curriculum: 6 * HOUR,
+    studente: 6 * HOUR,
+    studenti: 6 * HOUR,
+    libri: 6 * HOUR,
+    permessoGiustifica: 6 * HOUR,
+    "opzioni:motivi": 6 * HOUR,
+    "opzioni:permessi": 6 * HOUR,
+    classe: 24 * HOUR,
+}
+const PORTAL: Record<string, number> = {
     comunicazioniArchivio: 5 * MINUTE,
     documenti: 5 * MINUTE,
     pagoscuola: 10 * MINUTE,
-    libri: 60 * MINUTE,
-    curriculum: 60 * MINUTE,
-    studente: 60 * MINUTE,
 }
-const WEB_TIMELINE_MAX_AGE_MS = 10 * MINUTE
 
-function webMaxAge(key: string): { maxAgeMs: number } | undefined {
-    if (!IS_WEB) return undefined
-    if (key.startsWith("timeline:"))
-        return { maxAgeMs: WEB_TIMELINE_MAX_AGE_MS }
-    const ms = WEB_MAX_AGE_MS[key]
-    return ms ? { maxAgeMs: ms } : undefined
+function freshness(key: string): Freshness {
+    if (RARE[key]) return { maxAgeMs: RARE[key] }
+    if (PORTAL[key]) return { maxAgeMs: PORTAL[key], live: !IS_WEB }
+    return { maxAgeMs: 5 * MINUTE, live: true }
 }
 
 /** Cached, retried request: see DataCache.withCache. */
 function cached<T>(key: string, fn: (api: any) => Promise<T>): Promise<T> {
     const cacheKey = SchoolYear.cacheKey(key)
     return tracked(cacheKey, () =>
-        DataCache.withCache(cacheKey, () => call(fn), webMaxAge(key)),
+        DataCache.withCache(cacheKey, () => call(fn), freshness(key)),
     )
 }
 
@@ -363,7 +377,7 @@ function restoreWebSession(api: any): boolean {
 
 async function ensureWebSession(api: any, forceRefresh = false) {
     if (alunnoScelto) {
-        throw new Error("Sezione disponibile solo per il primo studente")
+        throw new Error(testi.apiService.sezioneDisponibileSoloPerIl)
     }
     const session = api?.web?.getSessionProps
     const healthy = !!(
@@ -397,6 +411,7 @@ async function syncWebEnvironment(api: any) {
     if (!target || webEnvYear === target) return
     await api.web.setEnvironment(await indiceOpzione(api, "anni", target))
     webEnvYear = target
+    if (!pastYear()) SchoolYear.backToCurrent()
     Logger.log("api", "anno scolastico web: " + target)
 }
 
@@ -469,8 +484,8 @@ async function confirmVotiSpariti(
     if (!again || again.length > 0 || DataCache.getStatus().offline) return
     Feedback.signal({
         reason: "voti-spariti",
-        happened: `Fino a poco fa nell'app vedevi ${before} voti.`,
-        wrong: "Ora il registro non ne manda più nessuno.",
+        happened: riempi(testi.apiService.finoAPocoFaNell, { before }),
+        wrong: testi.apiService.oraIlRegistroNonNe,
         facts: { atteso: before, ricevuto: 0, letture: 2 },
     })
 }
@@ -482,10 +497,34 @@ const similarKeys = (keys: string[], key: string) =>
         .slice(0, 20)
         .join(", ")
 
+/**
+ * Compiti e verifiche (e altre coppie) usano la stessa richiesta: se una e'
+ * gia' in corso si aspetta la sua risposta invece di rifarla.
+ */
+function shareRequests(client: any) {
+    const get = client.get.bind(client)
+    const running = new Map<string, Promise<any>>()
+    client.get = (...args: any[]) => {
+        const key = JSON.stringify(args)
+        const same = running.get(key)
+        if (same) return same
+        const request = get(...args).finally(() => running.delete(key))
+        running.set(key, request)
+        return request
+    }
+    // Dopo una modifica non si riusa una lettura partita prima.
+    const post = client.post.bind(client)
+    client.post = (...args: any[]) => {
+        running.clear()
+        return post(...args).finally(() => running.clear())
+    }
+}
+
 export const ApiService = {
     getInstance() {
         if (!apiInstance) {
             apiInstance = new AxiosAPI()
+            shareRequests(apiInstance.client)
         }
         return apiInstance
     },
@@ -673,7 +712,9 @@ export const ApiService = {
             const code = res?.errorcode
             if (code != null && code !== "" && Number(code) !== 0) {
                 throw new Error(
-                    `Axios ha risposto con un errore: "${res.errormessage || code}"`,
+                    riempi(testi.apiService.axiosHaRispostoConUn2, {
+                        errormessage: res.errormessage || code,
+                    }),
                 )
             }
             return res
@@ -695,6 +736,17 @@ export const ApiService = {
             DataCache.peek("profile")?.studentInfo ??
             null
         )
+    },
+
+    /** Dati cosi' come li da' la libreria (widget). */
+    async getRaw(name: string): Promise<any> {
+        return cached("widget:" + name, (api) => api.get(name))
+    },
+
+    /** Come peek, con le letture e le risposte appena inviate. */
+    peekComunicazioni(): any[] {
+        const list = DataCache.peek("comunicazioni")
+        return Array.isArray(list) ? withRecentReplies(list) : []
     },
 
     /** Last saved value of a cached getter (keys: voti, compiti, ...). */
@@ -751,7 +803,10 @@ export const ApiService = {
             before >= 5 &&
             [2, 3, 4, 10, 11].includes(new Date().getMonth())
         )
-            confirmVotiSpariti(before, fetchVoti)
+            confirmVotiSpariti(before, () => {
+                DataCache.expire(["voti"])
+                return fetchVoti()
+            })
         return now
     },
 
@@ -790,10 +845,11 @@ export const ApiService = {
         const list = Array.isArray(data) ? data : []
         const withAlunno = list.find((item: any) => item?.idAlunno)
         if (withAlunno) cachedIdAlunno = String(withAlunno.idAlunno)
-        return list
+        return withRecentReplies(list)
     },
 
     async markComunicazioneLetta(item: any): Promise<void> {
+        rememberRead(item)
         // Archivio web (intId): il portale la segna gia' letta quando la carica.
         if (item?.intId != null && item.intId !== "") return
         const id = item?.id
@@ -816,8 +872,12 @@ export const ApiService = {
     ): Promise<void> {
         Logger.log("action", "risposta circolare", { id: item?.id })
         await tracked("rispondi circolare", () =>
-            callOnce((api) => api.rispondiComunicazione(item, risposta)),
+            callOnce(
+                (api) => api.rispondiComunicazione(item, risposta),
+                ["comunicazioni"],
+            ),
         )
+        rememberReply(item, risposta)
     },
 
     /** PIN del registro: come nell'app ufficiale si confronta sul telefono. */
@@ -881,27 +941,22 @@ export const ApiService = {
         const events = await DataCache.withCache(
             key,
             () => call((api) => this.fetchTimeline(api, dates)),
-            webMaxAge(key),
+            freshness(key),
         )
         DataCache.prune("timeline:", 14)
         return events
     },
 
     async fetchTimeline(api: any, dates: Date[]): Promise<any[]> {
-        const fetchOne = (date: Date): Promise<any[]> =>
-            webRequest(api, async () => {
-                const res = await api.web.getTimeline(date)
-                return res && Array.isArray(res.eventi) ? res.eventi : []
-            })
-        const results = await Promise.allSettled(dates.map(fetchOne))
-        const ok = results.filter(
-            (r): r is PromiseFulfilledResult<any[]> => r.status === "fulfilled",
+        const two = (n: number) => String(n).padStart(2, "0")
+        const days = await Promise.all(
+            dates.map((d) =>
+                api.getTimeline(
+                    `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`,
+                ),
+            ),
         )
-        // All failed: throw so the cache serves the last saved copy.
-        if (ok.length === 0 && results.length > 0) {
-            throw (results[0] as PromiseRejectedResult).reason
-        }
-        return ok.flatMap((r) => r.value)
+        return days.flatMap((day) => asList(day?.eventi).map(timelineEvent))
     },
 
     async getOrario() {
@@ -973,8 +1028,9 @@ export const ApiService = {
             const tipo = await call((api) =>
                 indiceOpzione(api, "permessi", request.tipo),
             )
-            return callOnce((api) =>
-                api.inserisciPermesso({ ...request, tipo }),
+            return callOnce(
+                (api) => api.inserisciPermesso({ ...request, tipo }),
+                ["permessi", "assenze"],
             )
         })
     },
@@ -985,8 +1041,9 @@ export const ApiService = {
             const tipo = await call((api) =>
                 indiceOpzione(api, "permessi", request.tipo),
             )
-            return callOnce((api) =>
-                api.modificaPermesso(id, { ...request, tipo }),
+            return callOnce(
+                (api) => api.modificaPermesso(id, { ...request, tipo }),
+                ["permessi", "assenze"],
             )
         })
     },
@@ -994,14 +1051,17 @@ export const ApiService = {
     async eliminaPermesso(id: string) {
         Logger.log("action", "elimina permesso", { id })
         return await tracked("elimina permesso", () =>
-            callOnce((api) => api.eliminaPermesso(id)),
+            callOnce((api) => api.eliminaPermesso(id), ["permessi", "assenze"]),
         )
     },
 
     async autorizzaPermesso(id: string) {
         Logger.log("action", "autorizza permesso", { id })
         return await tracked("autorizza permesso", () =>
-            callOnce((api) => api.autorizzaPermesso(id)),
+            callOnce(
+                (api) => api.autorizzaPermesso(id),
+                ["permessi", "assenze"],
+            ),
         )
     },
 
@@ -1027,7 +1087,11 @@ export const ApiService = {
     // Ricava la classe corrente (anno piu avanzato) e la salva nello storage.
     async resolveAndStoreStudentClass(): Promise<string | null> {
         try {
-            const rows = await this.getCurriculumMobile()
+            const rows = await DataCache.withCache(
+                "classe",
+                () => this.getCurriculumMobile(),
+                freshness("classe"),
+            )
             if (!Array.isArray(rows) || rows.length === 0) return null
             const yearOf = (r: any): number => {
                 const a = Array.isArray(r && r.annoScolastico)
@@ -1059,7 +1123,7 @@ export const ApiService = {
         return DataCache.withCache(
             "orarioScuola",
             () => withTimeout(this.fetchSchoolTimetable(key)),
-            webMaxAge("orarioScuola"),
+            freshness("orarioScuola"),
         )
     },
 
@@ -1089,11 +1153,13 @@ export const ApiService = {
             if (keys.length > 0 && (month >= 10 || month <= 4))
                 Feedback.signal({
                     reason: "classe-senza-orario",
-                    happened: `Ho cercato l'orario della tua classe, ${key}.`,
-                    wrong: "Nell'orario pubblicato dalla scuola questa classe non c'è.",
+                    happened: riempi(testi.apiService.hoCercatoLOrarioDella, {
+                        key,
+                    }),
+                    wrong: testi.apiService.nellOrarioPubblicatoDallaScuola,
                     facts: {
                         atteso: key,
-                        ricevuto: "classe non trovata",
+                        ricevuto: testi.apiService.classeNonTrovata,
                         classiPubblicate: keys.length,
                         simili: similarKeys(keys, key),
                     },
@@ -1134,10 +1200,11 @@ export const ApiService = {
             "studente",
             async () => {
                 const profile = await this.fetchStudenteProfile()
-                if (!profile) throw new Error("Profilo non disponibile")
+                if (!profile)
+                    throw new Error(testi.apiService.profiloNonDisponibile)
                 return profile
             },
-            webMaxAge("studente"),
+            freshness("studente"),
         ).catch(() => null)
     },
 
@@ -1192,7 +1259,10 @@ export const ApiService = {
                 const i = await indiceOpzione(api, "motivi", motivo ?? "")
                 return motivo === null ? undefined : i
             })
-            return callOnce((api) => api.giustificaAssenza(assenza, indice))
+            return callOnce(
+                (api) => api.giustificaAssenza(assenza, indice),
+                ["assenze"],
+            )
         })
     },
 
@@ -1264,7 +1334,7 @@ export const ApiService = {
                     const type = res.headers.get("content-type")
                     // Gli errori arrivano come pagina HTML con stato 200.
                     if (!res.ok || /text\/html/i.test(type ?? "")) {
-                        throw new Error("Il file non è disponibile sul portale")
+                        throw new Error(testi.apiService.ilFileNonEDisponibile)
                     }
                     return {
                         bytes: await res.arrayBuffer(),
@@ -1294,7 +1364,7 @@ export const ApiService = {
                         { suppressErrorLogging: true },
                     )
                     if (!link)
-                        throw new Error("Il file non è disponibile sul portale")
+                        throw new Error(testi.apiService.ilFileNonEDisponibile)
                     return link as string
                 }),
             ),

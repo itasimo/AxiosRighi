@@ -1,6 +1,8 @@
+import { testi } from "./src/testi"
+import { setSubjectColors } from "./src/utils/colorHasher"
 import { PushService } from "./src/push/pushService"
 import { tabForNotification } from "./src/push/route"
-import React, { useEffect, useRef, useState } from "react"
+import React, { useCallback, useEffect, useRef, useState } from "react"
 import {
     View,
     Text,
@@ -19,25 +21,25 @@ import {
 import { AuthScreen } from "./src/screens/AuthScreen"
 import { countInstall } from "./src/services/installCount"
 import { DialogHost, showDialog } from "./src/components/Dialog"
-import { HomeScreen } from "./src/screens/HomeScreen"
-import { CompitiScreen } from "./src/screens/CompitiScreen"
-import { VotiScreen } from "./src/screens/VotiScreen"
-import { NoteScreen } from "./src/screens/NoteScreen"
-import { AnnotazioniScreen } from "./src/screens/AnnotazioniScreen"
-import { ComunicazioniScreen } from "./src/screens/ComunicazioniScreen"
-import { DocumentiScreen } from "./src/screens/DocumentiScreen"
-import { LibriScreen } from "./src/screens/LibriScreen"
+import { HomeScreen as HomePage } from "./src/screens/HomeScreen"
+import { CompitiScreen as CompitiPage } from "./src/screens/CompitiScreen"
+import { VotiScreen as VotiPage } from "./src/screens/VotiScreen"
+import { NoteScreen as NotePage } from "./src/screens/NoteScreen"
+import { AnnotazioniScreen as AnnotazioniPage } from "./src/screens/AnnotazioniScreen"
+import { ComunicazioniScreen as ComunicazioniPage } from "./src/screens/ComunicazioniScreen"
+import { DocumentiScreen as DocumentiPage } from "./src/screens/DocumentiScreen"
+import { LibriScreen as LibriPage } from "./src/screens/LibriScreen"
 import { PagoscuolaScreen } from "./src/screens/PagoscuolaScreen"
 import { SettingsScreen } from "./src/screens/SettingsScreen"
-import { AssenzeScreen } from "./src/screens/AssenzeScreen"
-import { OrarioScreen } from "./src/screens/OrarioScreen"
-import { TabelloneScreen } from "./src/screens/TabelloneScreen"
-import { PermessiScreen } from "./src/screens/PermessiScreen"
-import { CurriculumScreen } from "./src/screens/CurriculumScreen"
+import { AssenzeScreen as AssenzePage } from "./src/screens/AssenzeScreen"
+import { OrarioScreen as OrarioPage } from "./src/screens/OrarioScreen"
+import { TabelloneScreen as TabellonePage } from "./src/screens/TabelloneScreen"
+import { PermessiScreen as PermessiPage } from "./src/screens/PermessiScreen"
+import { CurriculumScreen as CurriculumPage } from "./src/screens/CurriculumScreen"
 import { StudenteScreen } from "./src/screens/StudenteScreen"
-import { ArgomentiScreen } from "./src/screens/ArgomentiScreen"
+import { ArgomentiScreen as ArgomentiPage } from "./src/screens/ArgomentiScreen"
 import { SearchScreen } from "./src/screens/SearchScreen"
-import { PagellaScreen } from "./src/screens/PagellaScreen"
+import { PagellaScreen as PagellaPage } from "./src/screens/PagellaScreen"
 import { ApiService } from "./src/services/apiService"
 import { isAppBusy } from "./src/services/appBusy"
 import { LoginGuard } from "./src/services/loginGuard"
@@ -86,6 +88,23 @@ import {
     initialWindowMetrics,
 } from "react-native-safe-area-context"
 
+// Aprire un menu o una finestra non ridisegna la pagina sotto.
+const HomeScreen = React.memo(HomePage)
+const CompitiScreen = React.memo(CompitiPage)
+const VotiScreen = React.memo(VotiPage)
+const NoteScreen = React.memo(NotePage)
+const AnnotazioniScreen = React.memo(AnnotazioniPage)
+const ComunicazioniScreen = React.memo(ComunicazioniPage)
+const DocumentiScreen = React.memo(DocumentiPage)
+const LibriScreen = React.memo(LibriPage)
+const AssenzeScreen = React.memo(AssenzePage)
+const OrarioScreen = React.memo(OrarioPage)
+const TabelloneScreen = React.memo(TabellonePage)
+const ArgomentiScreen = React.memo(ArgomentiPage)
+const PagellaScreen = React.memo(PagellaPage)
+const PermessiScreen = React.memo(PermessiPage)
+const CurriculumScreen = React.memo(CurriculumPage)
+
 type Tab = string
 
 /** Notifiche: prima si spiega a cosa servono, poi Android chiede il permesso. */
@@ -101,9 +120,9 @@ async function startPush() {
     ) {
         await StorageService.setFlag(asked, true)
         showDialog(
-            "Avvisi sul telefono",
-            "L'app può avvisarti quando arrivano voti, compiti e circolari. Se Android te lo chiede, tocca «Consenti».",
-            [{ text: "Avanti", onPress: () => PushService.start() }],
+            testi.app.avvisiSulTelefono,
+            testi.app.lAppPuoAvvisartiQuando,
+            [{ text: testi.app.avanti, onPress: () => PushService.start() }],
         )
         return
     }
@@ -141,8 +160,7 @@ ErrorReporter.setContextProvider("account", () => ({
     classe: ApiService.getStudentInfo()?.classe ?? null,
 }))
 
-const REFUSED =
-    "Il registro non accetta più la password salvata. Se l'hai cambiata, scrivi quella nuova."
+const REFUSED = testi.app.ilRegistroNonAccettaPiu
 
 function AppInner() {
     // Legge gli inset dal provider se presente, altrimenti fallback a 0
@@ -157,12 +175,13 @@ function AppInner() {
             letti: ctxInsets !== null,
         })
     }, [insets.top, insets.bottom])
-    // PWA su iPhone: la pagina passa sotto l'orologio; in basso ci pensa gia'
-    // la barra delle sezioni.
-    const webInsets =
-        Platform.OS === "web"
-            ? { paddingTop: Math.max(insets.top, 10), paddingBottom: 0 }
-            : null
+    // La pagina passa sotto l'orologio (Android e PWA su iPhone); in basso ci
+    // pensa gia' la barra delle sezioni. StatusBar.currentHeight da solo non
+    // basta: su alcuni telefoni e' 0.
+    const topInset = {
+        paddingTop: Math.max(insets.top, StatusBar.currentHeight ?? 0, 10),
+        paddingBottom: 0,
+    }
     const [isAuthenticated, setIsAuthenticated] = useState(false)
     const [isCheckingAuth, setIsCheckingAuth] = useState(true)
     const [userSettings, setUserSettings] = useState<any>({
@@ -173,6 +192,10 @@ function AppInner() {
     // Anno scolastico passato in visualizzazione (null = corrente).
     const [schoolYear, setSchoolYear] = useState<string | null>(
         SchoolYear.selected(),
+    )
+    const navigateTo = useCallback(
+        (tab: string) => setCurrentTab(tab as Tab),
+        [],
     )
     useEffect(() => SchoolYear.subscribe(setSchoolYear), [])
     const [theme, setTheme] = useState<"dark" | "light">("dark")
@@ -206,6 +229,7 @@ function AppInner() {
 
     const applySettings = (settings: any) => {
         setAccentColor(settings?.accentColor ?? null)
+        setSubjectColors(settings?.subjectColors)
         if (
             settings?.activeTheme === "dark" ||
             settings?.activeTheme === "light"
@@ -301,7 +325,10 @@ function AppInner() {
         let leftAt = 0
         const sub = AppState.addEventListener("change", (state) => {
             if (state === "background") leftAt = Date.now()
-            if (state !== "active" || !leftAt || isAppBusy()) return
+            if (state !== "active" || !leftAt) return
+            // Via solo un attimo: i dati di prima vanno ancora bene.
+            if (Date.now() - leftAt > 60_000) DataCache.expireLive()
+            if (isAppBusy()) return
             const now = new Date()
             const newDay =
                 new Date(leftAt).toDateString() !== now.toDateString()
@@ -319,17 +346,21 @@ function AppInner() {
             const tab = tabForNotification(n)
             Logger.log("app", "push: notifica aperta", { tab: tab ?? "Home" })
             if (!tab) return
+            DataCache.expireLive()
             setCurrentTab(tab)
             // Se la sezione era gia' aperta la ricarica con i dati nuovi.
             setReloadKey((k) => k + 1)
         }
+        PushService.syncRules().catch((e) => console.warn("notifiche:", e))
         const off = PushService.onNotificationOpened(open)
         // App aperta: Android non mostra la notifica, quindi un avviso qui.
         const offReceived = PushService.onNotification((n) => {
-            const text = [n.title, n.body].filter(Boolean).join("\n")
-            if (!text || AppState.currentState !== "active") return
+            DataCache.expireLive()
+            const d = PushService.describe(n)
+            const text = [d.title, d.body].filter(Boolean).join("\n")
+            if (!d.show || !text || AppState.currentState !== "active") return
             toast.info(
-                text + (tabForNotification(n) ? "\nTocca per aprire" : ""),
+                text + (tabForNotification(n) ? testi.app.toccaPerAprire : ""),
                 () => open(n),
             )
         })
@@ -372,7 +403,7 @@ function AppInner() {
             }
         }
         if (await updateNow()) return null
-        return "L'app è aggiornata all'ultima versione."
+        return testi.app.lAppEAggiornataAll
     }
 
     const toggleTheme = async () => {
@@ -397,7 +428,8 @@ function AppInner() {
         Logger.log("nav", "schermata: " + currentTab)
     }, [currentTab])
 
-    if (isCheckingAuth) return <BootScreen message="Accesso al registro…" />
+    if (isCheckingAuth)
+        return <BootScreen message={testi.app.accessoAlRegistro} />
 
     if (!isAuthenticated) {
         return (
@@ -405,7 +437,7 @@ function AppInner() {
                 style={[
                     styles.safeArea,
                     theme === "light" ? styles.lightBg : styles.darkBg,
-                    webInsets,
+                    topInset,
                 ]}
             >
                 <StatusBar
@@ -442,7 +474,6 @@ function AppInner() {
         userSettings?.visibleModules?.[key] !== false
 
     // Anche una sezione nascosta dal menu si apre, se la si tocca altrove.
-    const navigateTo = (tab: Tab) => setCurrentTab(tab)
 
     const renderScreen = () => {
         switch (currentTab) {
@@ -517,7 +548,10 @@ function AppInner() {
     const qrFabVisible = userSettings?.showQrFab !== false
     const barSlots = qrFabVisible ? 3 : 4
     const bottomBarTabs = visibleSectionOrder.slice(0, barSlots)
-    const altroTabs = visibleSectionOrder.slice(barSlots)
+    // Le Impostazioni si aprono dall'ingranaggio nella Home.
+    const altroTabs = visibleSectionOrder
+        .slice(barSlots)
+        .filter((key: string) => key !== "Settings")
     const leftBarTabs = qrFabVisible
         ? bottomBarTabs.slice(0, 2)
         : bottomBarTabs.slice(0, 3)
@@ -578,7 +612,8 @@ function AppInner() {
             style={[
                 styles.safeArea,
                 isDark ? styles.darkBg : styles.lightBg,
-                webInsets,
+                topInset,
+                (showMoreMenu || showQrModal) && styles.blurred,
             ]}
         >
             <StatusBar
@@ -622,7 +657,7 @@ function AppInner() {
                     <PressableScale
                         pressedScale={0.9}
                         accessibilityRole="button"
-                        accessibilityLabel="Mostra codice QR"
+                        accessibilityLabel={testi.app.mostraCodiceQr}
                         style={[
                             styles.qrFabButton,
                             { backgroundColor: colors.accent },
@@ -645,7 +680,7 @@ function AppInner() {
                     pressedScale={0.9}
                     onPress={() => setShowMoreMenu(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Altre sezioni"
+                    accessibilityLabel={testi.app.altreSezioni}
                 >
                     <View style={styles.tabPill}>
                         <AppIcon
@@ -656,7 +691,9 @@ function AppInner() {
                     </View>
 
                     {userSettings?.showTabLabels !== false && (
-                        <Text style={styles.tabLabel}>Altro</Text>
+                        <Text style={styles.tabLabel}>
+                            {testi.comuni.altro}
+                        </Text>
                     )}
                 </PressableScale>
             </View>
@@ -695,7 +732,7 @@ function AppInner() {
                                 isDark ? styles.textLight : styles.textDark,
                             ]}
                         >
-                            Tutte le sezioni
+                            {testi.app.tutteLeSezioni}
                         </Text>
 
                         <PressableScale
@@ -724,7 +761,7 @@ function AppInner() {
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Cerca nel registro…
+                                {testi.app.cercaNelRegistro}
                             </Text>
                         </PressableScale>
 
@@ -808,7 +845,7 @@ function AppInner() {
                                 isDark ? styles.textLight : styles.textDark,
                             ]}
                         >
-                            Badge Presenze
+                            {testi.app.badgePresenze}
                         </Text>
                         <VisualQRCode
                             value={showQrModal ? ApiService.getQRCode() : null}
@@ -828,7 +865,6 @@ function AppInner() {
 const styles = StyleSheet.create({
     safeArea: {
         flex: 1,
-        paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 10,
     },
     darkBg: { backgroundColor: "#000000" },
     lightBg: { backgroundColor: "#FFFFFF" },
@@ -876,10 +912,12 @@ const styles = StyleSheet.create({
     qrFabIcon: { fontSize: 24 },
     modalOverlay: {
         flex: 1,
-        backgroundColor: "rgba(0,0,0,0.85)",
+        backgroundColor: "rgba(0,0,0,0.6)",
         justifyContent: "center",
         alignItems: "center",
     },
+    // Dietro il menu e il QR: sfocato (Android 12 e web) e un po' piu' scuro.
+    blurred: { filter: "blur(8px)" },
     menuModalContent: {
         width: "85%",
         borderRadius: 20,
@@ -937,7 +975,7 @@ const styles = StyleSheet.create({
 // On web there is no TurboModuleRegistry: the web SafeAreaProvider works.
 const HAS_SAFE_AREA_NATIVE =
     Platform.OS === "web" ||
-    TurboModuleRegistry?.get?.("RNCSafeAreaContext") != null
+    TurboModuleRegistry?.get?.(testi.app.rncsafeareacontext) != null
 
 export default function App() {
     if (!HAS_SAFE_AREA_NATIVE) {

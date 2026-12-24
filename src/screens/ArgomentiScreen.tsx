@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -22,18 +23,18 @@ const parseDay = (value?: string): number => {
 }
 
 const MONTHS = [
-    "Gennaio",
-    "Febbraio",
-    "Marzo",
-    "Aprile",
-    "Maggio",
-    "Giugno",
-    "Luglio",
-    "Agosto",
-    "Settembre",
-    "Ottobre",
-    "Novembre",
-    "Dicembre",
+    testi.argomenti.gennaio,
+    testi.argomenti.febbraio,
+    testi.argomenti.marzo,
+    testi.argomenti.aprile,
+    testi.argomenti.maggio,
+    testi.argomenti.giugno,
+    testi.argomenti.luglio,
+    testi.argomenti.agosto,
+    testi.argomenti.settembre,
+    testi.argomenti.ottobre,
+    testi.argomenti.novembre,
+    testi.argomenti.dicembre,
 ]
 const DAY = 24 * 60 * 60 * 1000
 
@@ -89,6 +90,7 @@ const Chips: React.FC<{
 export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
     theme = "dark",
 }) => {
+    "use memo"
     const [data, setData] = useState<any[]>(
         () => ApiService.peek("argomenti") ?? [],
     )
@@ -138,15 +140,19 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
             now.getDate(),
         ).getTime()
         const filters: DateFilter[] = [
-            { key: "all", label: "Tutte le date", test: () => true },
+            {
+                key: "all",
+                label: testi.argomenti.tutteLeDate,
+                test: () => true,
+            },
             {
                 key: "7",
-                label: "Ultimi 7 giorni",
+                label: testi.argomenti.ultimi7Giorni,
                 test: (ms) => ms > today - 7 * DAY,
             },
             {
                 key: "30",
-                label: "Ultimi 30 giorni",
+                label: testi.argomenti.ultimi30Giorni,
                 test: (ms) => ms > today - 30 * DAY,
             },
         ]
@@ -211,7 +217,7 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Argomenti
+                    {testi.comuni.argomenti}
                 </Text>
             </View>
 
@@ -238,8 +244,10 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 ]}
                             >
                                 {filtered.length === 1
-                                    ? "1 argomento"
-                                    : filtered.length + " argomenti"}
+                                    ? testi.argomenti.unArgomento
+                                    : riempi(testi.argomenti.piuArgomenti, {
+                                          numero: filtered.length,
+                                      })}
                             </Text>
                             <PressableScale
                                 onPress={() => {
@@ -255,7 +263,7 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         { color: colors.accent },
                                     ]}
                                 >
-                                    Rimuovi filtri
+                                    {testi.argomenti.rimuoviFiltri}
                                 </Text>
                             </PressableScale>
                         </View>
@@ -268,8 +276,8 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
                     status={status}
                     empty={
                         filtering
-                            ? "Nessun argomento con questi filtri."
-                            : "Nessun argomento registrato."
+                            ? testi.argomenti.nessunArgomentoConQuestiFiltri
+                            : testi.argomenti.nessunArgomentoRegistrato
                     }
                     onRetry={loadData}
                     theme={theme}
@@ -294,15 +302,19 @@ export const ArgomentiScreen: React.FC<{ theme?: ThemeMode }> = ({
                             return (
                                 <UniversalCard
                                     key={(item?.id || "arg") + "-" + idx}
-                                    subject={item?.materia || "Materia"}
+                                    subject={
+                                        item?.materia || testi.argomenti.materia
+                                    }
                                     date={
                                         ore.length
-                                            ? "Ora " + ore.join(", ")
+                                            ? riempi(testi.argomenti.ora, {
+                                                  ore: ore.join(", "),
+                                              })
                                             : ""
                                     }
                                     content={
                                         item?.argomento ||
-                                        "Nessun argomento indicato."
+                                        testi.argomenti.nessunArgomentoIndicato
                                     }
                                     type={item?.materia}
                                     theme={theme}

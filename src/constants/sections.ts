@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 export interface AppSection {
     key: string
     label: string
@@ -5,24 +6,32 @@ export interface AppSection {
 }
 
 export const ALL_SECTIONS: AppSection[] = [
-    { key: "Home", label: "Home", icon: "home" },
-    { key: "Compiti", label: "Compiti", icon: "pencil" },
-    { key: "Voti", label: "Voti", icon: "bar-chart" },
-    { key: "Comunicazioni", label: "Comunicazioni", icon: "bullhorn" },
-    { key: "Assenze", label: "Assenze", icon: "user" },
-    { key: "Argomenti", label: "Argomenti", icon: "book" },
-    { key: "Curriculum", label: "Curriculum", icon: "file-text-o" },
-    { key: "Note", label: "Note Disciplinari", icon: "exclamation-triangle" },
-    { key: "Annotazioni", label: "Annotazioni", icon: "thumb-tack" },
-    { key: "Orario", label: "Orario", icon: "clock-o" },
-    { key: "Tabellone", label: "Tabellone", icon: "clipboard" },
-    { key: "Pagella", label: "Pagella", icon: "trophy" },
-    { key: "Permessi", label: "Permessi", icon: "sign-out" },
-    { key: "Studente", label: "Studente", icon: "graduation-cap" },
-    { key: "Documenti", label: "Documenti", icon: "folder-open" },
-    { key: "Libri", label: "Libri di Testo", icon: "book" },
-    { key: "Pagoscuola", label: "PagoScuola", icon: "credit-card" },
-    { key: "Settings", label: "Impostazioni", icon: "cog" },
+    { key: "Home", label: testi.sections.home, icon: "home" },
+    { key: "Compiti", label: testi.comuni.compiti, icon: "pencil" },
+    { key: "Voti", label: testi.comuni.voti, icon: "bar-chart" },
+    {
+        key: "Comunicazioni",
+        label: testi.comuni.comunicazioni,
+        icon: "bullhorn",
+    },
+    { key: "Assenze", label: testi.comuni.assenze, icon: "user" },
+    { key: "Argomenti", label: testi.comuni.argomenti, icon: "book" },
+    { key: "Curriculum", label: testi.comuni.curriculum, icon: "file-text-o" },
+    {
+        key: "Note",
+        label: testi.comuni.noteDisciplinari,
+        icon: "exclamation-triangle",
+    },
+    { key: "Annotazioni", label: testi.comuni.annotazioni, icon: "thumb-tack" },
+    { key: "Orario", label: testi.comuni.orario, icon: "clock-o" },
+    { key: "Tabellone", label: testi.comuni.tabellone, icon: "clipboard" },
+    { key: "Pagella", label: testi.comuni.pagella, icon: "trophy" },
+    { key: "Permessi", label: testi.comuni.permessi, icon: "sign-out" },
+    { key: "Studente", label: testi.comuni.studente, icon: "graduation-cap" },
+    { key: "Documenti", label: testi.comuni.documenti, icon: "folder-open" },
+    { key: "Libri", label: testi.comuni.libriDiTesto, icon: "book" },
+    { key: "Pagoscuola", label: testi.comuni.pagoscuola, icon: "credit-card" },
+    { key: "Settings", label: testi.comuni.impostazioni, icon: "cog" },
 ]
 
 export const DEFAULT_SECTION_ORDER = [
@@ -58,14 +67,26 @@ export const SECTION_META: { [key: string]: { icon: string; label: string } } =
 
 export const ALWAYS_VISIBLE_SECTIONS = ["Home", "Settings"]
 export const HOME_WIDGETS: AppSection[] = [
-    { key: "oggi", label: "Oggi in breve", icon: "sun-o" },
-    { key: "timeline", label: "La giornata", icon: "calendar" },
-    { key: "verifiche", label: "Prossime Verifiche", icon: "flask" },
-    { key: "compiti", label: "Compiti da fare", icon: "pencil" },
-    { key: "voti", label: "Ultimi Voti & Media", icon: "bar-chart" },
-    { key: "comunicazioni", label: "Circolari non lette", icon: "bullhorn" },
-    { key: "assenze", label: "Assenze & Giustificazioni", icon: "user" },
-    { key: "orario", label: "Orario", icon: "clock-o" },
+    { key: "oggi", label: testi.sections.oggiInBreve, icon: "sun-o" },
+    { key: "timeline", label: testi.sections.laGiornata, icon: "calendar" },
+    {
+        key: "verifiche",
+        label: testi.sections.prossimeVerifiche,
+        icon: "flask",
+    },
+    { key: "compiti", label: testi.sections.compitiDaFare, icon: "pencil" },
+    { key: "voti", label: testi.sections.ultimiVoti, icon: "bar-chart" },
+    {
+        key: "comunicazioni",
+        label: testi.sections.circolariNonLette,
+        icon: "bullhorn",
+    },
+    {
+        key: "assenze",
+        label: testi.comuni.assenze,
+        icon: "user",
+    },
+    { key: "orario", label: testi.comuni.orario, icon: "clock-o" },
 ]
 
 export const HOME_WIDGET_META: {

@@ -1,7 +1,9 @@
+import { testi } from "../testi"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import type { WidgetTaskHandlerProps } from "react-native-android-widget"
 import { ALL_SECTIONS } from "../constants/sections"
 import { LoginGuard } from "../services/loginGuard"
+import { DataCache } from "../services/cache"
 import { ApiService } from "../services/apiService"
 import {
     SecureAuthService,
@@ -92,7 +94,7 @@ export function createWidgetModel(
         model.cards.push({
             subject: model.title,
             date: "",
-            content: "Caricamento contenuti...",
+            content: testi.comuni.carico,
             accentColor,
             backgroundColor: model.backgroundColor,
             textColor: model.textColor,
@@ -297,7 +299,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
                 ? pending.preset
                 : {
                       sectionKey: "Compiti",
-                      title: "Compiti",
+                      title: testi.comuni.compiti,
                       content: "",
                       url: "",
                       intervalMinutes: 30,
@@ -321,7 +323,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
         model = createWidgetModel(
             {
                 sectionKey: "Compiti",
-                title: "Compiti",
+                title: testi.comuni.compiti,
                 content: "",
                 url: "",
                 intervalMinutes: 30,
@@ -335,6 +337,7 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     const action = props.widgetAction
     if (action === "WIDGET_CLICK" && props.clickAction === "REFRESH") {
         props.renderWidget(<AndroidContentWidget model={model} refreshing />)
+        DataCache.expireLive()
         model = await refreshWidgetData(model, true)
         await writeWidgetModel(widgetId, model)
         props.renderWidget(<AndroidContentWidget model={model} />)

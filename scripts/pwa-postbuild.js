@@ -212,9 +212,10 @@ async function writeIcons() {
         path.join(root, "src/constants/appIdentity.ts"),
         "utf8",
     )
+    const testi = require(path.join(root, "src/testi/it.json"))
     const icons = [
-        ...catalog.matchAll(/key: "(\w+)",\s*label: "([^"]+)",/g),
-    ].map((m) => [m[1], m[2]])
+        ...catalog.matchAll(/key: "(\w+)",\s*label: testi\.(\w+)\.(\w+),/g),
+    ].map((m) => [m[1], testi[m[2]][m[3]]])
     if (!icons.length) throw new Error("catalogo delle icone non letto")
     const out = path.join(dist, "icone")
     fs.mkdirSync(out, { recursive: true })

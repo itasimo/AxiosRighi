@@ -1,6 +1,7 @@
 // Pagella: un solo formato per la risposta mobile grezza
 // (GET_PAGELLA_MASTER_V3) e per quella web gia' letta dalla libreria.
 // I campi mobile sono quelli usati dall'app ufficiale.
+import { riempi, testi } from "../testi"
 import { parseGrade } from "./grades"
 
 export interface PagellaMateria {
@@ -114,27 +115,27 @@ function credits(v: unknown): number | null {
 }
 
 const CARENZA_MOBILE: [string, string][] = [
-    ["rilevate", "Carenze"],
-    ["obiettivi", "Obiettivi"],
-    ["attivita", "Attività"],
-    ["metodo", "Metodo"],
-    ["motivo", "Motivo"],
-    ["modalitaRecupero", "Modalità di recupero"],
-    ["verifica", "Verifica"],
-    ["dataVerifica", "Data verifica"],
-    ["verificaArgomenti", "Argomenti della verifica"],
-    ["verificaGiudizio", "Giudizio della verifica"],
+    ["rilevate", testi.pagella.carenze],
+    ["obiettivi", testi.pagella.obiettivi],
+    ["attivita", testi.pagella.attivita],
+    ["metodo", testi.pagella.metodo],
+    ["motivo", testi.comuni.motivo],
+    ["modalitaRecupero", testi.pagella.modalitaDiRecupero],
+    ["verifica", testi.comuni.verifica],
+    ["dataVerifica", testi.pagella.dataVerifica],
+    ["verificaArgomenti", testi.pagella.argomentiDellaVerifica],
+    ["verificaGiudizio", testi.pagella.giudizioDellaVerifica],
 ]
 
 const CARENZA_WEB: [string, string][] = [
-    ["argomenti", "Carenze"],
-    ["motivo", "Motivo"],
-    ["modRecupero", "Modalità di recupero"],
-    ["tipoVerifica", "Verifica"],
-    ["dataVerifica", "Data verifica"],
-    ["argVerifica", "Argomenti della verifica"],
-    ["giudizioVerifica", "Giudizio della verifica"],
-    ["esitoRecupero", "Esito del recupero"],
+    ["argomenti", testi.pagella.carenze],
+    ["motivo", testi.comuni.motivo],
+    ["modRecupero", testi.pagella.modalitaDiRecupero],
+    ["tipoVerifica", testi.comuni.verifica],
+    ["dataVerifica", testi.pagella.dataVerifica],
+    ["argVerifica", testi.pagella.argomentiDellaVerifica],
+    ["giudizioVerifica", testi.pagella.giudizioDellaVerifica],
+    ["esitoRecupero", testi.pagella.esitoDelRecupero],
 ]
 
 const carenza = (data: any, fields: [string, string][]) =>
@@ -158,7 +159,9 @@ export function pagelleFromMobile(raw: unknown): Pagella[] {
         const idFrazione = str(q?.idFrazione)
         const base = {
             id: idFrazione || String(i),
-            periodo: str(q?.descFrazione) || "Periodo " + (i + 1),
+            periodo:
+                str(q?.descFrazione) ||
+                riempi(testi.pagella.periodo, { valore: i + 1 }),
             visibileDal: visibleFrom(q?.dataVisualizzazione),
             letta: str(q?.letta).toUpperCase() === "S",
             ref: idFrazione
@@ -223,7 +226,9 @@ export function pagelleFromWeb(parsed: unknown): Pagella[] {
     return list(parsed).map((q, i) => {
         const base = {
             id: str(q?.quadrimestre) || String(i),
-            periodo: str(q?.quadrimestre) || "Periodo " + (i + 1),
+            periodo:
+                str(q?.quadrimestre) ||
+                riempi(testi.pagella.periodo, { valore: i + 1 }),
             visibileDal: visibleFrom(q?.dataVisualizzazione),
             letta: null,
             ref: null,

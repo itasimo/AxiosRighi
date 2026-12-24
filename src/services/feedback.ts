@@ -7,6 +7,7 @@
 // e cosa non torna; se in quel momento non si puo' mostrare si lascia perdere.
 // Al massimo uno a settimana (lo stesso motivo ogni 60 giorni), e l'utente
 // puo' spegnerlo per sempre dal riquadro stesso.
+import { riempi, testi } from "../testi"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import { AppState } from "react-native"
 import { isAppBusy } from "./appBusy"
@@ -132,10 +133,10 @@ export const Feedback = {
         if (!twice) return
         await this.signal({
             reason: "file-non-aperto",
-            happened: `Hai provato due volte ad aprire «${name}».`,
-            wrong: "Il registro ha risposto, ma il file non si è aperto.",
+            happened: riempi(testi.feedback.haiProvatoDueVolteAd, { name }),
+            wrong: testi.feedback.ilRegistroHaRispostoMa,
             facts: {
-                atteso: "il file si apre",
+                atteso: testi.feedback.ilFileSiApre,
                 ricevuto: error.slice(0, 300),
                 estensione: /\.(\w{1,5})$/.exec(name)?.[1] ?? "nessuna",
             },
@@ -172,12 +173,11 @@ export const Feedback = {
         if (!stuck) return
         await this.signal({
             reason: "giustifica-ferma",
-            happened:
-                "Hai giustificato un'assenza dall'app, e l'invio era riuscito.",
-            wrong: "Dopo più di un giorno il registro la segna ancora da giustificare.",
+            happened: testi.feedback.haiGiustificatoUnAssenzaDall,
+            wrong: testi.feedback.dopoPiuDiUnGiorno,
             facts: {
-                atteso: "assenza giustificata",
-                ricevuto: "ancora da giustificare",
+                atteso: testi.feedback.assenzaGiustificata,
+                ricevuto: testi.feedback.ancoraDaGiustificare,
                 oreDallInvio: Math.round(stuck / 3_600_000),
                 daGiustificare: daGiustificare.length,
             },
@@ -218,11 +218,11 @@ export const Feedback = {
                     ? anomaly.happened.replace(/«.*»/, "un documento") +
                           " " +
                           anomaly.wrong
-                    : "Messaggio dalle Impostazioni",
+                    : testi.feedback.messaggioDalleImpostazioni,
             ),
             {
                 context: "feedback" + (anomaly ? ":" + anomaly.reason : ""),
-                title: "Feedback",
+                title: testi.feedback.feedback,
                 feedback: message.trim().slice(0, 2000),
                 anomaly: anomaly && {
                     motivo: anomaly.reason,

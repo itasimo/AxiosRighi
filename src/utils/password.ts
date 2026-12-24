@@ -1,4 +1,5 @@
 // Regole e testi del reset della password di Axios.
+import { testi } from "../testi"
 import { uuid } from "expo-modules-core"
 
 /** Email che la scuola assegna a ogni studente. */
@@ -18,20 +19,20 @@ export const isEmail = (text: string) =>
 /** Le stesse regole dell'app ufficiale. */
 export const PASSWORD_RULES: { label: string; ok: (p: string) => boolean }[] = [
     {
-        label: "Da 10 a 19 caratteri",
+        label: testi.password.da10A19Caratteri,
         ok: (p) => p.length >= 10 && p.length < 20,
     },
     {
-        label: "Una maiuscola e una minuscola",
+        label: testi.password.unaMaiuscolaEUnaMinuscola,
         ok: (p) => /[A-Z]/.test(p) && /[a-z]/.test(p),
     },
-    { label: "Un numero", ok: (p) => /[0-9]/.test(p) },
+    { label: testi.password.unNumero, ok: (p) => /[0-9]/.test(p) },
     {
-        label: "Un simbolo tra ! @ # $ % & * ? _ . ,",
+        label: testi.password.unSimboloTra,
         ok: (p) => /[!@#$%^&*?_~().,]/.test(p),
     },
     {
-        label: "Almeno 4 caratteri diversi, senza spazi o accenti",
+        label: testi.password.almeno4CaratteriDiversiSenza,
         ok: (p) => new Set(p).size >= 4 && /^[\x21-\x7E]+$/.test(p),
     },
 ]

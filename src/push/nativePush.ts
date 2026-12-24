@@ -28,6 +28,8 @@ dell'interfaccia PushModule; la sorgente la dichiara il nativo.
 export const NativePushModule: PushModule & {
     source(): PushSource
     setRecipient(customerId?: string, userId?: string): Promise<void>
+    canSetRules(): boolean
+    setRules(rules: unknown): Promise<void>
     drainLog(): Promise<any[]>
 } = {
     source(): PushSource {
@@ -85,6 +87,12 @@ export const NativePushModule: PushModule & {
         // Assente negli APK fino alla 1.0.12 (lo stesso JS arriva via OTA).
         if (!isPushNativeAvailable() || !nativePush.setRecipient) return
         await nativePush.setRecipient(customerId ?? null, userId ?? null)
+    },
+    /** Regole delle notifiche: assenti negli APK fino alla 1.0.13. */
+    canSetRules: () => isPushNativeAvailable() && !!nativePush.setRules,
+    async setRules(rules: unknown): Promise<void> {
+        if (!this.canSetRules()) return
+        await nativePush.setRules(JSON.stringify(rules))
     },
     /** Ultime notifiche ricevute dal nativo (anche ad app chiusa). */
     async drainLog(): Promise<any[]> {

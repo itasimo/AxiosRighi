@@ -1,6 +1,7 @@
 // Small shared UI kit: press feedback, entrance animations, skeleton
 // loaders and confirmation toasts. Uses only the built-in Animated API
 // (native driver), so it works on Android and web with no extra deps.
+import { testi } from "../testi"
 import React, { useEffect, useRef, useState } from "react"
 import {
     ActivityIndicator,
@@ -185,7 +186,7 @@ export const SkeletonList: React.FC<{
     return (
         <Animated.View
             style={[styles.skeletonWrap, { opacity: pulse }, style]}
-            accessibilityLabel="Caricamento"
+            accessibilityLabel={testi.ui.caricamento}
             accessibilityRole="progressbar"
         >
             {Array.from({ length: count }).map((_, i) => (

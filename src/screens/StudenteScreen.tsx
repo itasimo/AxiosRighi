@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     View,
@@ -132,7 +133,7 @@ export const StudenteScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Profilo Studente
+                    {testi.studente.profilo}
                 </Text>
                 {fullName ? (
                     <Text
@@ -155,39 +156,51 @@ export const StudenteScreen: React.FC<{ theme?: ThemeMode }> = ({
                 />
             ) : (
                 <>
-                    {card("Anagrafica", [
-                        { label: "Nome", value: p.nome },
-                        { label: "Cognome", value: p.cognome },
-                        { label: "Sesso", value: p.sesso },
-                        { label: "Data di nascita", value: p.dataNascita },
+                    {card(testi.studente.anagrafica, [
+                        { label: testi.comuni.nome, value: p.nome },
+                        { label: testi.studente.cognome, value: p.cognome },
+                        { label: testi.studente.sesso, value: p.sesso },
                         {
-                            label: "Luogo di nascita",
+                            label: testi.studente.dataDiNascita,
+                            value: p.dataNascita,
+                        },
+                        {
+                            label: testi.studente.luogoDiNascita,
                             value: [p.comuneNascita, p.statoNascita]
                                 .filter(Boolean)
                                 .join(" - "),
                         },
-                        { label: "Codice fiscale", value: p.codiceFiscale },
-                        { label: "Cittadinanza", value: p.cittadinanza },
-                    ])}
-
-                    {card("Contatti", [
-                        { label: "Email scolastica", value: p.emailScolastica },
-                        { label: "Email MIM", value: p.emailMIM },
-                        { label: "Telefono", value: p.telefono },
-                        { label: "Cellulare", value: p.cellulare },
-                    ])}
-
-                    {card("Residenza", [
                         {
-                            label: "Indirizzo",
+                            label: testi.studente.codiceFiscale,
+                            value: p.codiceFiscale,
+                        },
+                        {
+                            label: testi.studente.cittadinanza,
+                            value: p.cittadinanza,
+                        },
+                    ])}
+
+                    {card(testi.studente.contatti, [
+                        {
+                            label: testi.studente.emailScolastica,
+                            value: p.emailScolastica,
+                        },
+                        { label: testi.studente.emailMim, value: p.emailMIM },
+                        { label: testi.studente.telefono, value: p.telefono },
+                        { label: testi.studente.cellulare, value: p.cellulare },
+                    ])}
+
+                    {card(testi.studente.residenza, [
+                        {
+                            label: testi.studente.indirizzo,
                             value: residenza.indirizzo,
                             link: residenza.gMapsLink,
                         },
                     ])}
 
-                    {card("Domicilio", [
+                    {card(testi.studente.domicilio, [
                         {
-                            label: "Indirizzo",
+                            label: testi.studente.indirizzo,
                             value: domicilio.indirizzo,
                             link: domicilio.gMapsLink,
                         },

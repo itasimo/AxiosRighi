@@ -129,9 +129,9 @@ export function normalizeNotification(
     const data = collectData(root)
     const notification = isRecord(root.notification) ? root.notification : {}
     const title = toStr(notification.title ?? root.title ?? data.title)
-    const body = toStr(
-        notification.body ?? root.body ?? data.body ?? data.message,
-    ) || toStr(data.hidden_message)
+    const body =
+        toStr(notification.body ?? root.body ?? data.body ?? data.message) ||
+        toStr(data.hidden_message)
     const messageId =
         optString(root.messageId) ??
         optString(data["google.message_id"]) ??

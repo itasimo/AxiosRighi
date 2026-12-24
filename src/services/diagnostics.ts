@@ -5,6 +5,7 @@
 // Reports stay on the phone for at most 7 days. If the user agrees (or has
 // chosen "invia sempre") they are sent to the log Worker, which files them
 // as issues in a private GitHub repo. Failed sends are retried with backoff.
+import { testi } from "../testi"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import Constants from "expo-constants"
 import {
@@ -980,13 +981,13 @@ export async function startDiagnostics() {
 
 /** What the log contains, shown in the dialog and in Settings. */
 export const LOG_CONTENTS: string[] = [
-    "Versione dell'app e dell'aggiornamento, modello del telefono, versione di Android, lingua e fuso orario.",
-    "Le impostazioni dell'app e lo stato della cache.",
-    "Le ultime azioni nell'app (schermate aperte, impostazioni cambiate, operazioni come giustificazioni o permessi) con orario.",
-    "Le richieste al registro con tempi di risposta e un estratto delle risposte: possono comparire nome, classe, voti, compiti, assenze e circolari.",
-    "Il messaggio d'errore e il punto del codice in cui è avvenuto.",
+    testi.diagnostics.versioneDellAppEDell,
+    testi.diagnostics.leImpostazioniDellAppE,
+    testi.diagnostics.leUltimeAzioniNellApp,
+    testi.diagnostics.leRichiesteAlRegistroCon,
+    testi.diagnostics.ilMessaggioDErroreE,
 ]
 
 export const LOG_EXCLUDED = VERBOSE
-    ? "Build di sviluppo: il log contiene tutto (payload interi, token, codici, risposte del registro), tranne le password, e viene inviato automaticamente."
-    : "Mai inclusi: password, codice fiscale, PIN, data di nascita, indirizzi, telefono, email e identificativi di sessione."
+    ? testi.diagnostics.buildDiSviluppoIlLog
+    : testi.diagnostics.maiInclusiPasswordCodiceFiscale

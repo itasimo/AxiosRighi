@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import React, { useCallback, useEffect, useState } from "react"
 import {
     View,
@@ -12,16 +13,16 @@ import { ListState, type LoadStatus } from "../components/ListState"
 import { ApiService } from "../services/apiService"
 import { StorageService } from "../services/storage"
 import { getColors, ThemeMode } from "../constants/colors"
-import { getSubjectColor } from "../utils/colorHasher"
+import { getSubjectColor, textOn } from "../utils/colorHasher"
 
 const DAY_ORDER = ["lun", "mar", "mer", "gio", "ven", "sab"]
 const DAY_LABEL: { [k: string]: string } = {
-    lun: "Lun",
-    mar: "Mar",
-    mer: "Mer",
-    gio: "Gio",
-    ven: "Ven",
-    sab: "Sab",
+    lun: testi.comuni.lun,
+    mar: testi.comuni.mar,
+    mer: testi.comuni.mer,
+    gio: testi.comuni.gio,
+    ven: testi.comuni.ven,
+    sab: testi.comuni.sab,
 }
 
 const dayKey = (g: string): string =>
@@ -61,6 +62,13 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
     const [refreshing, setRefreshing] = useState(false)
     const colors = getColors(theme)
     const { width } = useWindowDimensions()
+    /** Celle con la linea colorata o colorate per intero. */
+    const [full, setFull] = useState(false)
+    useEffect(() => {
+        StorageService.getUserSettings().then((s) =>
+            setFull(s.orarioStyle === "pieno"),
+        )
+    }, [])
 
     const loadData = useCallback(async () => {
         try {
@@ -161,7 +169,7 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Orario Scolastico
+                    {testi.comuni.orario}
                 </Text>
                 {className ? (
                     <Text
@@ -170,7 +178,7 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                             { color: colors.textSecondary },
                         ]}
                     >
-                        Classe {className}
+                        {riempi(testi.orario.classe, { className })}
                     </Text>
                 ) : null}
             </View>
@@ -180,8 +188,8 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                     status={status}
                     empty={
                         SchoolYear.isPast()
-                            ? "L'orario degli anni passati non è disponibile."
-                            : "L'orario della tua classe non è ancora disponibile."
+                            ? testi.orario.lOrarioDegliAnniPassati
+                            : testi.orario.lOrarioDellaTuaClasse
                     }
                     onRetry={loadData}
                     theme={theme}
@@ -259,7 +267,7 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                 { color: colors.textSecondary },
                                             ]}
                                         >
-                                            Intervallo
+                                            {testi.orario.intervallo}
                                         </Text>
                                     </View>
                                 </View>
@@ -309,11 +317,13 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                     width: cellW,
                                                     borderColor: colors.border,
                                                     backgroundColor:
-                                                        k === todayKey
-                                                            ? colors.todayColumn
-                                                            : lesson
-                                                              ? colors.card
-                                                              : colors.cardAlt,
+                                                        lesson && full
+                                                            ? accent
+                                                            : k === todayKey
+                                                              ? colors.todayColumn
+                                                              : lesson
+                                                                ? colors.card
+                                                                : colors.cardAlt,
                                                     borderLeftColor: accent,
                                                     borderLeftWidth: 3,
                                                 },
@@ -324,7 +334,9 @@ export const OrarioScreen: React.FC<{ theme?: ThemeMode }> = ({
                                                     style={[
                                                         styles.cellText,
                                                         {
-                                                            color: colors.textPrimary,
+                                                            color: full
+                                                                ? textOn(accent)
+                                                                : colors.textPrimary,
                                                         },
                                                     ]}
                                                     numberOfLines={4}

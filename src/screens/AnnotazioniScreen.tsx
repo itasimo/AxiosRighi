@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import { View, Text, StyleSheet, ScrollView } from "react-native"
 import { RefreshControl } from "../components/RefreshControl"
@@ -70,7 +71,7 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                         isDark ? styles.textLight : styles.textDark,
                     ]}
                 >
-                    Annotazioni
+                    {testi.comuni.annotazioni}
                 </Text>
             </View>
 
@@ -88,10 +89,16 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
                             theme={theme}
                             key={idx}
                             subject={
-                                item.materia || item.subject || "Annotazione"
+                                item.materia ||
+                                item.subject ||
+                                testi.comuni.annotazione
                             }
                             date={item.data || item.date}
-                            title={item.autore || item.docente || "Docente"}
+                            title={
+                                item.autore ||
+                                item.docente ||
+                                testi.comuni.docente
+                            }
                             content={desc}
                         />
                     )
@@ -99,12 +106,12 @@ export const AnnotazioniScreen: React.FC<{ theme?: "dark" | "light" }> = ({
             ) : (
                 <Text style={styles.emptyText}>
                     {SchoolYear.isPast()
-                        ? "Nessuna annotazione in questo anno."
+                        ? testi.annotazioni.nessunaAnnotazioneInQuestoAnno
                         : status === "loading"
-                          ? "Caricamento..."
+                          ? testi.comuni.carico
                           : status === "error"
-                            ? "Impossibile caricare i dati. Trascina in basso per riprovare."
-                            : "Nessuna annotazione presente."}
+                            ? testi.comuni.nonRiescoACaricare
+                            : testi.annotazioni.nessunaAnnotazionePresente}
                 </Text>
             )}
         </ScrollView>

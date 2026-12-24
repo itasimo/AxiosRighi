@@ -76,6 +76,11 @@ class AxiosPushModule(private val rc: ReactApplicationContext) :
     /** Studente collegato: le notifiche per altri studenti vengono scartate. */
     @ReactMethod fun setRecipient(customerId: String?, userId: String?, p: Promise) =
         run(p, "PUSH_RECIPIENT") { PushDispatcher.setRecipient(rc, customerId, userId); null }
+    /** Notifiche da mostrare e testi (src/push/rules.ts), validi ad app chiusa. */
+    @ReactMethod fun setRules(rulesJson: String, p: Promise) = run(p, "PUSH_RULES") {
+        PushPrefs.get(rc).edit().putString("rules", rulesJson).apply()
+        null
+    }
     /** Build development: dove inviare i log nativi (anche ad app chiusa). */
     @ReactMethod fun setLogEndpoint(url: String?, key: String?, p: Promise) =
         run(p, "PUSH_LOG_ENDPOINT") { DevUpload.setEndpoint(rc, url, key); null }

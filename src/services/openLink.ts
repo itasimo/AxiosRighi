@@ -1,3 +1,4 @@
+import { testi } from "../testi"
 import { Linking, Platform } from "react-native"
 import { showDialog } from "../components/Dialog"
 
@@ -10,8 +11,8 @@ export async function openLinkAfterWait(url: string, title: string) {
         await Linking.openURL(url)
         return
     }
-    showDialog(title, "Si apre in una nuova pagina.", [
-        { text: "Annulla", style: "cancel" },
-        { text: "Apri", onPress: () => void Linking.openURL(url) },
+    showDialog(title, testi.openLink.siApreInUnaNuova, [
+        { text: testi.comuni.annulla, style: "cancel" },
+        { text: testi.openLink.apri, onPress: () => void Linking.openURL(url) },
     ])
 }

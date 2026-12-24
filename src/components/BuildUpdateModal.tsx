@@ -1,6 +1,7 @@
 // Nuovo APK disponibile. Android puo' bloccare o annullare l'installazione
 // senza dire nulla all'app: se si torna qui, l'app e' ancora quella vecchia,
 // quindi la finestra resta aperta con le istruzioni.
+import { riempi, testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import {
     ActivityIndicator,
@@ -28,9 +29,9 @@ let show: ((info: BuildUpdateInfo) => void) | null = null
 export const showBuildUpdate = (info: BuildUpdateInfo) => show?.(info)
 
 const HELP = [
-    "Se chiede di autorizzare l'app, attiva l'interruttore e torna indietro. Su Xiaomi spunta il cerchietto prima di OK.",
-    "Se compare Play Protect, tocca «Analizza l'app», aspetta e poi «Installa».",
-    "Tocca «Aggiorna»: i tuoi dati restano dove sono.",
+    testi.buildUpdateModal.seChiedeDiAutorizzareL,
+    testi.buildUpdateModal.seComparePlayProtectTocca,
+    testi.buildUpdateModal.toccaAggiornaITuoiDati,
 ]
 
 export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
@@ -75,7 +76,10 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
             setReturned(true)
         } catch (e) {
             setError(
-                friendlyError(e, "L'installazione non è partita. Riprova."),
+                friendlyError(
+                    e,
+                    testi.buildUpdateModal.lInstallazioneNonEPartita,
+                ),
             )
         } finally {
             setInstalling(false)
@@ -108,19 +112,21 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
                 >
                     <Text style={[styles.title, { color: colors.textPrimary }]}>
                         {returned
-                            ? "Aggiornamento non installato"
-                            : "Aggiorna l'app"}
+                            ? testi.buildUpdateModal.aggiornamentoNonInstallato
+                            : testi.buildUpdateModal.aggiornaLApp}
                     </Text>
                     <Text style={[styles.subtitle, secondary]}>
-                        {`Versione ${info.latestVersion}, ora hai la ${info.currentVersion}.`}
+                        {riempi(testi.buildUpdateModal.versioneOraHaiLa, {
+                            latestVersion: info.latestVersion,
+                            currentVersion: info.currentVersion,
+                        })}
                         {info.channel === "production"
                             ? ""
-                            : " (versione di prova)"}
+                            : testi.buildUpdateModal.versioneDiProva}
                     </Text>
                     {returned && (
                         <Text style={[styles.lead, secondary]}>
-                            Android non ha completato l'installazione. Tocca
-                            Riprova e segui questi passi:
+                            {testi.buildUpdateModal.androidNonHaCompletatoL}
                         </Text>
                     )}
                     {(returned || !info.releaseNotes) &&
@@ -155,11 +161,13 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
                         <Text style={styles.primaryText}>
                             {!installing
                                 ? returned || error
-                                    ? "Riprova"
-                                    : "Aggiorna"
+                                    ? testi.comuni.riprova
+                                    : testi.comuni.aggiorna
                                 : downloading
-                                  ? `Scarico… ${Math.round(progress * 100)}%`
-                                  : "Apro l'installazione…"}
+                                  ? riempi(testi.buildUpdateModal.scarico, {
+                                        Math: Math.round(progress * 100),
+                                    })
+                                  : testi.buildUpdateModal.aproLInstallazione}
                         </Text>
                     </TouchableOpacity>
                     {downloading && (
@@ -190,7 +198,7 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
                             accessibilityRole="button"
                         >
                             <Text style={[styles.link, { color: colors.tint }]}>
-                                Guida con le immagini
+                                {testi.buildUpdateModal.guidaConLeImmagini}
                             </Text>
                         </TouchableOpacity>
                     )}
@@ -201,7 +209,7 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
                                 accessibilityRole="button"
                             >
                                 <Text style={[styles.link, secondary]}>
-                                    Più tardi
+                                    {testi.buildUpdateModal.piuTardi}
                                 </Text>
                             </TouchableOpacity>
                             {returned && (
@@ -210,7 +218,10 @@ export const BuildUpdateHost: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
                                     accessibilityRole="button"
                                 >
                                     <Text style={[styles.link, secondary]}>
-                                        Salta questa versione
+                                        {
+                                            testi.buildUpdateModal
+                                                .saltaQuestaVersione
+                                        }
                                     </Text>
                                 </TouchableOpacity>
                             )}

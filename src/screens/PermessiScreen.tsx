@@ -1,3 +1,4 @@
+import { riempi, testi } from "../testi"
 import { AppIcon } from "../components/AppIcon"
 import { toast } from "../components/ui"
 import React, { useCallback, useEffect, useState } from "react"
@@ -43,26 +44,26 @@ const GROUPS: {
 }[] = [
     {
         key: "richiesteDaAutorizzare",
-        label: "Richieste in attesa",
-        badge: "IN ATTESA",
+        label: testi.permessi.richiesteInAttesa,
+        badge: testi.permessi.inAttesa,
         color: "#F59E0B",
     },
     {
         key: "permessiDaAutorizzare",
-        label: "Da autorizzare da te",
-        badge: "DA AUTORIZZARE",
+        label: testi.permessi.daAutorizzareDaTe,
+        badge: testi.permessi.daAutorizzare,
         color: "#F59E0B",
     },
     {
         key: "permessiAutorizzati",
-        label: "Autorizzati",
-        badge: "AUTORIZZATO",
+        label: testi.permessi.autorizzati,
+        badge: testi.permessi.autorizzato,
         color: "#10B981",
     },
     {
         key: "richiesteNonAutorizzate",
-        label: "Non autorizzati",
-        badge: "NON AUTORIZZATO",
+        label: testi.permessi.nonAutorizzati,
+        badge: testi.permessi.nonAutorizzato,
         color: "#EF4444",
     },
 ]
@@ -139,12 +140,12 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     }, [loadData, loadTipi])
 
     const blocco = SchoolYear.isPast()
-        ? "Anno passato: sola lettura."
+        ? testi.permessi.annoPassatoSolaLettura
         : (regole?.permessiBloccati ?? null)
     const nuovaBloccata =
         blocco ??
         (regole?.nuovePermessi === false || tipi?.length === 0
-            ? "La scuola non accetta nuove richieste dall'app."
+            ? testi.permessi.laScuolaNonAccettaNuove
             : null)
 
     const onRefresh = async () => {
@@ -184,9 +185,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     ) =>
         showDialog(
             title,
-            `${item?.tipo || "Permesso"} - ${dateLabel(item)}\n${buildDettaglio(item)}`,
+            `${item?.tipo || testi.permessi.permesso} - ${dateLabel(item)}\n${buildDettaglio(item)}`,
             [
-                { text: "Annulla", style: "cancel" },
+                { text: testi.comuni.annulla, style: "cancel" },
                 {
                     text: action,
                     style: action === "Elimina" ? "destructive" : "default",
@@ -196,7 +197,10 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                             await run(String(item.id))
                             toast.success(done)
                         } catch (e) {
-                            showDialog("Non confermato", friendlyError(e))
+                            showDialog(
+                                testi.permessi.nonConfermato,
+                                friendlyError(e),
+                            )
                         } finally {
                             setBusyId(null)
                             loadData()
@@ -214,13 +218,13 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         if (group === "permessiDaAutorizzare") {
             return [
                 {
-                    label: "Autorizza",
+                    label: testi.permessi.autorizza,
                     onPress: () =>
                         confirmCommand(
                             item,
-                            "Autorizzare il permesso?",
-                            "Autorizza",
-                            "Permesso autorizzato",
+                            testi.permessi.autorizzareIlPermesso,
+                            testi.permessi.autorizza,
+                            testi.permessi.permessoAutorizzato,
                             (id) => ApiService.autorizzaPermesso(id),
                         ),
                 },
@@ -230,15 +234,20 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         return [
             ...(nuovaBloccata
                 ? []
-                : [{ label: "Modifica", onPress: () => openEdit(item) }]),
+                : [
+                      {
+                          label: testi.permessi.modifica,
+                          onPress: () => openEdit(item),
+                      },
+                  ]),
             {
-                label: "Elimina",
+                label: testi.comuni.elimina,
                 onPress: () =>
                     confirmCommand(
                         item,
-                        "Eliminare la richiesta?",
-                        "Elimina",
-                        "Richiesta eliminata",
+                        testi.permessi.eliminareLaRichiesta,
+                        testi.comuni.elimina,
+                        testi.permessi.richiestaEliminata,
                         (id) => ApiService.eliminaPermesso(id),
                     ),
             },
@@ -247,11 +256,11 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
     const validateForm = (): string | null => {
         if (!tipi) {
-            return "Non riesco a caricare i tipi di permesso. Controlla internet, chiudi e riapri questa finestra."
+            return testi.permessi.nonRiescoACaricareI
         }
-        if (!tipo) return "Scegli il tipo di permesso."
+        if (!tipo) return testi.permessi.scegliIlTipoDiPermesso
         if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dataPermesso.trim())) {
-            return "La data deve essere nel formato gg/mm/aaaa."
+            return testi.permessi.laDataDeveEssereNel
         }
         const [g, m, a] = dataPermesso.trim().split("/").map(Number)
         const parsed = new Date(a, m - 1, g)
@@ -260,18 +269,18 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             parsed.getMonth() !== m - 1 ||
             parsed.getDate() !== g
         ) {
-            return "La data inserita non è valida."
+            return testi.permessi.laDataInseritaNonE
         }
         if (!isAssenza(tipo)) {
             if (!isValidTime(orario)) {
-                return "Inserisci un orario valido, da 00:00 a 23:59."
+                return testi.permessi.inserisciUnOrarioValidoDa
             }
             if (ore.trim() && !/^([1-9]|1\d)$/.test(ore.trim())) {
-                return "L'ora di lezione deve essere un numero intero (es. 5 per la quinta ora)."
+                return testi.permessi.lOraDiLezioneDeve
             }
         }
         if (!motivo.trim()) {
-            return "Inserisci il motivo della richiesta."
+            return testi.permessi.inserisciIlMotivoDellaRichiesta
         }
         return null
     }
@@ -279,15 +288,20 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
     const confirmSend = () => {
         const problem = validateForm()
         if (problem) {
-            showDialog("Controlla i campi", problem)
+            showDialog(testi.permessi.controllaICampi, problem)
             return
         }
         showDialog(
-            editId ? "Salvare le modifiche?" : "Inviare la richiesta?",
-            "La richiesta verrà inviata alla scuola. Puoi modificarla o eliminarla finché non viene autorizzata.",
+            editId
+                ? testi.permessi.salvareLeModifiche
+                : testi.permessi.inviareLaRichiesta,
+            testi.permessi.laRichiestaVerraInviataAlla,
             [
-                { text: "Annulla", style: "cancel" },
-                { text: editId ? "Salva" : "Invia", onPress: sendRequest },
+                { text: testi.comuni.annulla, style: "cancel" },
+                {
+                    text: editId ? testi.comuni.salva : testi.comuni.invia,
+                    onPress: sendRequest,
+                },
             ],
         )
     }
@@ -307,17 +321,20 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         if (arrived(after)) return
         // Il registro puo' metterci qualche secondo ad aggiornarsi.
         await new Promise((r) => setTimeout(r, 5000))
+        DataCache.expire(["permessi"])
         const again = await ApiService.getPermessi().catch(() => null)
         if (!again || DataCache.getStatus().offline) return
         if (arrived(again)) setData(again)
         else
             Feedback.signal({
                 reason: "permesso-assente",
-                happened: `Hai inviato un permesso per il ${sent.data}, e il registro ha risposto che andava bene.`,
-                wrong: "Nell'elenco però non c'è: forse la scuola non l'ha ricevuto.",
+                happened: riempi(testi.permessi.haiInviatoUnPermessoPer, {
+                    data: sent.data,
+                }),
+                wrong: testi.permessi.nellElencoPeroNonC,
                 facts: {
-                    atteso: "un permesso in più nell'elenco",
-                    ricevuto: "nessun permesso nuovo dopo 5 secondi",
+                    atteso: testi.permessi.unPermessoInPiuNell,
+                    ricevuto: testi.permessi.nessunPermessoNuovoDopo5,
                     tipo: sent.tipo,
                     data: sent.data,
                     conOrario: !!sent.orario,
@@ -345,8 +362,8 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
             setFormOpen(false)
             toast.success(
                 editId
-                    ? "Richiesta modificata"
-                    : "Richiesta inviata alla scuola",
+                    ? testi.permessi.richiestaModificata
+                    : testi.permessi.richiestaInviataAllaScuola,
             )
             const after = await loadData()
             if (!editId && status === "ok" && after)
@@ -362,7 +379,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                 loadData()
             }
             showDialog(
-                uncertain ? "Invio non confermato" : "Richiesta non inviata",
+                uncertain
+                    ? testi.permessi.invioNonConfermato
+                    : testi.permessi.richiestaNonInviata,
                 friendlyError(e),
             )
         } finally {
@@ -375,7 +394,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         const to = item?.data?.[1] || ""
         if (!from) return ""
         if (!to || from === to) return from
-        return `dal ${from} al ${to}`
+        return riempi(testi.permessi.dalAl, { from, to })
     }
 
     const buildDettaglio = (item: any): string => {
@@ -388,14 +407,16 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         const parts: string[] = []
         if (hasTime) {
             const verb = /uscita/i.test(tipo)
-                ? "Esce alle"
+                ? testi.permessi.esceAlle
                 : /entrata|ritardo|rientro/i.test(tipo)
-                  ? "Entra alle"
-                  : "Alle"
+                  ? testi.permessi.entraAlle
+                  : testi.permessi.alle
             parts.push(`${verb} ${orario}`)
         }
-        if (hasOra) parts.push(`Ora di lezione ${ora}`)
-        return parts.length > 0 ? parts.join(" - ") : "Tutto il giorno"
+        if (hasOra) parts.push(riempi(testi.permessi.oraDiLezione, { ora }))
+        return parts.length > 0
+            ? parts.join(" - ")
+            : testi.permessi.tuttoIlGiorno
     }
 
     const contentFor = (item: any): string => {
@@ -403,7 +424,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         const note = item?.note
         return note
             ? `Dettagli: ${dettagli}\nNote: ${note}`
-            : `Dettagli: ${dettagli}`
+            : riempi(testi.permessi.dettagli, { dettagli })
     }
 
     // Solo cifre: i separatori "/" e ":" vengono inseriti da soli, cosi
@@ -471,13 +492,12 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
         >
             <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                    Permessi
+                    {testi.comuni.permessi}
                 </Text>
                 <Text
                     style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
-                    Richieste di entrata posticipata, uscita anticipata o
-                    assenza
+                    {testi.permessi.richiesteDiEntrataPosticipataUscita}
                 </Text>
             </View>
 
@@ -492,24 +512,27 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                     disabled={!!nuovaBloccata}
                     activeOpacity={0.85}
                 >
-                    <Text style={styles.newBtnText}>＋ Nuova richiesta</Text>
+                    <Text style={styles.newBtnText}>
+                        {testi.permessi.nuovaRichiesta}
+                    </Text>
                 </TouchableOpacity>
             </View>
 
-            <Text style={[styles.warning, { color: colors.warning }]}>
-                <AppIcon
-                    name="exclamation-triangle"
-                    size={13}
-                    color={colors.warning}
-                />{" "}
-                {nuovaBloccata ??
-                    "Puoi modificare o eliminare una richiesta finché la scuola non l'autorizza."}
-            </Text>
+            {nuovaBloccata && (
+                <Text style={[styles.warning, { color: colors.warning }]}>
+                    <AppIcon
+                        name="exclamation-triangle"
+                        size={13}
+                        color={colors.warning}
+                    />{" "}
+                    {nuovaBloccata}
+                </Text>
+            )}
 
             {totalItems === 0 ? (
                 <ListState
                     status={status}
-                    empty="Nessun permesso e nessuna richiesta."
+                    empty={testi.permessi.nessunPermessoENessunaRichiesta}
                     onRetry={loadData}
                     theme={theme}
                 />
@@ -540,14 +563,20 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                             {items.map((item: any, idx: number) => (
                                 <View key={`${group.key}-${item?.id || idx}`}>
                                     <UniversalCard
-                                        subject={item?.tipo || "Permesso"}
+                                        subject={
+                                            item?.tipo ||
+                                            testi.permessi.permesso
+                                        }
                                         date={dateLabel(item)}
                                         title={
                                             item?.motivo ||
-                                            "Senza motivo indicato"
+                                            testi.permessi.senzaMotivoIndicato
                                         }
                                         content={contentFor(item)}
-                                        type={item?.tipo || "Permesso"}
+                                        type={
+                                            item?.tipo ||
+                                            testi.permessi.permesso
+                                        }
                                         badgeText={group.badge}
                                         badgeColor={group.color}
                                         indicator={calcoloIndicator(
@@ -622,7 +651,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 { color: colors.textPrimary },
                             ]}
                         >
-                            {editId ? "Modifica richiesta" : "Nuova richiesta"}
+                            {editId
+                                ? testi.permessi.modificaRichiesta
+                                : testi.permessi.nuovaRichiesta2}
                         </Text>
 
                         <ScrollView
@@ -637,7 +668,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                     { color: colors.textSecondary },
                                 ]}
                             >
-                                Tipo
+                                {testi.permessi.tipo}
                             </Text>
                             <View style={styles.tipoRow}>
                                 {(tipi ?? []).map((t) => {
@@ -697,7 +728,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
 
                             {!isAssenza(tipo) &&
                                 renderField(
-                                    "Ora di lezione (facoltativa, es. 5 = quinta ora)",
+                                    testi.permessi.oraDiLezioneFacoltativaEs,
                                     ore,
                                     (v) => setOre(v.replace(/\D/g, "")),
                                     "5",
@@ -706,22 +737,11 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                 )}
 
                             {renderField(
-                                "Motivo",
+                                testi.comuni.motivo,
                                 motivo,
                                 setMotivo,
-                                "Es. visita medica",
+                                testi.permessi.esVisitaMedica,
                             )}
-
-                            <Text
-                                style={[
-                                    styles.formNote,
-                                    { color: colors.textSecondary },
-                                ]}
-                            >
-                                La richiesta sarà inviata alla scuola. Puoi
-                                modificarla o eliminarla finché non viene
-                                autorizzata.
-                            </Text>
                         </ScrollView>
 
                         <View
@@ -747,7 +767,7 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                         { color: colors.textPrimary },
                                     ]}
                                 >
-                                    Annulla
+                                    {testi.comuni.annulla}
                                 </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -773,7 +793,9 @@ export const PermessiScreen: React.FC<{ theme?: ThemeMode }> = ({
                                             { color: "#FFFFFF" },
                                         ]}
                                     >
-                                        {editId ? "Salva" : "Invia richiesta"}
+                                        {editId
+                                            ? testi.comuni.salva
+                                            : testi.permessi.inviaRichiesta}
                                     </Text>
                                 )}
                             </TouchableOpacity>
@@ -867,7 +889,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
     },
     tipoText: { fontSize: 12, fontWeight: "600" },
-    formNote: { fontSize: 11, lineHeight: 16, marginBottom: 14 },
+
     modalActions: {
         flexDirection: "row",
         gap: 10,

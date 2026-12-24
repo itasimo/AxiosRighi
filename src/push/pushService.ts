@@ -15,6 +15,13 @@ import {
     PUSH_TOPIC_SUFFIX,
 } from "./config"
 import { isPushNativeAvailable, NativePushModule } from "./nativePush"
+import { PushPreferencesStore } from "./preferences"
+import {
+    decide,
+    pushRules,
+    type PushDecision,
+    type PushPreferences,
+} from "./rules"
 import type { NormalizedNotification, NotificationOpenedEvent } from "./types"
 
 const STORE_KEY = "axios_push_registration"
@@ -189,6 +196,28 @@ export const PushService = {
     /** "fcm" o "mcs", a seconda della build. */
     source() {
         return this.isAvailable() ? NativePushModule.source() : null
+    },
+
+    /** L'APK installato sa applicare le scelte sulle notifiche? */
+    canChoose(): boolean {
+        return this.isAvailable() && NativePushModule.canSetRules()
+    },
+
+    /** Passa al nativo scelte e testi: a ogni avvio, perche' cambiano via OTA. */
+    async syncRules(): Promise<void> {
+        const prefs = await PushPreferencesStore.load()
+        await NativePushModule.setRules(pushRules(prefs))
+    },
+
+    async setPreferences(prefs: PushPreferences): Promise<void> {
+        await PushPreferencesStore.save(prefs)
+        await this.syncRules()
+        plog("push: preferenze", prefs)
+    },
+
+    /** Tipo, testo e se mostrarla: come il nativo, per l'app aperta. */
+    describe(n: NormalizedNotification): PushDecision {
+        return decide(pushRules(PushPreferencesStore.peek()), n)
     },
 
     /** Un push e' arrivato (a app aperta): di solito si riscarica il contenuto. */

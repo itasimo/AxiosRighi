@@ -2,6 +2,7 @@
 //  - in a browser tab: how to install the app (on Android the real app, from
 //    /installa; button on desktop, instructions on iPhone Safari);
 //  - once installed: a one-time note that widgets are not supported.
+import { testi } from "../testi"
 import React, { useEffect, useState } from "react"
 import {
     Platform,
@@ -69,24 +70,24 @@ export const WebAppBanner: React.FC = () => {
 
     const title =
         mode === "widgets"
-            ? "Versione web"
+            ? testi.webAppBanner.versioneWeb
             : mode === "android"
-              ? "C'è l'app per Android"
-              : "Installa l'app sulla Home"
+              ? testi.webAppBanner.cELAppPer
+              : testi.webAppBanner.installaLAppSullaHome
     const body =
         mode === "android"
-            ? "Con le notifiche delle circolari e i widget, che nella versione web non ci sono."
+            ? testi.webAppBanner.conLeNotificheDelleCircolari
             : mode === "prompt"
-              ? "Aggiungila alla schermata Home: si apre a schermo intero e si aggiorna da sola."
+              ? testi.webAppBanner.aggiungilaAllaSchermataHomeSi
               : mode === "ios"
-                ? "Tocca Condividi (il quadrato con la freccia) e poi «Aggiungi alla schermata Home»."
+                ? testi.webAppBanner.toccaCondividiIlQuadratoCon
                 : mode === "ios-other"
-                  ? "Apri questa pagina in Safari, poi Condividi → «Aggiungi alla schermata Home»."
-                  : "Tutto funziona come nell'app, tranne i widget: sono disponibili solo nell'app Android."
+                  ? testi.webAppBanner.apriQuestaPaginaInSafari
+                  : testi.webAppBanner.tuttoFunzionaComeNellApp
     const note =
         mode === "widgets" || mode === "android"
             ? null
-            : "Nella versione web i widget non sono supportati."
+            : testi.webAppBanner.nellaVersioneWebIWidget
 
     return (
         <View style={styles.wrapper} pointerEvents="box-none">
@@ -111,7 +112,7 @@ export const WebAppBanner: React.FC = () => {
                             accessibilityRole="button"
                         >
                             <Text style={styles.actionText}>
-                                Installa l'app
+                                {testi.webAppBanner.installaLApp}
                             </Text>
                         </TouchableOpacity>
                     )}
@@ -124,14 +125,16 @@ export const WebAppBanner: React.FC = () => {
                             }}
                             accessibilityRole="button"
                         >
-                            <Text style={styles.actionText}>Installa</Text>
+                            <Text style={styles.actionText}>
+                                {testi.webAppBanner.installa}
+                            </Text>
                         </TouchableOpacity>
                     )}
                 </View>
                 <TouchableOpacity
                     style={styles.close}
                     onPress={close}
-                    accessibilityLabel="Chiudi"
+                    accessibilityLabel={testi.comuni.chiudi}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                     <AppIcon name="times" size={16} color="#94A3B8" />

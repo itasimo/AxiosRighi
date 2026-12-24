@@ -134,11 +134,11 @@ android {
         ]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 15
+        versionCode 16
         // Le build del canale development hanno il suffisso "-dev.N"
         // (-PdevNumber=N, default 1), uguale al tag della release GitHub
         // (v1.0.13-dev.N): l'app confronta le versioni con quel tag.
-        versionName "1.0.13" + (updatesChannel == 'development' ? "-dev.${findProperty('devNumber') ?: '1'}" : '')
+        versionName "1.0.14" + (updatesChannel == 'development' ? "-dev.${findProperty('devNumber') ?: '1'}" : '')
         // Logging completo (payload interi, nessun oscuramento) solo nelle
         // build di sviluppo: mai su production.
         buildConfigField "boolean", "VERBOSE_LOG", (updatesChannel == 'development').toString()
@@ -215,6 +215,9 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
+    // Test di PushRules (npm run test:push); org.json di Android e' finto nei test.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     if (pushTransport == 'fcm') {
         implementation("com.google.firebase:firebase-messaging:25.0.1")
     }
@@ -242,6 +245,14 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// Il manifest del codice incluso nell'APK (id e data) va rifatto a ogni build:
+// Gradle lo credeva aggiornato e la data restava ferma, quindi l'app appena
+// installata preferiva un OTA piu' vecchio al proprio codice.
+tasks.matching { it.name ==~ /create\w+UpdatesResources/ }.configureEach {
+    outputs.upToDateWhen { false }
+    outputs.cacheIf { false }
 }
 
 // Nessuna release firmata con la debug keystore pubblica (vedi sopra).
