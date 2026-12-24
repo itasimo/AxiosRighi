@@ -276,7 +276,10 @@
         "salvaEdEntra": "Salva ed entra",
         "crealaPerMe": "Creala per me",
         "scegliUnaNuovaPassword": "Scegli una nuova password: quella attuale è temporanea o scaduta.",
-        "passo": "Passo {numero} di 3"
+        "passo": "Passo {numero} di 3",
+        "accessoSalvato": "Accesso salvato",
+        "entriDaSoloAppenaRiapre": "Quando riapre l'app entra da sola: lasciala aperta o torna più tardi. Se hai sbagliato a scrivere, puoi correggere già adesso.",
+        "salvaLeModifiche": "Salva le modifiche"
     },
     "authField": {
         "nascondiPassword": "Nascondi password"
@@ -400,7 +403,11 @@
     },
     "errors": {
         "nonRiescoACollegarmiAl": "Non riesco a collegarmi al registro. Controlla internet e riprova.",
-        "qualcosaNonHaFunzionatoRiprova": "Qualcosa non ha funzionato. Riprova tra poco."
+        "qualcosaNonHaFunzionatoRiprova": "Qualcosa non ha funzionato. Riprova tra poco.",
+        "axiosEInManutenzione": "Axios è in manutenzione: il registro è chiuso per tutti.",
+        "axiosEInManutenzioneOggi": "Axios è in manutenzione: il registro riapre alle {ora}.",
+        "axiosEInManutenzioneDomani": "Axios è in manutenzione: il registro riapre domani alle {ora}.",
+        "axiosEInManutenzioneGiorno": "Axios è in manutenzione: il registro riapre il {giorno} alle {ora}."
     },
     "feedback": {
         "haiProvatoDueVolteAd": "Hai provato due volte ad aprire «{name}».",
@@ -539,7 +546,8 @@
     "offlineBanner": {
         "registroNonRaggiungibileDatiSalvati": "Registro non raggiungibile · dati salvati {formatSavedAt}",
         "alle": "alle {ora}",
-        "delAlle": "del {giorno} alle {ora}"
+        "delAlle": "del {giorno} alle {ora}",
+        "axiosInManutenzioneDatiSalvati": "Axios in manutenzione · dati salvati {formatSavedAt}"
     },
     "openLink": {
         "siApreInUnaNuova": "Si apre in una nuova pagina.",

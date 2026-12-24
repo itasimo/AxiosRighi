@@ -9,7 +9,7 @@ const testi = JSON.parse(readFileSync("src/testi/it.json", "utf8"))
 
 // File senza testi mostrati: richieste, registro dei log, stub.
 const TECNICI =
-    /shims|push[\\/](route|pushService|nativePush|config|axiosEncode)\.ts|utils[\\/]subjects\.ts|services[\\/](webProxy|widgetSync|otaUpdates|secureAuth|diagnostics)\.ts/
+    /shims|push[\\/](route|pushService|nativePush|config|axiosEncode)\.ts|utils[\\/](subjects|maintenance)\.ts|services[\\/](webProxy|widgetSync|otaUpdates|secureAuth|diagnostics)\.ts/
 // Nomi di operazioni per i log, valori di Axios e ricerche sul web.
 const PERMESSI =
     /^(use (no )?memo|segna circolare letta|rispondi circolare|link pagamento|(inserisci|modifica|elimina|autorizza) permesso|giustifica assenza|scarica documento|rinnova link allegato|segna pagella letta|segnalazione non salvata|profilo non disponibile|Missing ids to confirm comunicazione as read|Pagella senza identificativi|Uscita anticipata|Orario HTTP|schermata|pagella|\d+deg|\(display-mode: standalone\)|libro isbn)$|^Mozilla|rgba|:\/\//

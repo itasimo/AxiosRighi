@@ -11,7 +11,7 @@
         "typecheck": "tsc --noEmit",
         "test:worker": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning tests/worker.test.mjs",
         "test:push": "node --test tests/push.test.mjs",
-    "test:subjects": "node --test tests/subjects.test.mjs tests/recentReplies.test.mjs tests/timeline.test.mjs",
+    "test:subjects": "node --test tests/subjects.test.mjs tests/recentReplies.test.mjs tests/timeline.test.mjs tests/maintenance.test.mjs",
     "test:testi": "node --test tests/testi.test.mjs",
     "installazioni": "node scripts/installazioni.mjs",
         "format": "prettier --write .",

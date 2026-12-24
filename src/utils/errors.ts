@@ -1,7 +1,9 @@
 // Un solo punto per capire che errore e' e come dirlo a uno studente. Il
 // testo originale va soltanto nei log.
 
-import { testi } from "../testi"
+import { riempi, testi } from "../testi"
+import { isMaintenance, reopensAt } from "./maintenance"
+
 const text = (error: unknown) => String((error as any)?.message ?? error ?? "")
 
 // "Load failed" e' Safari, "NetworkError" Firefox. Le pagine HTML al posto dei
@@ -43,6 +45,28 @@ export const isCredentialError = (error: unknown): boolean => {
 
 const OFFLINE = testi.errors.nonRiescoACollegarmiAl
 
+/** "Axios è in manutenzione", con l'ora di riapertura se la comunica. */
+export function maintenanceText(): string {
+    const at = reopensAt()
+    if (at === null) return testi.errors.axiosEInManutenzione
+    const date = new Date(at)
+    const ora = date.toLocaleTimeString("it-IT", {
+        hour: "2-digit",
+        minute: "2-digit",
+    })
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    if (date.toDateString() === new Date().toDateString())
+        return riempi(testi.errors.axiosEInManutenzioneOggi, { ora })
+    if (date.toDateString() === tomorrow.toDateString())
+        return riempi(testi.errors.axiosEInManutenzioneDomani, { ora })
+    const giorno = date.toLocaleDateString("it-IT", {
+        day: "numeric",
+        month: "long",
+    })
+    return riempi(testi.errors.axiosEInManutenzioneGiorno, { giorno, ora })
+}
+
 /** Frase da mostrare. `fallback`: cosa non e' riuscito, in parole semplici. */
 export function friendlyError(
     error: unknown,
@@ -51,6 +75,7 @@ export function friendlyError(
     const raw = text(error)
     // Gia' scritto per l'utente (vedi callOnce in apiService.ts).
     if (/^Il registro non ha confermato/.test(raw)) return raw
+    if (isMaintenance(error)) return maintenanceText()
     if (isNetworkError(error)) return OFFLINE
     const axios = axiosMessage(error)
     if (axios) return /^codice /.test(axios) ? fallback : axios

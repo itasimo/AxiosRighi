@@ -68,7 +68,10 @@ export const OfflineBanner: React.FC<{ theme?: ThemeMode }> = ({
                 <AppIcon name="wifi" size={13} color={colors.warning} />
                 <Text style={[styles.text, { color: colors.textPrimary }]}>
                     {riempi(
-                        testi.offlineBanner.registroNonRaggiungibileDatiSalvati,
+                        status.maintenance
+                            ? testi.offlineBanner.axiosInManutenzioneDatiSalvati
+                            : testi.offlineBanner
+                                  .registroNonRaggiungibileDatiSalvati,
                         { formatSavedAt: formatSavedAt(status.savedAt) },
                     )}
                 </Text>

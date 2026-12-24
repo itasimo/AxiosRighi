@@ -17,6 +17,7 @@ import { holdApp } from "./appBusy"
 import { Feedback } from "./feedback"
 import { LoginGuard } from "./loginGuard"
 import { isAxiosError, isCredentialError } from "../utils/errors"
+import { isMaintenance } from "../utils/maintenance"
 import { axiosEncode } from "../push/axiosEncode"
 import { SchoolYear } from "./schoolYear"
 import { DEFAULT_CODICE_FISCALE } from "./secureAuth"
@@ -147,7 +148,7 @@ async function call<T>(fn: (api: any) => Promise<T>): Promise<T> {
         return await withTimeout(fn(api))
     } catch (e) {
         if (shouldRelogin(e)) await relogin()
-        else if (isAxiosError(e)) throw e
+        else if (isAxiosError(e) || isMaintenance(e)) throw e
         else await delay(600)
         return await withTimeout(fn(ApiService.getInstance()))
     }
@@ -220,7 +221,7 @@ async function sendOnce<T>(fn: (api: any) => Promise<T>): Promise<T> {
     } catch (e) {
         const text = String((e as any)?.message ?? e)
         // Richiesta fermata dalla libreria: non e' partito nulla.
-        if (NOT_SENT.test(text)) throw e
+        if (NOT_SENT.test(text) || isMaintenance(e)) throw e
         if (!isAxiosError(e)) {
             throw new Error(testi.apiService.ilRegistroNonHaConfermato)
         }
@@ -305,9 +306,9 @@ function webSessionStore(): Storage | null {
     }
 }
 
-function webSessionOwner(): string {
-    if (!credentials) return ""
-    const text = credentials.codiceFiscale + "|" + credentials.username
+function webSessionOwner(of = credentials): string {
+    if (!of) return ""
+    const text = of.codiceFiscale + "|" + of.username
     let h = 0
     for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0
     return (h >>> 0).toString(36)
@@ -621,6 +622,13 @@ export const ApiService = {
         if (!this.isLoggedIn())
             await relogin().catch((e) => console.warn("accesso:", e))
         return this.isLoggedIn()
+    },
+
+    /** I dati salvati sono di questo utente (e non di chi c'era prima)? */
+    hasSavedData(codiceFiscale: string, username: string): boolean {
+        const profile = DataCache.peek("profile")
+        const owner = webSessionOwner({ codiceFiscale, username, password: "" })
+        return !!profile && (!profile.owner || profile.owner === owner)
     },
 
     /** Remembers credentials without logging in (app started offline). */

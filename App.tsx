@@ -19,6 +19,7 @@ import {
     PermissionsAndroid,
 } from "react-native"
 import { AuthScreen } from "./src/screens/AuthScreen"
+import { isMaintenance } from "./src/utils/maintenance"
 import { countInstall } from "./src/services/installCount"
 import { DialogHost, showDialog } from "./src/components/Dialog"
 import { HomeScreen as HomePage } from "./src/screens/HomeScreen"
@@ -205,6 +206,8 @@ function AppInner() {
     // Perche' si vede la schermata di accesso (es. password cambiata).
     const [authNotice, setAuthNotice] = useState<string | null>(null)
     const [mustChange, setMustChange] = useState(false)
+    // Accesso salvato: si entra da soli appena Axios riapre.
+    const [authWaiting, setAuthWaiting] = useState(false)
     const authenticated = useRef(false)
     authenticated.current = isAuthenticated
     const checkingAuth = useRef(true)
@@ -259,7 +262,7 @@ function AppInner() {
                     setAuthNotice(REFUSED)
                     return
                 }
-                if (ApiService.peek("profile")) {
+                if (ApiService.hasSavedData(DEFAULT_CODICE_FISCALE, username)) {
                     // Subito dentro con i dati salvati: l'accesso avviene in
                     // sottofondo, l'esito arriva da ApiService.onSession.
                     ApiService.setCredentials(
@@ -285,9 +288,11 @@ function AppInner() {
                     sessionStarted.current = true
                     afterLogin("esistente")
                 } catch (e) {
-                    setAuthNotice(
-                        isCredentialError(e) ? REFUSED : friendlyError(e),
-                    )
+                    if (isMaintenance(e)) setAuthWaiting(true)
+                    else
+                        setAuthNotice(
+                            isCredentialError(e) ? REFUSED : friendlyError(e),
+                        )
                 }
             } catch (e) {
                 console.warn("Auto-login check failed:", e)
@@ -453,9 +458,11 @@ function AppInner() {
                 <AuthScreen
                     notice={authNotice}
                     mustChange={mustChange}
+                    waiting={authWaiting}
                     onLoginSuccess={(usedReset) => {
                         setAuthNotice(null)
                         setMustChange(false)
+                        setAuthWaiting(false)
                         setIsAuthenticated(true)
                         sessionStarted.current = true
                         afterLogin(usedReset ? "reset" : "nuovo")

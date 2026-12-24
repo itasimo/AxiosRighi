@@ -1,7 +1,9 @@
 // Web only: route Axios / school requests through the worker proxy (CORS),
 // before diagnostics wraps fetch so the logs show the original URLs.
 import { installWebProxy } from "./src/services/webProxy"
+import { watchMaintenance } from "./src/utils/maintenance"
 installWebProxy()
+watchMaintenance()
 
 // Diagnostics first, so every request and error from now on is logged.
 import { installDiagnostics } from "./src/services/diagnostics"

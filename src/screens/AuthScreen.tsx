@@ -31,7 +31,10 @@ import {
     friendlyError,
     isAxiosError,
     isCredentialError,
+    maintenanceText,
 } from "../utils/errors"
+import { isMaintenance } from "../utils/maintenance"
+import { LoginGuard } from "../services/loginGuard"
 import { openMail } from "../services/openMail"
 import { canConfirmDeviceOwner } from "../services/deviceAuth"
 import { ResetStore } from "../services/resetInProgress"
@@ -45,6 +48,9 @@ import {
     isValidPassword,
     temporaryPasswordFrom,
 } from "../utils/password"
+
+/** Ogni quanto riprovare mentre Axios e' in manutenzione. */
+const RETRY_MS = 2 * 60 * 1000
 
 const SOURCE_URL = "https://github.com/itasimo/AxiosRighi"
 
@@ -64,6 +70,8 @@ interface AuthScreenProps {
     notice?: string | null
     /** Entrati da soli, ma Axios vuole una password nuova. */
     mustChange?: boolean
+    /** Accesso gia' salvato, ma Axios e' in manutenzione. */
+    waiting?: boolean
     theme?: ThemeMode
     /** Nome app personalizzato (null/assente = predefinito). */
     appName?: string | null
@@ -83,6 +91,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     onLoginSuccess,
     notice,
     mustChange,
+    waiting: startWaiting = false,
     theme = "dark",
     appName,
 }) => {
@@ -100,6 +109,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     // null finche' non si sa se ci sono credenziali salvate.
     const [firstLogin, setFirstLogin] = useState<boolean | null>(null)
     const [typed, setTyped] = useState(false)
+    const [waiting, setWaiting] = useState(startWaiting)
+    /** Tentativo automatico in corso: vero se si e' entrati. */
+    const retrying = useRef<Promise<boolean> | null>(null)
     useHoldApp(typed || isLoading || step !== "login")
     const scroll = useRef<ScrollView>(null)
     const colors = getColors(theme)
@@ -174,6 +186,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             user,
             pass,
         )
+        setWaiting(false)
         if (result?.deveCambiarePassword) {
             setPassword(pass)
             setGenerated(generatePassword())
@@ -223,6 +236,61 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }
     }
 
+    /** Axios chiuso: l'accesso resta salvato e si riprova da soli. */
+    const saveForLater = async (user: string, pass: string) => {
+        await SecureAuthService.saveCredentials(
+            DEFAULT_CODICE_FISCALE,
+            user,
+            pass,
+        )
+        // Credenziali nuove: un rifiuto precedente non le riguarda.
+        await LoginGuard.succeeded()
+        setTyped(false)
+        setFirstLogin(false)
+        setWaiting(true)
+        scroll.current?.scrollTo({ y: 0, animated: true })
+        showDialog(
+            testi.auth.accessoSalvato,
+            maintenanceText() + " " + testi.auth.entriDaSoloAppenaRiapre,
+        )
+    }
+
+    const retrySaved = async (): Promise<boolean> => {
+        if ((await LoginGuard.automatic()) !== "si") return false
+        const saved = await SecureAuthService.getCredentials()
+        if (!saved.username || !saved.password) return false
+        try {
+            await enterOrPending(saved.username, saved.password)
+            return true
+        } catch (error) {
+            // Ancora chiuso, o senza rete: si riprova piu' tardi.
+            if (!isCredentialError(error)) return false
+            setWaiting(false)
+            showDialog(testi.auth.accessoNonRiuscito, loginError(error))
+            return false
+        }
+    }
+
+    // In attesa di Axios: ogni due minuti e quando si riapre l'app, ma non
+    // mentre l'utente sta correggendo i dati.
+    useEffect(() => {
+        if (!waiting || typed || isLoading || step !== "login") return
+        const retry = () => {
+            if (retrying.current || AppState.currentState !== "active") return
+            retrying.current = retrySaved().finally(
+                () => (retrying.current = null),
+            )
+        }
+        const timer = setInterval(retry, RETRY_MS)
+        const sub = AppState.addEventListener("change", retry)
+        return () => {
+            clearInterval(timer)
+            sub.remove()
+        }
+        // retrySaved legge le credenziali salvate, non lo stato.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [waiting, typed, isLoading, step])
+
     const handleLogin = async (pass = cleanPassword(password)) => {
         const user = username.trim()
         if (!user || !pass) {
@@ -236,8 +304,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         }
         setIsLoading(true)
         try {
+            if (await retrying.current) return
             await enterOrPending(user, pass)
         } catch (error) {
+            if (isMaintenance(error) && step === "login") {
+                await saveForLater(user, pass)
+                return
+            }
+            if (isCredentialError(error)) setWaiting(false)
             setCopied(null)
             showDialog(testi.auth.accessoNonRiuscito, loginError(error))
         } finally {
@@ -264,7 +338,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             setCopied(null)
             goTo("mail")
         } catch (error: any) {
-            if (!isAxiosError(error)) {
+            if (isMaintenance(error)) {
+                showDialog(testi.auth.passwordNonReimpostata, maintenanceText())
+            } else if (!isAxiosError(error)) {
                 showDialog(
                     testi.auth.nessunaConferma,
                     testi.auth.ilRegistroNonHaRisposto,
@@ -335,7 +411,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 )
             }
         } catch (error: any) {
-            if (changed || !isAxiosError(error)) {
+            if (changed || !(isAxiosError(error) || isMaintenance(error))) {
                 // Cambiata, o forse: si prova a entrare con quella nuova.
                 setPassword(chosen)
                 ResetStore.clear()
@@ -448,7 +524,38 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
                     {step === "login" && (
                         <>
-                            {(notice || installFirst) && (
+                            {waiting && (
+                                <View
+                                    accessibilityRole="alert"
+                                    style={[
+                                        styles.help,
+                                        styles.noticeBox,
+                                        {
+                                            backgroundColor: colors.cardAlt,
+                                            borderColor: colors.warning,
+                                        },
+                                    ]}
+                                >
+                                    <Text
+                                        style={[
+                                            styles.helpTitle,
+                                            { color: colors.textPrimary },
+                                        ]}
+                                    >
+                                        {testi.auth.accessoSalvato}
+                                    </Text>
+                                    <Text
+                                        style={[
+                                            styles.text,
+                                            { color: colors.textPrimary },
+                                        ]}
+                                    >
+                                        {maintenanceText()}{" "}
+                                        {testi.auth.entriDaSoloAppenaRiapre}
+                                    </Text>
+                                </View>
+                            )}
+                            {((notice && !waiting) || installFirst) && (
                                 <View
                                     accessibilityRole="alert"
                                     style={[
@@ -496,7 +603,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                                 onSubmitEditing={() => handleLogin()}
                             />
                             <ActionButton
-                                label={testi.auth.accedi}
+                                label={
+                                    waiting && typed
+                                        ? testi.auth.salvaLeModifiche
+                                        : testi.auth.accedi
+                                }
                                 theme={theme}
                                 loading={isLoading}
                                 onPress={() => handleLogin()}

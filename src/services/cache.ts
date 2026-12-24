@@ -7,6 +7,7 @@
 // fresh request runs. The cache belongs to the logged-in account and is
 // cleared on logout.
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import { isMaintenance } from "../utils/maintenance"
 
 const PREFIX = "@axios_cache:"
 
@@ -20,6 +21,8 @@ export interface ConnectionStatus {
     offline: boolean
     /** When the shown data was saved (only meaningful when offline). */
     savedAt: number | null
+    /** Offline perche' Axios e' in manutenzione. */
+    maintenance?: boolean
 }
 
 const memory = new Map<string, Entry>()
@@ -51,7 +54,11 @@ let status: ConnectionStatus = { offline: false, savedAt: null }
 const listeners = new Set<(s: ConnectionStatus) => void>()
 
 function setStatus(next: ConnectionStatus) {
-    if (next.offline === status.offline && next.savedAt === status.savedAt) {
+    if (
+        next.offline === status.offline &&
+        next.savedAt === status.savedAt &&
+        !!next.maintenance === !!status.maintenance
+    ) {
         return
     }
     status = next
@@ -220,7 +227,11 @@ export const DataCache = {
                 const entry = memory.get(key)
                 if (entry === undefined) throw e
                 console.warn("offline, using cache for " + key + ":", e)
-                setStatus({ offline: true, savedAt: entry.savedAt })
+                setStatus({
+                    offline: true,
+                    savedAt: entry.savedAt,
+                    maintenance: isMaintenance(e),
+                })
                 return entry.data as T
             }
         })()
